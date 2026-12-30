@@ -2,6 +2,22 @@
 
 Hatch executes a bounded plan in the foreground. It saves each verified result in the private SQLite journal and stops at decisions. No daemon, scheduler, public posting or background model loop is enabled. Run `npm run demo:tasks` for a disposable offline example that reopens the database, verifies one file and checks that a second run has no effect.
 
+## What the offline demo shows
+
+`npm run demo:tasks` prints two lines:
+
+~~~text
+Checkpoint saved { value: 72 }
+Task verified after restart. Three steps, one file, no replay.
+~~~
+
+1. **Checkpoint saved.** The demo runs only the first step, six times twelve, saves its result in the journal and closes the database.
+2. **Task verified after restart.** The demo opens the same journal again and continues from the second step without repeating the first. It adds three, writes "Pack 75 items." to a file and reads it back. Running the finished task once more changes nothing, which is the "no replay" part.
+
+A normal task stops before it writes a file and waits for your review, as in the steps below. The demo stands in for the owner because it knows its own plan: it approves the action only after checking that the tool, file name and contents are exactly those of the packing note.
+
+Everything happens in a temporary folder that the demo deletes when it ends, so no journal or packing note remains afterwards.
+
 ## Start with a local plan
 
 Use one private `--home PATH` throughout. Replace THREAD with the thread ID and TASK with the task ID returned by the preceding command. A local thread never needs an inference endpoint.
