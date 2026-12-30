@@ -21,6 +21,19 @@ const a = {
 const b = { ...a, number: 2, title: " REPORT   fails " };
 const memory = () => new Journal(":memory:");
 
+test("issue imports accept 100 issues and reject the entire batch at 101", () => {
+  const rows = Array.from({ length: 100 }, (_, i) => ({ ...a, number: i + 1 }));
+  const issues = parseIssues(rows);
+  assert.equal(issues.length, 100);
+  assert.equal(issues[0].number, 1);
+  assert.equal(issues[99].number, 100);
+
+  assert.throws(
+    () => parseIssues([...rows, { ...a, number: 101 }]),
+    /up to 100 issues/,
+  );
+});
+
 test("issue imports preserve valid UTC seconds and leave missing timestamps absent", () => {
   const updatedAt = "2024-02-29T12:00:00Z";
   assert.equal(parseIssues([{ ...a, updatedAt }])[0].updatedAt, updatedAt);
