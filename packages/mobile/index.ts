@@ -46,6 +46,7 @@ type Config = {
 const files = new Map([
   ["/", "text/html"],
   ["/skill-editor.js", "text/javascript"],
+  ["/excerpts.js", "text/javascript"],
   ["/steps.js", "text/javascript"],
   ["/workspace.js", "text/javascript"],
   ["/agents.js", "text/javascript"],
@@ -676,6 +677,7 @@ export async function mobile(config: Config) {
       if (req.method === "GET" && files.has(path)) {
         const data = readFileSync(
           [
+            "/excerpts.js",
             "/steps.js",
             "/skill-editor.js",
             "/workspace.js",

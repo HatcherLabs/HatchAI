@@ -216,20 +216,7 @@ export class Conversations {
         WHERE t.thread=? AND t.status='done' AND (?=1 OR coalesce(x.private,0)=0)
         ORDER BY t.rowid DESC LIMIT ?`,
         )
-        .all(id, Number(memory), memory ? 84 : 20) as unknown as Pair[];
-      // Keep the opening decisions reachable even after the rolling window moves.
-      if (memory && previous.length === 84) {
-        const opening = this.db
-          .prepare(
-            "SELECT id,prompt,answer FROM chat_turns WHERE thread=? AND status='done' ORDER BY rowid LIMIT 4",
-          )
-          .all(id) as unknown as Pair[];
-        previous.push(
-          ...opening
-            .reverse()
-            .filter((p) => !previous.some((recent) => recent.id === p.id)),
-        );
-      }
+        .all(id, Number(memory), memory ? 21 : 20) as unknown as Pair[];
       const messages: Message[] = [];
       const recent: Pair[] = [];
       const baseSize = contextPrompt(prompt, notes, []).length;
@@ -248,9 +235,19 @@ export class Conversations {
         remaining -= size;
         recent.unshift(prior);
       }
-      const summary = memory
-        ? recap(previous.slice(recent.length), prompt)
-        : [];
+      // Read only active pairs in this thread. SQLite streams the old
+      // rows, so no additional conversation text or search index survives.
+      const { summary, matched } =
+        memory && previous.length > recent.length
+          ? recap(
+              this.db
+                .prepare(
+                  "SELECT id,prompt,answer FROM chat_turns WHERE thread=? AND status='done' ORDER BY rowid DESC LIMIT -1 OFFSET ?",
+                )
+                .iterate(id, recent.length) as unknown as Iterable<Pair>,
+              prompt,
+            )
+          : { summary: [], matched: false };
       const available = remaining + baseSize;
       while (
         summary.length &&
@@ -288,9 +285,15 @@ export class Conversations {
         content: contextPrompt(prompt, notes, summary),
       });
 
-      // Drop the oldest recap excerpts before recent pairs. Keep notes and
-      // the question verbatim. Persist only the evidence actually selected.
+      // Reserve the best matching excerpt ahead of unrelated recent history
+      // if it fits with just the mandatory system, notes and current question.
       while (summary.length && !fits(model, messages, tools)) {
+        if (
+          summary.length === 1 &&
+          matched &&
+          fits(model, [messages[0], messages.at(-1)!], tools)
+        )
+          break;
         summary.shift();
         messages[messages.length - 1].content = contextPrompt(
           prompt,
@@ -301,6 +304,10 @@ export class Conversations {
       recent.splice(0, trimHistory(model, messages, tools, recent.length));
       context.recent = recent.map((p) => p.id);
       context.summary = summary.map((p) => p.id);
+      if (summary.length)
+        context.offsets = Object.fromEntries(
+          summary.map((p) => [p.id, p.offsets]),
+        );
       const inherit = this.db.prepare(
         "INSERT OR IGNORE INTO chat_memory SELECT ?,memory FROM chat_memory WHERE turn=?",
       );

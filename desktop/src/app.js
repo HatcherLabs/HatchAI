@@ -1,3 +1,4 @@
+import { excerpts } from "../../packages/ui/excerpts.js";
 import { workspace, shortcuts } from "../../packages/ui/workspace.js";
 import { skillEditor } from "../../packages/ui/skill-editor.js";
 import { agents as openAgents } from "../../packages/ui/agents.js";
@@ -634,10 +635,7 @@ async function history() {
                     " in summary",
                 ),
                 ...notes.map((n) => el("div", "evidence", n.value)),
-                ...c.summary
-                  .map((id) => turns.find((t) => t.id === id))
-                  .filter(Boolean)
-                  .map((t) => p(t.prompt.slice(0, 180))),
+                ...excerpts(c, turns).map((text) => p(text)),
               );
             },
             "",

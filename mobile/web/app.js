@@ -1,3 +1,4 @@
+import { excerpts } from "./excerpts.js";
 import { skillEditor } from "./skill-editor.js";
 import { agents } from "./agents.js";
 import { workspace, shortcuts } from "./workspace.js";
@@ -633,14 +634,9 @@ function memoryInfo(turn) {
             );
         }
         if (current.summary.length)
-          items.push(note("Messages used in the summary"));
-        for (const id of current.summary) {
-          const pair = turns.find((p) => p.id === id && p.status === "done");
-          if (pair)
-            items.push(
-              box(pair.prompt.slice(0, 180) + "\n" + pair.answer.slice(0, 180)),
-            );
-        }
+          items.push(note("Earlier excerpts used in this answer"));
+        for (const excerpt of excerpts(current, turns))
+          items.push(box(excerpt));
         show(
           "Answer context",
           [...items, btn("Manage memory", memory, "spark")],

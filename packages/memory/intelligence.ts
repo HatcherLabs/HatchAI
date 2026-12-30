@@ -64,7 +64,7 @@ for (const group of [
   const tokens = group.split(" ");
   for (const token of tokens) concepts.set(token, tokens[0]);
 }
-function terms(text: string) {
+export function terms(text: string) {
   return new Set(
     fold(text)
       .split(" ")
@@ -156,34 +156,68 @@ export type Context = {
   sources: { id: string; version: number }[];
   recent: string[];
   summary: string[];
+  offsets?: Record<string, [number, number]>;
   suggestion?: string;
 };
 
 // Extractive recap. Select whole turn IDs and render short paired excerpts
 // afresh. Withdrawing a turn therefore leaves no stale summary to reindex.
-export function recap(older: Pair[], prompt: string) {
+export function recap(older: Iterable<Pair>, prompt: string) {
   const score = relevance(prompt);
-  return older
-    .map((pair, i) => {
-      const text = pair.prompt + " " + pair.answer;
-      const priority =
-        score(text.slice(0, 1200)) * 4 +
-        Number(
-          /\b(decis|stabilit|prefer|decided|deadline|agreed|termen|obiectiv|goal)\b/.test(
-            fold(pair.prompt),
-          ),
-        ) +
-        Number(i === older.length - 1) * 0.5;
-      return { pair, i, priority };
-    })
-    .sort((a, b) => b.priority - a.priority)
-    .slice(0, 4)
-    .sort((a, b) => b.i - a.i)
-    .map((x) => x.pair);
+  const best: {
+    pair: Pair & { offsets: [number, number] };
+    priority: number;
+    matched: boolean;
+  }[] = [];
+  // Iterate newest first. Stable ties keep the more recent decision.
+  for (const row of older) {
+    const user = excerpt(row.prompt, score),
+      assistant = excerpt(row.answer, score);
+    const pair = {
+      id: row.id,
+      prompt: user.text,
+      answer: assistant.text,
+      offsets: [user.start, assistant.start] as [number, number],
+    };
+    const match = score(pair.prompt + " " + pair.answer);
+    const decision =
+      /\b(decis|stabilit|prefer|decided|deadline|agreed|termen|obiectiv|goal)\b/.test(
+        fold(pair.prompt),
+      );
+    const priority =
+      match * 4 +
+      Number(decision) +
+      Number(match > 0 && !pair.prompt.includes("?"));
+    best.push({ pair, priority, matched: match > 0 });
+    best.sort((a, b) => b.priority - a.priority);
+    if (best.length > 4) best.pop();
+  }
+  // Drop the weakest first when a smaller model cannot fit all four.
+  return {
+    summary: best.map((x) => x.pair).reverse(),
+    matched: best[0]?.matched ?? false,
+  };
 }
-function excerpt(value: string) {
+
+function excerpt(value: string, score: (text: string) => number) {
   const line = value.replace(/\s+/g, " ").trim();
-  return line.length <= 180 ? line : line.slice(0, 179) + "…";
+  if (line.length <= 180) return { text: line, start: 0 };
+  let start = 0,
+    highest = -1;
+  for (let i = 0; i < line.length; i += 120) {
+    const weight = score(line.slice(i, i + 178));
+    if (weight > highest) {
+      highest = weight;
+      start = i;
+    }
+  }
+  if (start > 0 && /[\uDC00-\uDFFF]/.test(line[start])) start--;
+  const end = start + 178;
+  const text =
+    (start ? "…" : "") +
+    line.slice(start, end).toWellFormed() +
+    (end < line.length ? "…" : "");
+  return { text, start };
 }
 export function contextPrompt(
   prompt: string,
@@ -196,8 +230,8 @@ export function contextPrompt(
       ...(summary.length
         ? {
             earlier: summary.map((p) => ({
-              user: excerpt(p.prompt),
-              assistant: excerpt(p.answer),
+              user: p.prompt,
+              assistant: p.answer,
             })),
           }
         : {}),
