@@ -1,0 +1,86 @@
+import { createInterface } from "node:readline";
+import { httpModel, type HatchEngine } from "../engine/index.ts";
+
+export function configuredModel(name?: string) {
+  return httpModel({
+    baseURL: process.env.HATCH_MODEL_URL ?? "",
+    model: name ?? process.env.HATCH_MODEL ?? "",
+    key: process.env.HATCH_MODEL_KEY,
+  });
+}
+export function threads(app: HatchEngine, args: string[]) {
+  const [action, id, turn] = args;
+  if (action === "list" && args.length === 1) return app.chat.list();
+  if (action === "show" && args.length === 2) return app.chat.history(id);
+  if (action === "cancel" && args.length === 3) {
+    app.chat.cancel(id, turn);
+    return { id, turn, cancelled: true };
+  }
+  if (action === "delete" && args.length === 2) {
+    app.chat.delete(id);
+    return { id, deleted: true };
+  }
+  throw Error("Use threads list | show ID | cancel ID TURN | delete ID");
+}
+
+type ChatArgs = {
+  thread?: string;
+  model?: string;
+  repo?: string;
+  tools?: boolean;
+  json?: boolean;
+};
+export async function chat(
+  app: HatchEngine,
+  options: ChatArgs,
+  prompt: string | undefined,
+  controller: AbortController,
+) {
+  if (options.thread !== undefined && options.repo !== undefined)
+    throw Error("A thread keeps its original project");
+  if (options.json && prompt === undefined)
+    throw Error("--json requires a message");
+  const model = configuredModel(options.model);
+  const id = options.thread ?? app.chat.create(model, options.repo);
+  if (!options.json) console.error("Thread", id);
+  async function send(text: string) {
+    const result = await app.chat.send(id, text, model, {
+      tools: options.tools ? ["current_time", "calculate"] : [],
+      signal: controller.signal,
+      onEvent(event) {
+        if (options.json) return;
+        if (event.type === "tool") console.error("[tool " + event.name + "]");
+        if (event.type === "text")
+          process.stdout.write(
+            event.delta.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ""),
+          );
+      },
+    });
+    if (options.json) console.log(JSON.stringify(result));
+    else console.log();
+  }
+  if (prompt !== undefined) return send(prompt);
+  const lines = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+    terminal: !!process.stdin.isTTY,
+    prompt: "You > ",
+  });
+  const stop = () => lines.close();
+  controller.signal.addEventListener("abort", stop, { once: true });
+  lines.on("SIGINT", () => controller.abort());
+  try {
+    if (lines.terminal) lines.prompt();
+    for await (const line of lines) {
+      if (controller.signal.aborted || line.trim() === "/exit") break;
+      if (line.trim()) {
+        if (lines.terminal) process.stdout.write("Hatch > ");
+        await send(line);
+      }
+      if (lines.terminal) lines.prompt();
+    }
+  } finally {
+    controller.signal.removeEventListener("abort", stop);
+    lines.close();
+  }
+}

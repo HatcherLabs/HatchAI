@@ -270,7 +270,7 @@ export class Responsibilities {
           return this.journal.finish(run, result);
         }),
     };
-    // Pause/stop may arrive through a different process while the gateway is busy.
+    // Pause/stop may arrive through a different process while the executor is busy.
     const guarded: Executor = {
       name: executor.name,
       execute: async (step, parent) => {

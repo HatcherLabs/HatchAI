@@ -23,7 +23,7 @@ The example produces one draft linked to issues 42 and 43. Run the same batch ag
 | `goal` | Human-readable description for review. Free text cannot change the built-in triage behavior or grant permissions. |
 | `repo` | One owner/repository, matched case-insensitively. Create a different ID for a different source. |
 | `policy` | Only `draft_first` is supported. |
-| `executor` | `offline` or `hermes`. Hermes requires the explicit `--hermes` flag and [gateway setup](../README.md#connect-a-real-hermes-gateway). |
+| `executor` | `offline` or `model:NAME`. The latter requires an explicit matching `--model NAME` and a [configured model endpoint](chat.md). |
 | `monthlyRunLimit` | Positive integer cap on attempts in a UTC calendar month. Every claimed group uses one slot, including interrupted requests and explicit retries. Edits preserve usage. |
 | `reviewAt` | UTC timestamp such as `2030-01-01T00:00:00Z`. Once due, edit and approve a new revision. |
 | `timezone` | IANA time zone for quiet hours and digest checks, for example `Europe/Bucharest`. |
@@ -31,7 +31,7 @@ The example produces one draft linked to issues 42 and 43. Run the same batch ag
 | `digest` | Optional `{"day":5,"time":"16:00"}`. Monday is 1, Sunday is 7. |
 | `ignoreIssues` | Optional list of positive issue numbers to exclude before execution. |
 
-The cap counts Hatch attempts. A gateway can make multiple model calls per attempt. No HATCHER credits are reserved or reconciled by this local engine.
+The cap counts Hatch attempts. Each model-backed draft uses one inference request without tools or automatic retries. No HATCHER credits are reserved or reconciled by this local engine.
 
 ## Change the agreement
 

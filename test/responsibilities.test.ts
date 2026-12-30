@@ -128,7 +128,7 @@ test("source and ignore filters run locally, scope and executor cannot cross", a
   activate("atlas", { ignoreIssues: [2] });
   activate("other");
   const mismatch: Executor = {
-    name: "hermes",
+    name: "model:other",
     async execute() {
       throw Error("unexpected call");
     },
@@ -321,7 +321,7 @@ test("dated observations coalesce across batches and reject conflicting source u
   assert.doesNotMatch(JSON.stringify(snapshot), /Export blocked/);
 });
 
-test("a newer issue update during a gateway call prevents a stale draft", async (t) => {
+test("a newer issue update during inference prevents a stale draft", async (t) => {
   const { engine, activate } = setup(t);
   activate();
   const first = { ...a, updatedAt: "2027-03-24T11:00:00Z" };

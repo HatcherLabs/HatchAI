@@ -10,7 +10,9 @@ A blocked, uncertain or interrupted step requires a human decision. Skip retains
 
 ## Client roadmap
 
-The CLI opens a [HatchEngine](../packages/engine/index.ts) per private SQLite journal. This is the local application interface for responsibilities, memory and execution. Only the CLI's explicit `--hermes` path loads the Hermes adapter. The default executor renders deterministic drafts locally.
+The CLI opens a [HatchEngine](../packages/engine/index.ts) per private SQLite journal. It exposes conversations, responsibilities, memory and issue triage. The default issue executor renders deterministic drafts locally.
+
+The [native conversation loop](../packages/conversation/index.ts) depends on a small Model interface and standard JavaScript APIs. Hatch selects context, checks tool calls, invokes allowed functions, supplies their results to the model and reports streamed events to the host. A [direct HTTP transport](../packages/conversation/http.ts) handles inference. The [thread store](../packages/sqlite/conversations.ts) persists claims and complete turns in SQLite, with no transaction held during inference. See [Native conversations](chat.md).
 
 The [memory policy](../packages/memory/index.ts) uses plain TypeScript data and has no Node, SQLite or provider imports. [SQLite storage](../packages/sqlite/memory.ts) handles identity, transactions, approvals, expiration, deletion and draft dependencies. Model providers have no direct access to either component.
 
@@ -19,9 +21,7 @@ The planned desktop app can host the same Node engine in a local process. A futu
 ## Next milestones
 
 - Private note transfer with explicit consent and full journal recovery
-- Model adapters for the native engine, with provider-independent tool and permission checks
-- Gateway compatibility matrix with isolated Hermes releases
+- Host permissions and user approval for tools with side effects
+- Desktop client for conversations, memory and activity
 - Cloud SDK, scoped account access, usage attribution and budget checks
 - Event ingestion, scheduling and opt-in notifications
-
-The implementation uses an HTTP interface to Hermes. No upstream Hermes or Deep Agents source is vendored. See [Hermes Agent](https://github.com/NousResearch/hermes-agent) and [Deep Agents](https://github.com/langchain-ai/deepagents) for upstream work on personal agents and executor design.

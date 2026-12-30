@@ -15,7 +15,7 @@
     "test": "node --test test/*.test.ts",
     "check": "tsc --noEmit",
     "build": "tsc --noEmit false --rewriteRelativeImportExtensions --outDir dist && node -e \"require('fs').cpSync('examples','dist/examples',{recursive:true})\"",
-    "demo:hermes": "node examples/hermes-demo.ts"
+    "demo:chat": "node examples/chat-demo.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

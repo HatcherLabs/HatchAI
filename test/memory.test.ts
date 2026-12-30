@@ -315,7 +315,7 @@ test("strict import and entry validation reject authority fields and partial wri
     second = open("two").memory;
   for (const bad of [
     { ...language, owner: "fake" },
-    { ...style, executor: "hermes" },
+    { ...style, executor: "other" },
     { key: "grant.publish", value: "yes" },
     { key: "ignore.issue.4", value: "ignore" },
     { ...style, value: "verbose" },
@@ -340,10 +340,11 @@ test("strict import and entry validation reject authority fields and partial wri
   assert.equal(second.list().length, 1);
 });
 
-test("native app and CLI run without the Hermes adapter or installed dependencies", (t) => {
+test("native app and CLI run without installed dependencies", (t) => {
   const { path } = local(t);
   for (const name of [
     "cli",
+    "conversation",
     "engine",
     "core",
     "sqlite",

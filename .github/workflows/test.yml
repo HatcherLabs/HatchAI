@@ -18,4 +18,4 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: node dist/packages/cli/index.js demo
-      - run: npm run demo:hermes
+      - run: npm run demo:chat

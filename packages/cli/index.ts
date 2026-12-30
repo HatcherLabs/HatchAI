@@ -6,13 +6,16 @@ import { parseArgs } from "node:util";
 import { simulator, triage } from "../core/index.ts";
 import { Journal } from "../sqlite/index.ts";
 import type { Responsibilities } from "../responsibilities/index.ts";
-import { HatchEngine } from "../engine/index.ts";
+import { HatchEngine, modelDrafts } from "../engine/index.ts";
+import { chat, threads, configuredModel } from "./chat.ts";
 import { memoryCommand, memoryHelp } from "./memory.ts";
 
-const help = `Hatch · local issue triage
+const help = `Hatch · local assistant
+  chat [MESSAGE] [--thread ID | --repo OWNER/PROJECT] [--model NAME] [--tools] [--json]
+  threads list | show ID | cancel ID TURN | delete ID
   demo                         Replay synthetic issues twice in a temporary directory
   init                         Create the local journal
-  run FILE [--responsibility ID] [--hermes]   Prepare drafts
+  run FILE [--responsibility ID] [--model NAME]   Prepare drafts
   responsibility create ID FILE              Save a draft contract
   responsibility edit ID REV FILE            Replace the current revision with a draft
   responsibility activate|pause|resume|stop ID REV
@@ -24,8 +27,8 @@ ${memoryHelp}
   resolve ID retry|skip        Release or dismiss an unresolved step after review
   --home PATH                  State directory (default .hatch)
 
-Hermes requires HERMES_URL, HATCH_ISOLATED_HERMES=1 and optionally HERMES_API_KEY.
-Use an isolated gateway without external tools. A request may incur model charges.`;
+Set HATCH_MODEL_URL (API base including /v1), HATCH_MODEL and optionally HATCH_MODEL_KEY.
+Chat streams until /exit. --tools enables local time and arithmetic only.`;
 const print = (value: unknown) => console.log(JSON.stringify(value, null, 2));
 function manage(engine: Responsibilities, args: string[]) {
   const [action, id, version, file] = args;
@@ -85,7 +88,11 @@ async function main() {
     allowPositionals: true,
     options: {
       home: { type: "string" },
-      hermes: { type: "boolean" },
+      thread: { type: "string" },
+      repo: { type: "string" },
+      model: { type: "string" },
+      tools: { type: "boolean" },
+      json: { type: "boolean" },
       responsibility: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -95,9 +102,19 @@ async function main() {
     return;
   }
   if (
-    ((values.hermes || values.responsibility !== undefined) && cmd !== "run") ||
+    (values.responsibility !== undefined && cmd !== "run") ||
+    (values.model !== undefined && !["run", "chat"].includes(cmd)) ||
+    (cmd !== "chat" &&
+      (values.tools ||
+        values.json ||
+        values.repo !== undefined ||
+        values.thread !== undefined)) ||
+    (cmd === "chat" && decision !== undefined) ||
+    values.model === "" ||
     values.responsibility === "" ||
     (cmd !== "responsibility" &&
+      cmd !== "chat" &&
+      cmd !== "threads" &&
       cmd !== "memory" &&
       (rest.length > 0 ||
         (cmd === "run"
@@ -123,6 +140,10 @@ async function main() {
   try {
     const args = [arg, decision, ...rest].filter((x) => x !== undefined);
     switch (cmd) {
+      case "chat":
+        return await chat(hatch, values, arg, controller);
+      case "threads":
+        return print(threads(hatch, args));
       case "memory":
         return print(memoryCommand(hatch.memory, args));
       case "responsibility":
@@ -140,21 +161,9 @@ async function main() {
         db.resolve(arg, decision === "retry" ? "retry" : "skip");
         return print({ id: arg, decision });
       case "run": {
-        let executor;
-        if (values.hermes) {
-          if (
-            process.env.HATCH_ISOLATED_HERMES !== "1" ||
-            !process.env.HERMES_URL
-          )
-            throw Error(
-              "Use an isolated, tool-disabled gateway. Set HERMES_URL and HATCH_ISOLATED_HERMES=1.",
-            );
-          const { hermes } = await import("../hermes/index.ts");
-          executor = hermes({
-            url: process.env.HERMES_URL,
-            key: process.env.HERMES_API_KEY,
-          });
-        }
+        const executor = values.model
+          ? modelDrafts(configuredModel(values.model))
+          : undefined;
         const raw = readFileSync(arg, "utf8");
         let issues: unknown;
         try {

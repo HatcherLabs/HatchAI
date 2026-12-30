@@ -1,15 +1,18 @@
 import { nativeDrafts, triage, type Executor } from "../core/index.ts";
 import { Journal } from "../sqlite/index.ts";
 import { Responsibilities } from "../responsibilities/index.ts";
+import { Conversations } from "../sqlite/conversations.ts";
 
 // Local application boundary. A host supplies a private SQLite path per agent.
-// No CLI, provider credentials, network startup or Hermes imports here.
+// The host supplies the model and transport explicitly.
 export class HatchEngine {
   readonly journal: Journal;
   readonly responsibilities: Responsibilities;
+  readonly chat: Conversations;
   constructor(path: string, clock = () => new Date()) {
     this.journal = new Journal(path, clock);
     this.responsibilities = new Responsibilities(this.journal, clock);
+    this.chat = new Conversations(this.journal, clock);
   }
   get memory() {
     return this.journal.memory;
@@ -38,3 +41,12 @@ export type {
   Portable,
 } from "../memory/index.ts";
 export type { Executor, Issue, Step, Result } from "../core/index.ts";
+export type {
+  Model,
+  Message,
+  ChatEvent,
+  Tool,
+  Options as ChatOptions,
+} from "../conversation/index.ts";
+export { httpModel } from "../conversation/http.ts";
+export { modelDrafts } from "../conversation/drafts.ts";

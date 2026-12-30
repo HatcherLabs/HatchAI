@@ -2,7 +2,7 @@
 
 ## Start a fork
 
-Fork [HatcherLabs/HatchAI](https://github.com/HatcherLabs/HatchAI), clone your fork and run `npm run demo:memory` with Node.js 24.12 or later. No private services or gateway are required. To run the compiler, install the locked development dependencies with `npm ci --ignore-scripts`.
+Fork [HatcherLabs/HatchAI](https://github.com/HatcherLabs/HatchAI), clone your fork and run `npm run demo:memory` with Node.js 24.12 or later. All demos and tests run offline. To run the compiler, install the locked development dependencies with `npm ci --ignore-scripts`.
 
 The [Apache License 2.0](LICENSE) permits forks, modifications and redistribution, including commercial use. When redistributing, include the license, mark changed files and retain the applicable notices as described in section 4. Use your own branding for an independent release. The package's `private` flag prevents accidental npm publication.
 

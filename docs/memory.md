@@ -19,8 +19,8 @@ Create a JSON file with a key and value. Omit `repo` for a profile preference, o
 
 | Key | Values | Use |
 |---|---|---|
-| `reply.language` | `en`, `ro` | Select the language of the built-in draft renderer |
-| `reply.style` | `standard`, `brief` | Include or omit the introduction |
+| `reply.language` | `en`, `ro` | Set the language for chat and offline drafts |
+| `reply.style` | `standard`, `brief` | Control the offline introduction and request concise chat replies |
 | `ignore.issue.42` | `ignore` | Skip issue 42 before execution in the specified repository |
 | `note.release` | One line up to 1,000 characters | Searchable local note. Replace `release` with a lowercase label. |
 
@@ -62,7 +62,7 @@ npm start -- memory confirm MEMORY_ID 1
 
 ## Deletion and privacy
 
-Hatch stores plaintext locally. Never store credentials or customer secrets in notes. Search reads the current entries directly. No external index or model session receives note text. The built-in renderer gets only language and style. Hermes receives eligible issue fields only.
+Hatch stores plaintext locally. Never store credentials or customer secrets in notes. Search reads the current entries directly. No external index or model session receives note text. Chat and the built-in renderer use only effective language and style preferences. Withdrawing one also clears dependent chat answers and excludes those turns from future context. User prompts remain until thread deletion. [Model-backed issue drafts](chat.md) receive eligible issue fields only.
 
 Expiry is evaluated on access. Forgetting or expiring an entry removes its value, key, repository and source reference, retaining a deletion marker and value-free decision history. When a preference is withdrawn, disputed or corrected, dependent draft text is removed from the local journal and stored digests. Attempt IDs, issue sources, usage and deduplication survive. Late drafts based on stale preferences are withheld for review. Previously printed output and external copies remain outside the journal's control.
 
@@ -75,9 +75,9 @@ node packages/cli/index.ts memory import settings.hatch-memory.json --home .hatc
 node packages/cli/index.ts memory list --home .hatch/other
 ~~~
 
-Use a trusted file. The versioned JSON contains confirmed language, style, issue rules and deletion IDs. Repository names and issue numbers can be private. Free-form notes, identities, run data, gateway credentials and approvals are excluded. The separate journal `export` command is for inspection and includes run data.
+Use a trusted file. The versioned JSON contains confirmed language, style, issue rules and deletion IDs. Repository names and issue numbers can be private. Free-form notes, identities, run data, model credentials and approvals are excluded. The separate journal `export` command is for inspection and includes run data.
 
-Preview lists proposed entries and imported IDs that would be withdrawn. Import stages new entries for fresh approval in the destination. It applies deletion markers to matching imported entries and records unknown deleted IDs, preventing older exports from restoring them. It preserves locally authored entries and skips IDs already present. A conflicting key under a different ID fails the whole import. This is a manual transfer, with no background sync or automatic reading of Hermes files.
+Preview lists proposed entries and imported IDs that would be withdrawn. Import stages new entries for fresh approval in the destination. It applies deletion markers to matching imported entries and records unknown deleted IDs, preventing older exports from restoring them. It preserves locally authored entries and skips IDs already present. A conflicting key under a different ID fails the whole import. This is a manual transfer, with no background sync or automatic reading of other applications’ files.
 
 ## Embed the local engine
 

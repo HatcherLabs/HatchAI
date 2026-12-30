@@ -3,7 +3,7 @@ export type Contract = {
   goal: string;
   repo: string;
   policy: "draft_first";
-  executor: "offline" | "hermes";
+  executor: "offline" | `model:${string}`;
   monthlyRunLimit: number;
   reviewAt: string;
   timezone: string;
@@ -68,9 +68,13 @@ export function parseContract(value: unknown): Contract {
     throw Error("Expected one owner/repository");
   if (
     policy !== "draft_first" ||
-    (executor !== "offline" && executor !== "hermes")
+    (executor !== "offline" &&
+      (typeof executor !== "string" ||
+        !/^model:[a-zA-Z0-9._:/@+-]{1,200}$/.test(executor)))
   )
-    throw Error("Expected draft_first policy with offline or hermes executor");
+    throw Error(
+      "Expected draft_first policy with offline or model:NAME executor",
+    );
   if (
     typeof monthlyRunLimit !== "number" ||
     !Number.isSafeInteger(monthlyRunLimit) ||
@@ -86,7 +90,7 @@ export function parseContract(value: unknown): Contract {
     goal: goal.trim(),
     repo: repo.toLowerCase(),
     policy,
-    executor,
+    executor: executor as Contract["executor"],
     monthlyRunLimit,
     reviewAt,
     timezone,

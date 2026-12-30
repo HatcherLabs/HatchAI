@@ -91,6 +91,12 @@ export class LocalMemory {
     return row as unknown as MemoryEntry;
   }
   private invalidate(id: string) {
+    this.db
+      .prepare(
+        `UPDATE chat_turns SET status='withdrawn',answer=NULL WHERE status IN ('done','running')
+      AND id IN (SELECT turn FROM chat_memory WHERE memory=?)`,
+      )
+      .run(id);
     // Derived text can exist in the journal and the outbox. Preserve attempt IDs,
     // accounting and deduplication but withdraw drafts based on a retired value.
     const reports = this.db
@@ -315,6 +321,9 @@ export class LocalMemory {
         this.active(now, repo, "ignore").map((m) => Number(m.key!.slice(13))),
       ),
     );
+  }
+  replyEntries(repo?: string) {
+    return this.transaction((now) => this.active(now, repo, "reply"));
   }
   forDraft(run: string, repo: string) {
     return this.transaction((now) => {

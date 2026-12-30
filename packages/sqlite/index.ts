@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { LocalMemory } from "./memory.ts";
+import { chatSchema } from "./conversations.ts";
 import {
   observation,
   type Step,
@@ -47,6 +48,46 @@ export class Journal implements Store {
    digest TEXT REFERENCES digests(id), run TEXT PRIMARY KEY REFERENCES runs(id)
  );`);
     this.memory = new LocalMemory(this, clock);
+    this.db.exec(chatSchema);
+    this.migrateExecutors(clock);
+  }
+  private migrateExecutors(clock: () => Date) {
+    // Old remote bindings cannot grant permission to send data to a new model.
+    // Preserve the original revision and require review of a fresh offline draft.
+    this.atomic(() => {
+      if (this.db.prepare("PRAGMA user_version").get()?.user_version !== 0)
+        return;
+      const bindings = this.db
+        .prepare(
+          `SELECT r.id,r.revision,r.state,v.contract FROM responsibilities r
+       JOIN revisions v ON v.responsibility=r.id AND v.revision=r.revision`,
+        )
+        .all();
+      for (const row of bindings) {
+        const contract = JSON.parse(String(row.contract));
+        if (
+          contract.executor === "offline" ||
+          contract.executor?.startsWith("model:")
+        )
+          continue;
+        const revision = Number(row.revision) + 1;
+        this.revoke(String(row.id));
+        this.db
+          .prepare("INSERT INTO revisions VALUES(?,?,?,?)")
+          .run(
+            row.id,
+            revision,
+            JSON.stringify({ ...contract, executor: "offline" }),
+            clock().toISOString(),
+          );
+        this.db
+          .prepare(
+            "UPDATE responsibilities SET revision=?,generation=generation+1,state=? WHERE id=?",
+          )
+          .run(revision, row.state === "stopped" ? "stopped" : "draft", row.id);
+      }
+      this.db.exec("PRAGMA user_version=1");
+    });
   }
   close() {
     this.db.close();
