@@ -22,3 +22,4 @@ jobs:
       - run: npm run demo:tools
       - run: npm run demo:tasks
       - run: npm run demo:desktop
+      - run: npm run demo:mobile

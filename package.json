@@ -20,6 +20,9 @@
     "demo:tasks": "node examples/tasks-demo.ts",
     "desktop": "npm --prefix desktop start",
     "desktop:build": "npm --prefix desktop run pack",
+    "mobile": "node mobile/start.mjs",
+    "demo:mobile": "node examples/mobile-demo.ts",
+    "test:mobile": "node mobile/smoke.mjs",
     "demo:desktop": "node examples/desktop-demo.ts"
   },
   "devDependencies": {

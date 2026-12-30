@@ -32,6 +32,9 @@ export class DesktopSession {
   get busy() {
     return !!this.active;
   }
+  get paused() {
+    return this.app.journal.paused;
+  }
   async close() {
     this.active?.abort();
     await this.pending?.catch(() => {});

@@ -22,11 +22,11 @@ The [tool catalog](../packages/tools/index.ts) validates structured inputs indep
 
 The [memory policy](../packages/memory/index.ts) uses plain TypeScript data and has no Node, SQLite or provider imports. [SQLite storage](../packages/sqlite/memory.ts) handles identity, transactions, approvals, expiration, deletion and draft dependencies. Model providers have no direct access to either component.
 
-The [desktop app](desktop.md) hosts the Node engine in the Electron main process. A sandboxed renderer communicates through a constrained preload bridge. A future mobile client can use the portable contracts with a device storage adapter or an authenticated service. Device pairing, account authentication and conflict resolution for synchronization remain open work. A copied database carries its original identity. Do not share a live SQLite file between devices.
+The [desktop app](desktop.md) hosts the Node engine in the Electron main process. A sandboxed renderer communicates through a constrained preload bridge. The [Android client](mobile.md) connects to a paired Node host. Its WebView uses a limited JSON API with streaming chat. Model credentials and the live SQLite journal stay on the host. A separate polling loop reads opt-in Gmail and MCP sources and keeps message content in memory. The isolated mail draft request cannot call tools. A copied database carries its original identity. Do not share a live SQLite file between devices.
 
 ## Next milestones
 
 - Private note transfer with explicit consent and full journal recovery
-- Mobile client, device pairing and synchronization
+- Offline mobile storage and optional cross-device synchronization
 - Cloud SDK, scoped account access, usage attribution and budget checks
-- Event ingestion, scheduling and opt-in notifications
+- Additional event sources and opt-in background notifications

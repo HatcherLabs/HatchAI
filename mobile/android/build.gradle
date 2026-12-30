@@ -1,0 +1,15 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+android {
+    namespace 'com.hatcherlabs.hatchai'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.hatcherlabs.hatchai'
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+}

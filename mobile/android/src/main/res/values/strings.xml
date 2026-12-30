@@ -1,0 +1,5 @@
+<resources>
+    <string name="title">HatchAI</string>
+    <string name="hint">%1$s\n\nFolosește adresa HTTPS a gazdei tale sau conectează PC-ul prin USB.</string>
+    <string name="connect">Conectează</string>
+</resources>

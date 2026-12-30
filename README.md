@@ -4,7 +4,7 @@
 
 Hatch is an open-source local assistant engine from HatcherLabs. It remembers your preferences, applies rules you approve and prepares drafts for review. The first workflow groups related GitHub issues from a local file.
 
-[HatchEngine](packages/engine/index.ts) owns the conversation loop, task execution, tools, memory and SQLite history. The CLI talks directly to a model for chat. Issue triage also works offline with built-in English and Romanian templates. The [Windows desktop app](docs/desktop.md) shares this engine with the CLI. A mobile client is [planned](docs/architecture.md#client-roadmap).
+[HatchEngine](packages/engine/index.ts) owns the conversation loop, task execution, tools, memory and SQLite history. The CLI talks directly to a model for chat. Issue triage also works offline with built-in English and Romanian templates. The [Windows desktop app](docs/desktop.md) shares this engine with the CLI. The [Android client](docs/mobile.md) connects to a paired HatchAI host.
 
 **Forks are welcome.** You can modify, redistribute and use Hatch commercially under [Apache-2.0](LICENSE). See [contributing](CONTRIBUTING.md) for a clean start.
 
@@ -20,6 +20,14 @@ npm run desktop
 ~~~
 
 See [desktop setup and packaging](docs/desktop.md) for model configuration, the Windows installer and window tests.
+
+## HatchAI for Android
+
+Pair a phone with a running host, switch between model providers, search conversations, review plans and approve actions. An optional briefing checks Gmail and read-only MCP sources. Request a suggested email reply, edit it and copy it. HatchAI does not send mail.
+
+<img src="docs/android.png" width="270" alt="Android chat screen with daily briefing and planning shortcuts">
+
+See [Android setup, model selection and connectors](docs/mobile.md). Run `npm run demo:mobile` to check the host without an account or model.
 
 ## Try it in under a minute
 

@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { fixture } from "./fixture.mjs";
+const { chromium } = createRequire(
+  new URL("../desktop/package.json", import.meta.url),
+)("playwright");
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+});
+const app = await fixture();
+try {
+  const page = await browser.newPage({
+    viewport: { width: 375, height: 760 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const loc = (q) => page.locator(q),
+    click = (q) => loc(q).tap(),
+    tap = (t) => page.getByText(t, { exact: true }).first().tap();
+  const send = async (text) => {
+    await loc("#prompt").fill(text);
+    await click("#send");
+  };
+  await page.goto(app.url);
+  await loc("#code").fill(app.code);
+  await click("#pair button");
+  await send("Salut");
+  await loc(".answer+button").waitFor();
+  assert.match(await loc(".answer").innerText(), /Bună/);
+  await send("format-test");
+  await loc(".answer pre").waitFor();
+  assert.equal(await loc(".answer img").count(), 0);
+  assert.equal(await loc(".answer strong").innerText(), "Salut");
+  await send("stop-test");
+  await click('[aria-label="Oprește"]');
+  await page.getByText("Generare oprită", { exact: true }).waitFor();
+  await click("#model");
+  await tap("Test-B");
+  await loc(".welcome").waitFor();
+  await tap("Vezi rezumatul zilei");
+  await tap("Conexiuni");
+  await tap("Inbox personal · Activează");
+  await tap("Confirmă");
+  await tap("Vezi rezumatul");
+  await loc("#body .entry").first().tap();
+  await tap("Sugerează un răspuns");
+  await tap("Confirmă");
+  await loc("#body textarea").waitFor();
+  assert.match(await loc("#body textarea").inputValue(), /Ana/);
+  await click("#close");
+  await tap("Organizează o sarcină");
+  await send("plan-test");
+  await loc("#body .entry").first().tap();
+  await tap("Rulează planul");
+  await tap("Finalizat");
+  assert.match(await loc("#body").innerText(), /Rezultat · 8/);
+  await click("#close");
+  await click("#menu");
+  await tap("Memorie");
+  await page.getByPlaceholder("Notiță privată").fill("Caise");
+  await tap("Salvează notița");
+  await tap("Caise");
+  await tap("Uită");
+  await tap("Confirmă");
+  await page.getByPlaceholder("Notiță privată").waitFor();
+  assert.equal(await loc("#body .entry").count(), 0);
+  await click("#close");
+  await click("#menu");
+  await tap("Setări");
+  await tap("Schimbă tema");
+  assert.equal(await loc("html").getAttribute("class"), "dark");
+  await page.setViewportSize({ width: 320, height: 560 });
+  assert.ok(
+    await loc("dialog").evaluate((e) => e.scrollWidth <= e.clientWidth),
+  );
+  await tap("Deconectează telefonul");
+  await loc("#code").waitFor();
+  assert.deepEqual(errors, []);
+  console.log(
+    "Mobile UI passed: chat, stop, model switch, MCP, draft, plan, memory, theme and logout.",
+  );
+} finally {
+  await browser.close();
+  await app.close();
+}
