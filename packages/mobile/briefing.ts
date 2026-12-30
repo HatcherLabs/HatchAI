@@ -1,3 +1,4 @@
+import { assess, rank } from "../proactive/index.ts";
 import { DatabaseSync } from "node:sqlite";
 import { fingerprint } from "../core/index.ts";
 import {
@@ -19,6 +20,7 @@ type Feed = {
 };
 export class Briefing {
   private db: DatabaseSync;
+  private closed = false;
   private feeds = new Map<string, Feed>();
   private paused: () => boolean;
   private clock: () => Date;
@@ -40,6 +42,9 @@ export class Briefing {
  CREATE TABLE IF NOT EXISTS mobile_sources(id TEXT PRIMARY KEY, enabled INTEGER DEFAULT 0, refusals INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS mobile_seen(id TEXT PRIMARY KEY, day TEXT, dismissed INTEGER DEFAULT 0, seen INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS mobile_hours(id INTEGER PRIMARY KEY, start INTEGER, end INTEGER);
+ CREATE INDEX IF NOT EXISTS mobile_alert_day ON mobile_seen(day);
+ CREATE TABLE IF NOT EXISTS proactive_sent(id TEXT PRIMARY KEY,day TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS proactive_later(id TEXT PRIMARY KEY,due INTEGER NOT NULL);
  INSERT OR IGNORE INTO mobile_hours VALUES(1,22,8);`);
     for (const id of this.feeds.keys())
       this.db
@@ -114,21 +119,11 @@ export class Briefing {
           const rows = await this.read(f.source, controller.signal);
           if (controller.signal.aborted || this.paused() || !this.enabled(id))
             return;
-          const now = this.clock(),
-            day = this.date();
+          const now = this.clock();
           const unique = new Map(rows.map((r) => [r.id, r]));
           f.items = [...unique.values()]
             .slice(0, 20)
             .map((r) => ({ ...r, id: fingerprint([id, r.id]) }));
-          for (const row of f.items) {
-            // One decision per new item. Overflow and quiet-hour items stay in the digest.
-            this.db
-              .prepare(
-                `INSERT OR IGNORE INTO mobile_seen(id,day)
- SELECT ?,CASE WHEN ?=0 AND (SELECT count(*) FROM mobile_seen WHERE day=?)<2 THEN ? END`,
-              )
-              .run(row.id, Number(this.quiet()), day, day);
-          }
           f.checked = now.toISOString();
           f.failed = false;
         } catch {
@@ -141,6 +136,52 @@ export class Briefing {
         }
       }),
     );
+    if (
+      this.closed ||
+      this.paused() ||
+      [...this.feeds.values()].some((f) => f.reading)
+    )
+      return;
+    const day = this.date(),
+      now = this.clock().getTime();
+    // Complete the read round before allocating any of the shared daily slots.
+    const all = [...this.feeds]
+      .filter(([id]) => this.enabled(id))
+      .flatMap(([, f]) =>
+        f.items.map((row) => ({
+          id: row.id,
+          ...assess(row, f.source.kind === "calendar", now),
+        })),
+      )
+      .filter((r) => r.eligible)
+      .sort(rank);
+    const insert = this.db.prepare(`INSERT OR IGNORE INTO mobile_seen(id,day)
+ SELECT ?,CASE WHEN ?=0 AND (SELECT count(*) FROM mobile_seen WHERE day=?)<2 THEN ? END`);
+    for (const row of all) insert.run(row.id, Number(this.quiet()), day, day);
+  }
+  // Narrow, at-most-once notification channel. No mail content leaves through it.
+  claimNotifications() {
+    if (this.paused() || this.quiet()) return 0;
+    const items = this.view()
+      .sources.flatMap((s) => s.items)
+      .filter((i) => i.alert)
+      .sort(rank);
+    let count = 0;
+    for (const item of items) {
+      count += Number(
+        this.db
+          .prepare("INSERT OR IGNORE INTO proactive_sent(id,day) VALUES(?,?)")
+          .run(item.id, this.date()).changes,
+      );
+    }
+    return count;
+  }
+  later(id: string, item: string) {
+    this.item(id, item);
+    this.db
+      .prepare("INSERT OR REPLACE INTO proactive_later VALUES(?,?)")
+      .run(item, this.clock().getTime() + 3600000);
+    this.db.prepare("UPDATE mobile_seen SET seen=0 WHERE id=?").run(item);
   }
   view() {
     const sources = [...this.feeds].map(([id, f]) => {
@@ -148,26 +189,43 @@ export class Briefing {
         enabled = this.enabled(id);
       const items =
         enabled && !this.paused()
-          ? f.items.flatMap((row) => {
-              const info = this.db
-                .prepare("SELECT * FROM mobile_seen WHERE id=?")
-                .get(row.id)!;
-              return info.dismissed
-                ? []
-                : [
-                    {
-                      ...row,
-                      alert:
-                        info.day === this.date() && !info.seen && !this.quiet(),
-                    },
-                  ];
-            })
+          ? f.items
+              .flatMap((row) => {
+                const signal = assess(
+                  row,
+                  kind === "calendar",
+                  this.clock().getTime(),
+                );
+                const due = this.db
+                  .prepare("SELECT due FROM proactive_later WHERE id=?")
+                  .get(row.id)?.due;
+                const info =
+                  this.db
+                    .prepare("SELECT * FROM mobile_seen WHERE id=?")
+                    .get(row.id) ?? {};
+                return info.dismissed || Number(due) > this.clock().getTime()
+                  ? []
+                  : [
+                      {
+                        ...row,
+                        ...signal,
+                        revision: fingerprint(row),
+                        alert:
+                          signal.eligible &&
+                          info.day === this.date() &&
+                          !info.seen &&
+                          !this.quiet(),
+                      },
+                    ];
+              })
+              .sort(rank)
           : [];
       return {
         id,
         name,
         kind,
         account,
+        followUps: f.source.followUps === true,
         enabled,
         checked: f.checked,
         signingIn: !!f.source.authorize && !!f.reading,
@@ -193,7 +251,9 @@ export class Briefing {
   seen(id: string, item: string, dismiss = false) {
     const { f } = this.item(id, item);
     this.db
-      .prepare("UPDATE mobile_seen SET seen=1,dismissed=? WHERE id=?")
+      .prepare(
+        "INSERT INTO mobile_seen(dismissed,id,seen) VALUES(?,?,1) ON CONFLICT(id) DO UPDATE SET seen=1,dismissed=excluded.dismissed",
+      )
       .run(Number(dismiss), item);
     if (dismiss) {
       f.draft?.abort();
@@ -205,8 +265,10 @@ export class Briefing {
       if (Number(r.refusals) >= 2) this.enable(id, false);
     }
   }
-  async draft(id: string, item: string, model: Model) {
+  async draft(id: string, item: string, model: Model, revision?: string) {
     const { f, row } = this.item(id, item);
+    if (revision !== undefined && revision !== fingerprint(row))
+      throw Error("Changed message");
     if (f.source.kind === "calendar" || f.draft) throw Error("Cannot draft");
     const controller = (f.draft = new AbortController());
     try {
@@ -220,6 +282,7 @@ export class Briefing {
     }
   }
   close() {
+    this.closed = true;
     this.pause();
     this.db.close();
   }

@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 export async function fixture(port = 0) {
+  const current = Date.now();
   const server = createServer(async (req, res) => {
     let raw = "";
     for await (const data of req) raw += data;
@@ -26,15 +27,26 @@ export async function fixture(port = 0) {
           messages: [
             {
               id: "1",
+              important: true,
+              direction: "incoming",
+              receivedAt: current - 27 * 3600000,
               subject: "Întâlnirea de joi",
               from: "Ana Pop · Echipa Atlas",
               text: "Salut! Îți convine să mutăm întâlnirea la ora 11? Mulțumesc.",
             },
             {
               id: "2",
+              direction: "outgoing",
+              sentAt: current - 52 * 3600000,
               subject: "Materiale pentru prezentare",
               from: "Mihai · Design",
               text: "Poți verifica textul?",
+            },
+            {
+              id: "3",
+              from: "no-reply@example.org",
+              subject: "Noutăți săptămânale",
+              text: "Newsletter",
             },
           ],
         },
@@ -50,6 +62,11 @@ export async function fixture(port = 0) {
       name,
       endpoint: url + "/" + name,
       async complete(messages, tools, signal, emit) {
+        if (messages[0].content.includes("polite follow-up"))
+          return {
+            text: "Bună, Mihai! Ai avut timp să verifici materialele?",
+            calls: [],
+          };
         if (messages[0].content.includes("Draft a short"))
           return {
             text: "Bună, Ana! Verific programul și revin cu o confirmare.",
@@ -80,6 +97,7 @@ export async function fixture(port = 0) {
   let code;
   const app = await mobile({
     path: ":memory:",
+    routing: { draft: "Test-B" },
     models: [model("Hatch-Demo"), model("Test-B")],
     sources: [
       {

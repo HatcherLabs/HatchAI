@@ -2,4 +2,9 @@
     <string name="title">HatchAI</string>
     <string name="hint">%1$s\n\nFolosește adresa HTTPS a gazdei tale sau conectează PC-ul prin USB.</string>
     <string name="connect">Conectează</string>
+    <string name="alert_channel">Rezumat proactiv</string>
+    <string name="alert_text">Ai noutăți în rezumatul zilei. Deschide HatchAI pentru detalii.</string>
+    <string name="alert_title">Activezi notificările?</string>
+    <string name="alert_info">Android va verifica periodic gazda %1$s timp de cel mult 30 de zile. Expeditorul și textul mesajului rămân ascunse.</string>
+    <string name="enable">Activează</string>
 </resources>

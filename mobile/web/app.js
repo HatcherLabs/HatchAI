@@ -52,12 +52,66 @@ const el = (tag, text, cls) => {
   box = (t) => el("div", t, "evidence");
 let state,
   thread,
-  model = 0,
+  model = "auto",
   busy = false,
   mode = "",
   timer,
   token = sessionStorage.hatch || "",
   requesting = false;
+let android,
+  nativeEnabled = false,
+  openDigest = false;
+function onAndroid(message) {
+  if (message === "open") {
+    openDigest = true;
+    if (state && token && !busy) {
+      openDigest = false;
+      return inbox();
+    }
+    return;
+  }
+  if (message === "allowed" && token) {
+    return api("notifications", { enabled: true }).then(({ key }) => {
+      state.notifications = true;
+      android.postMessage(key);
+    });
+  }
+  if (message === "denied") {
+    nativeEnabled = false;
+    return toast("Permite notificările în setările Android.");
+  }
+  if (message === "off" || message === "on") {
+    nativeEnabled = message === "on";
+    if (sheet.open && $("h2").textContent === "Setări" && state) settings();
+  }
+}
+window.addEventListener("message", (e) => {
+  if (e.data !== "HatchAlerts" || !e.ports[0] || e.source) return;
+  android = e.ports[0];
+  android.onmessage = (event) => guard(() => onAndroid(event.data))();
+});
+function notificationButton() {
+  if (!android) return null;
+  const enabled = nativeEnabled && state.notifications;
+  return btn(
+    enabled ? "Oprește notificările Android" : "Activează notificările Android",
+    async () => {
+      if (!enabled) {
+        if (state.paused) return toast("Reia activitatea înainte de activare.");
+        android.postMessage("request");
+        return;
+      }
+      await api("notifications", { enabled: false });
+      state.notifications = false;
+      android.postMessage("disable");
+    },
+    "mail",
+  );
+}
+
+function picked(role) {
+  return state.models[model === "auto" ? state.routes[role] : model];
+}
 function toast(message) {
   const t = $("#toast");
   (sheet.open ? sheet : document.body).append(t);
@@ -118,7 +172,7 @@ async function api(op, p = {}, stream) {
     },
     body: JSON.stringify({ op, p, model }),
   });
-  if (res.status === 401 && op !== "pair") {
+  if (res.status === 401 && op !== "pair" && op !== "resume") {
     reset();
     throw Error();
   }
@@ -141,11 +195,27 @@ async function api(op, p = {}, stream) {
   if (!done) throw Error();
 }
 function alerts() {
-  return state.sources.flatMap((s) => s.items.filter((x) => x.alert));
+  return ranked().filter(({ item }) => item.alert);
+}
+function ranked() {
+  return state.sources
+    .flatMap((source) => source.items.map((item) => ({ source, item })))
+    .sort(
+      (a, b) =>
+        Number(b.item.eligible) - Number(a.item.eligible) ||
+        b.item.score - a.item.score ||
+        a.item.id.localeCompare(b.item.id),
+    );
 }
 function update() {
-  const m = state.models[model];
-  $("#model").replaceChildren(el("span", m.name), icon("down"));
+  const m = picked(mode === "plan" ? "plan" : "chat");
+  $("#model").replaceChildren(
+    el(
+      "span",
+      (model === "auto" && state.models.length > 1 ? "Auto · " : "") + m.name,
+    ),
+    icon("down"),
+  );
   $("#mode").textContent =
     mode === "plan"
       ? "Plan activ"
@@ -166,12 +236,13 @@ function update() {
     else if (pending)
       $("#notice").append(btn("De aprobat · " + pending, approvals, "shield"));
     else if (n) {
-      const source = state.sources.find((s) => s.items.some((x) => x.alert)),
-        item = source.items.find((x) => x.alert);
+      const { source, item } = alerts()[0];
       const message =
         source.kind === "calendar"
           ? "Vezi evenimentul"
-          : "Pregătește un răspuns";
+          : item.kind === "followup"
+            ? "Revino asupra mesajului"
+            : "Pregătește un răspuns";
       $("#notice").append(
         btn(
           message +
@@ -194,11 +265,20 @@ async function boot() {
   $("#gate").hidden = true;
   $("#app").hidden = false;
   await openChat();
+  if (!state.notifications && nativeEnabled) android?.postMessage("disable");
+  if (openDigest) {
+    openDigest = false;
+    await inbox();
+  }
 }
 $("#pair").onsubmit = guard(async () => {
   try {
-    token = (await api("pair", { code: $("#code").value.trim().toLowerCase() }))
-      .session;
+    token = (
+      await api("pair", {
+        remember: $("#rememberDevice").checked,
+        code: $("#code").value.trim().toLowerCase(),
+      })
+    ).session;
     sessionStorage.hatch = token;
     $("#code").value = "";
   } catch {
@@ -305,7 +385,7 @@ async function openChat(id) {
   scroll();
 }
 async function ensure() {
-  if (!thread) thread = await api("create");
+  if (!thread) thread = await api("create", { plan: mode === "plan" });
   return thread;
 }
 $("#composer").onsubmit = guard(async () => {
@@ -317,7 +397,7 @@ $("#composer").onsubmit = guard(async () => {
   update();
   try {
     const id = await ensure();
-    if (!(await api("match", { id })))
+    if (!(await api("match", { id, plan: mode === "plan" })))
       return toast("Pentru acest furnizor, începe o conversație nouă.");
     busy = true;
     update();
@@ -362,17 +442,36 @@ $("#composer").onsubmit = guard(async () => {
   }
 });
 function models() {
+  const choose = async (i) => {
+    model = i;
+    update();
+    if (thread && !(await api("match", { id: thread, plan: mode === "plan" })))
+      await openChat();
+    close();
+  };
+  const auto = entry(
+    "Automat",
+    ["chat", "plan", "draft"]
+      .map(
+        (role, i) =>
+          ["Chat", "Plan", "Ciorne"][i] +
+          " · " +
+          state.models[state.routes[role]].name +
+          " (" +
+          state.models[state.routes[role]].provider +
+          ")",
+      )
+      .join("\n"),
+    () => choose("auto"),
+  );
+  if (model === "auto") auto.classList.add("selected");
   show(
     "Alege modelul",
     [
       note("Conversațiile rămân legate de furnizorul inițial."),
+      auto,
       ...state.models.map((m, i) => {
-        const b = entry(m.name, m.provider, async () => {
-          model = i;
-          update();
-          if (thread && !(await api("match", { id: thread }))) await openChat();
-          close();
-        });
+        const b = entry(m.name, m.provider, () => choose(i));
         if (model === i) b.classList.add("selected");
         return b;
       }),
@@ -723,7 +822,10 @@ async function sources() {
               ? "Oprești accesul la "
               : "Permiți citirea periodică pentru ") +
               s.account +
-              "?",
+              "?" +
+              (!s.enabled && s.followUps
+                ? " Include firele primite și trimise în ultimele 7 zile."
+                : ""),
             async () => {
               if (!s.enabled && s.kind === "gmail")
                 show(
@@ -759,23 +861,26 @@ async function inbox() {
         (state.quiet ? "Ore de liniște" : "Cel mult două alerte pe zi"),
     ),
   ];
-  for (const s of state.sources.filter((s) => s.enabled)) {
-    items.push(
-      note(
-        s.name +
-          (s.failed
-            ? " · Conexiune indisponibilă"
-            : s.checked
-              ? " · " + new Date(s.checked).toLocaleTimeString("ro")
-              : ""),
-      ),
+  for (const s of state.sources.filter((s) => s.enabled && s.failed))
+    items.push(note(s.name + " · Conexiune indisponibilă"));
+  let section = "";
+  for (const { source: s, item } of ranked()) {
+    const title = item.eligible ? "Merită atenție" : "În rezumat";
+    if (section !== title) {
+      items.push(el("strong", title, "digest-title"));
+      section = title;
+    }
+    const b = entry(
+      item.subject,
+      (item.direction === "outgoing" ? "Către " : "") +
+        item.from +
+        " · " +
+        s.name,
+      () => detail(s, item),
     );
-    for (const item of s.items)
-      items.push(
-        entry((item.alert ? "● " : "") + item.subject, item.from, () =>
-          detail(s, item),
-        ),
-      );
+    b.append(el("small", item.reason, "reason"));
+    if (item.alert) b.classList.add("priority");
+    items.push(b);
   }
   if (!state.sources.some((s) => s.items.length))
     items.push(
@@ -787,31 +892,49 @@ async function inbox() {
   show("Rezumatul zilei", items);
 }
 async function detail(s, item) {
-  const p = { id: s.id, item: item.id };
+  const p = { id: s.id, item: item.id, revision: item.revision };
   Object.assign(state, await api("seen", p));
   update();
-  const m = state.models[model],
+  const m = picked("draft"),
     calendar = s.kind === "calendar";
   const items = [
-    note(calendar ? "Eveniment din calendar" : "Mesaj necitit din " + s.name),
+    note(s.name + " · " + item.reason),
     el("strong", item.subject),
-    note(item.from),
+    note((item.direction === "outgoing" ? "Către " : "") + item.from),
     box(item.text || "Fără fragment disponibil"),
   ];
   if (!calendar)
     items.push(
       btn(
-        "Sugerează un răspuns",
+        item.direction === "outgoing"
+          ? "Sugerează o revenire"
+          : "Sugerează un răspuns",
         () =>
           confirmAction(
-            "Trimiți expeditorul, subiectul și fragmentul către " +
+            "Trimiți adresa, subiectul și fragmentul către " +
               m.name +
               " (" +
               m.provider +
               ") pentru redactare?",
             async () => {
               show("Redactare", [note("Pregătesc o sugestie…")], inbox);
-              const draft = await api("draft", p);
+              let draft;
+              try {
+                draft = await api("draft", p);
+              } catch {
+                if (sheet.open && $("h2").textContent === "Redactare")
+                  show(
+                    "Ciornă indisponibilă",
+                    [
+                      note(
+                        "Verifică modelul și redeschide mesajul. Conținutul se poate schimba între verificări.",
+                      ),
+                      btn("Revino la rezumat", inbox),
+                    ],
+                    inbox,
+                  );
+                return;
+              }
               if (!sheet.open || $("h2").textContent !== "Redactare") return;
               const edit = el("textarea");
               edit.rows = 7;
@@ -840,6 +963,14 @@ async function detail(s, item) {
       ),
     );
   items.push(
+    btn(
+      "Amână o oră",
+      async () => {
+        await api("later", p);
+        await inbox();
+      },
+      "sync",
+    ),
     btn("Nu mă interesează", async () => {
       await api("seen", { ...p, dismiss: true });
       await inbox();
@@ -867,6 +998,7 @@ function settings() {
     row = el("div", null, "row");
   row.append(start, "–", end);
   show("Setări", [
+    notificationButton(),
     btn(
       "Schimbă tema",
       () => {
@@ -903,6 +1035,7 @@ function settings() {
       "Deconectează telefonul",
       async () => {
         await api("logout");
+        android?.postMessage("disable");
         reset();
       },
       null,
@@ -928,7 +1061,15 @@ theme(
     ? localStorage.theme === "dark"
     : matchMedia("(prefers-color-scheme: dark)").matches,
 );
+$("#rememberLabel").hidden = location.protocol !== "https:";
 if (token) guard(boot)();
+else if (location.protocol === "https:")
+  api("resume")
+    .then(({ session }) => {
+      token = sessionStorage.hatch = session;
+      return boot();
+    })
+    .catch(() => {});
 setInterval(async () => {
   if (token && state && !document.hidden && !busy)
     try {

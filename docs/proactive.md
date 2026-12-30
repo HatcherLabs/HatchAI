@@ -1,0 +1,56 @@
+# Proactive Intelligence Engine
+
+HatchAI 0.2.0 ranks each successful [mobile host](mobile.md) read locally. The ranking rules run without inference. An email draft is a separate, user-confirmed call. The same host can serve a phone over a private HTTPS origin or an Android USB connection.
+
+<img src="proactive.png" width="300" alt="Android test inbox showing two prioritized conversations and a newsletter in the digest">
+
+## How the host decides
+
+The [policy](../packages/proactive/index.ts) scores explicit questions, urgency terms in English and Romanian, source importance flags and the age of an open conversation. These are heuristics. The displayed reason describes the available evidence. A question mark alone cannot establish that a reply is owed.
+
+- An incoming thread last updated at least 24 hours ago receives a priority boost. An outgoing thread becomes a follow-up candidate after 48 hours without a later message. The window ends after seven days.
+- Automated senders, newsletter markers and threads marked answered stay in the digest. A newer message changes the decision. Mail history is limited to the data returned by the source.
+- Calendar events within three hours are eligible. The final hour receives the highest score. Include a timezone in the start time. A past event or an ambiguous start time cannot trigger a notification.
+- The host waits for pending reads before allocating at most two new alert slots per local day across sources. It never replaces an alert already issued that day. Unseen items encountered during quiet hours or after the limit stay in the digest. Reading an item acknowledges it. **Amână o oră** hides it for an hour. It returns if the source still supplies it. Snoozing cannot issue another Android notification for the same item. Two dismissals disable a source until explicit reactivation.
+- Source polling runs at startup, on activation and every five minutes. A failed read clears the cached items for that source. Global pause blocks reads, drafting and delivery. A changed item requires a fresh review.
+
+## Configure follow-ups and models
+
+Start with the [provider and OAuth setup](mobile.md#models-and-connections). An example private host configuration follows. Replace addresses, account and model names with your own. The first model is used for any role you leave unspecified.
+
+~~~json
+{
+  "models": [
+    { "baseURL": "http://127.0.0.1:8080/v1", "model": "private-model" },
+    { "baseURL": "https://provider.example/v1", "model": "planner", "keyEnv": "PLANNER_KEY" }
+  ],
+  "routing": { "chat": "private-model", "plan": "planner", "draft": "private-model" },
+  "sources": [
+    {
+      "kind": "gmail",
+      "name": "Personal",
+      "account": "me@example.org",
+      "oauthClientEnv": "GOOGLE_DESKTOP_CLIENT",
+      "followUps": true
+    }
+  ]
+}
+~~~
+
+Thread tracking is optional. Enabling it changes the source identity and requires new consent in **Conexiuni**. The host checks up to ten matching [Gmail threads](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/list) with inbox or sent activity in the last seven days. It selects the latest non-draft message from each [thread's metadata](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get), ignoring spam, trash and messages without a usable peer. The priority reflects the last visible message, not every exchange across mailboxes. With the option off, Gmail only checks unread inbox messages.
+
+For MCP mail, return a stable message ID, `direction` of `incoming` or `outgoing`, `from` or `to`, `subject`, `text`, and `receivedAt` or `sentAt`. Times can be Unix milliseconds or ISO 8601 timestamps with a timezone. The optional booleans `important` and `answered` affect ranking. Supply the latest message per thread. MCP calendar items use `start`.
+
+Select **Automat** in the model menu for role-based routing. The host rejects ambiguous or missing configured names. A manual selection overrides all roles. Threads retain their original provider boundary. Start a fresh plan when it needs a different endpoint. HatchAI never retries on a different provider automatically. The draft confirmation identifies the model and provider. The draft receives only the reviewed peer, subject and available text. It cannot call tools or send email.
+
+## Android delivery and pairing
+
+Choose **Setări → Activează notificările Android**, review the host and grant Android notification permission. The app creates a local notification channel and a [scheduled job](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setPeriodic(long)) that requests a count after leaving the app and periodically at a requested interval of 15 minutes. Android controls timing. The job can run with the activity closed. Force-stopping the app, rebooting, losing USB or network connectivity or Android power restrictions can interrupt delivery. After a reboot, re-enable notifications if necessary. There is no third-party push service.
+
+The notification grant is valid for up to 30 days. It is bound to the origin and can read a count only. The host records claimed alert IDs before responding, favoring no duplicates over retry after a broken connection. The generic notification contains no sender, subject or body. Tap it to open the briefing after authentication. **Oprește notificările Android** removes the job and revokes that grant.
+
+On a dedicated trusted HTTPS origin only, the pairing screen offers to remember the device for 30 days. A secure, HTTP-only, same-site cookie can restore an owner session across restarts. USB uses the short-lived pairing flow. Issuing a new code with **pair** on the host, pairing another device or signing out revokes both grants. Re-enable notifications after pairing again. Keep the host profile private. SQLite stores hashed grants and item IDs, consent, dates and dismissal state. Mail text stays in memory unless explicitly copied or sent for drafting.
+
+## Verify
+
+Run `npm run demo:proactive`, `node --test test/proactive.test.ts` and the [mobile tests](mobile.md#tests). These use synthetic data. For Android, enable notifications on a paired test profile, enable a fixture source outside quiet hours, leave the app and verify a single generic alert. Disable notifications and confirm the scheduled jobs are removed.

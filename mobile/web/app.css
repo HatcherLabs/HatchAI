@@ -392,3 +392,20 @@ dialog > div.row {
 .subtitle {
   font-size: 1.08em;
 }
+.digest-title {
+  margin: 8px 8px 2px;
+  font-size: 15px;
+}
+.entry.priority {
+  background: var(--hint) !important;
+}
+.entry .reason {
+  color: var(--mint);
+  font-size: 13px;
+  font-weight: 550;
+  margin-top: 8px;
+}
+#rememberLabel {
+  text-align: left;
+  font-size: 14px;
+}

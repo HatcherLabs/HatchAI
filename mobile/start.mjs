@@ -47,6 +47,7 @@ try {
     assets: join(import.meta.dirname, "web"),
     models,
     sources,
+    routing: settings.routing,
     port: Number(process.env.HATCH_MOBILE_PORT || 58207),
     origin: process.env.HATCH_MOBILE_ORIGIN,
     onCode: (code) => console.log("Cod de asociere (5 minute) ", code),

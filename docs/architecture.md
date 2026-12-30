@@ -24,9 +24,11 @@ The [memory policy](../packages/memory/index.ts) uses plain TypeScript data and 
 
 The [desktop app](desktop.md) hosts the Node engine in the Electron main process. A sandboxed renderer communicates through a constrained preload bridge. The [Android client](mobile.md) connects to a paired Node host. Its WebView uses a limited JSON API with streaming chat. Model credentials and the live SQLite journal stay on the host. A separate polling loop reads opt-in Gmail and MCP sources and keeps message content in memory. The isolated mail draft request cannot call tools. A copied database carries its original identity. Do not share a live SQLite file between devices.
 
+The [Proactive Intelligence Engine](proactive.md) ranks a read round before allocating alert slots. A revocable Android grant can retrieve a count only. HTTPS hosts can optionally remember one owner device. Host-selected chat, plan and draft routes are independent of alert ranking.
+
 ## Next milestones
 
 - Private note transfer with explicit consent and full journal recovery
 - Offline mobile storage and optional cross-device synchronization
 - Cloud SDK, scoped account access, usage attribution and budget checks
-- Additional event sources and opt-in background notifications
+- Additional event sources and calendar-specific preferences

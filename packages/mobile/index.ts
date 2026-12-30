@@ -1,3 +1,5 @@
+import { Devices } from "./devices.ts";
+import { routing, select, type Role } from "../proactive/index.ts";
 import { createServer, type IncomingMessage } from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -9,6 +11,7 @@ import type { Source } from "./sources.ts";
 
 type Config = {
   path: string;
+  routing?: Partial<Record<Role, string>>;
   assets: string;
   models: Model[];
   sources?: Source[];
@@ -71,6 +74,11 @@ export async function mobile(config: Config) {
   )
     throw Error("Expected an HTTPS origin");
   const now = config.now ?? Date.now;
+  const routes = routing(
+    config.models.map((m) => m.name),
+    config.routing,
+  );
+  const devices = new Devices(config.path, now);
   const host = new DesktopSession(config.path);
   const briefing = new Briefing(
     config.path,
@@ -84,7 +92,8 @@ export async function mobile(config: Config) {
     expires = 0,
     attempts = 0,
     streaming = false;
-  function pair() {
+  function pair(revoke = true) {
+    if (revoke) devices.revoke();
     if (session) {
       void host.request("stop");
       briefing.cancelDrafts();
@@ -116,6 +125,15 @@ export async function mobile(config: Config) {
         if (!origin || req.headers.host !== new URL(origin).host)
           return json(null, 403);
         const path = req.url || "";
+        if (req.method === "POST" && path === "/alerts") {
+          const auth = req.headers.authorization;
+          if (
+            !auth?.startsWith("Bearer ") ||
+            !devices.accepts("alerts", origin, auth.slice(7))
+          )
+            return json(null, 401);
+          return json({ count: briefing.claimNotifications() });
+        }
         if (req.method === "GET" && files.has(path)) {
           const data = readFileSync(
             path === "/steps.js"
@@ -139,10 +157,37 @@ export async function mobile(config: Config) {
         )
           return json(null, 403);
         const { op, p = {}, model = 0 } = await body(req);
+        const cookie = (key: string, age: number) =>
+          res.setHeader(
+            "Set-Cookie",
+            "__Host-HatchDevice=" +
+              key +
+              "; Path=/; Max-Age=" +
+              age +
+              "; SameSite=Strict; Secure; HttpOnly",
+          );
+        if (op === "resume") {
+          const key = req.headers.cookie
+            ?.split(/;\s*/)
+            .find((x) => x.startsWith("__Host-HatchDevice="))
+            ?.split("=")[1];
+          if (!config.origin || !devices.accepts("owner", origin, key))
+            return json(null, 401);
+          code = "";
+          session = randomBytes(32).toString("base64url");
+          until = now() + 86400000;
+          return json({ session });
+        }
         if (op === "pair") {
           if (!code || now() >= expires || attempts >= 8 || code !== p.code) {
             attempts++;
             return json(null, 401);
+          }
+          devices.revoke();
+          if (config.origin) {
+            if (p.remember === true)
+              cookie(devices.issue("owner", origin), 2592000);
+            else cookie("", 0);
           }
           code = "";
           session = randomBytes(32).toString("base64url");
@@ -152,11 +197,21 @@ export async function mobile(config: Config) {
         if (!valid(req.headers.authorization)) return json(null, 401);
         if (op === "logout") {
           pair();
+          if (config.origin) cookie("", 0);
           return json(true);
         }
-        if (!Number.isInteger(model) || !config.models[model])
-          return json(null, 400);
-        const selected = config.models[model];
+        if (op === "notifications") {
+          if (p.enabled === false) {
+            devices.revoke(true);
+            return json(true);
+          }
+          if (p.enabled !== true || host.paused) return json(null, 400);
+          return json({ key: devices.issue("alerts", origin) });
+        }
+        const role =
+          (op === "create" || op === "match") && p.plan === true ? "plan" : op;
+        const selected =
+          config.models[select(routes, role, model, config.models.length)];
         if (op === "briefing") return json(briefing.view());
         if (op === "source") {
           briefing.enable(p.id, p.enabled);
@@ -168,12 +223,17 @@ export async function mobile(config: Config) {
           briefing.setHours(p.start, p.end);
           return json(briefing.view());
         }
+        if (op === "later") {
+          briefing.later(p.id, p.item);
+          return json(briefing.view());
+        }
         if (op === "seen") {
           briefing.seen(p.id, p.item, p.dismiss === true);
           return json(briefing.view());
         }
         if (op === "draft") {
-          const text = await briefing.draft(p.id, p.item, selected);
+          if (typeof p.revision !== "string") return json(null, 400);
+          const text = await briefing.draft(p.id, p.item, selected, p.revision);
           return valid(req.headers.authorization)
             ? json(text)
             : json(null, 401);
@@ -181,6 +241,8 @@ export async function mobile(config: Config) {
         if (op === "snapshot")
           return json({
             ...((await host.request("snapshot")) as object),
+            routes,
+            notifications: devices.enabled(),
             models: config.models.map((m) => ({
               name: m.name,
               provider: new URL(m.endpoint).host,
@@ -221,6 +283,7 @@ export async function mobile(config: Config) {
     server.once("error", reject);
     server.listen(config.port ?? 0, "127.0.0.1", resolve);
   }).catch(async (e) => {
+    devices.close();
     briefing.close();
     await host.close();
     throw e;
@@ -229,7 +292,7 @@ export async function mobile(config: Config) {
   if (!address || typeof address === "string") throw Error("Missing address");
   const url = "http://127.0.0.1:" + address.port;
   origin = config.origin ?? url;
-  pair();
+  pair(false);
   const check = () =>
     briefing.poll().catch(() => console.warn("Briefing unavailable"));
   void check();
@@ -246,6 +309,7 @@ export async function mobile(config: Config) {
         server.close(() => resolve()),
       );
       server.closeAllConnections();
+      devices.close();
       briefing.close();
       await host.close();
       await closed;

@@ -23,11 +23,11 @@ See [desktop setup and packaging](docs/desktop.md) for model configuration, the 
 
 ## HatchAI for Android
 
-Pair a phone with a running host, switch between model providers, search conversations, review plans and approve actions. An optional briefing checks Gmail and read-only MCP sources. Request a suggested email reply, edit it and copy it. HatchAI does not send mail.
+Pair a phone with a running host, switch between model providers, search conversations, review plans and approve actions. The [Proactive Intelligence Engine](docs/proactive.md) ranks Gmail and read-only MCP sources, explains follow-ups and can notify Android in the background. Request a suggested email reply, edit it and copy it. HatchAI does not send mail.
 
 <img src="docs/android.png" width="270" alt="Android chat screen with daily briefing and planning shortcuts">
 
-See [Android setup, model selection and connectors](docs/mobile.md). Run `npm run demo:mobile` to check the host without an account or model.
+See [Android setup, model selection and connectors](docs/mobile.md). Run `npm run demo:mobile` and `npm run demo:proactive` to check the host and ranking without an account or model.
 
 ## Try it in under a minute
 

@@ -11,10 +11,84 @@ import java.net.URI;
 public final class MainActivity extends Activity {
     private static final String USB = "http://127.0.0.1:58207";
     private WebView web;
+    private WebMessagePort port;
+    private boolean approved;
+    private boolean briefing;
+
+    private void post(String message) {
+        if (port != null) port.postMessage(new WebMessage(message));
+    }
+
+    private void detach() {
+        approved = false;
+        if (port != null) port.close();
+        port = null;
+    }
+
+    private void allowAlerts() {
+        if (!AlertJob.allowed(this)) { post("denied"); return; }
+        approved = true;
+        post("allowed");
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        if (code == 47 && port != null) allowAlerts();
+    }
+
+    private void bind(WebView view, String origin) {
+        detach();
+        WebMessagePort[] pair = view.createWebMessageChannel();
+        port = pair[0];
+        port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+            @Override public void onMessage(WebMessagePort source, WebMessage message) {
+                if (port != source || !(origin + "/").equals(view.getUrl())) return;
+                String value = message.getData();
+                if ("disable".equals(value)) {
+                    approved = false;
+                    AlertJob.clear(MainActivity.this);
+                    post("off");
+                } else if ("request".equals(value)) {
+                    new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle(R.string.alert_title).setMessage(getString(R.string.alert_info, origin))
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.enable, (dialog, button) -> {
+                            if (port != source) return;
+                            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 47);
+                            } else allowAlerts();
+                        }).show();
+                } else if (approved && value != null && value.matches("[a-zA-Z0-9_-]{43}")) {
+                    approved = false;
+                    post(AlertJob.enable(MainActivity.this, origin, value) ? "on" : "denied");
+                }
+            }
+        });
+        view.postWebMessage(new WebMessage("HatchAlerts", new WebMessagePort[]{pair[1]}),
+            android.net.Uri.parse(origin));
+        post(AlertJob.enabled(this, origin) && AlertJob.allowed(this) ? "on" : "off");
+        if (briefing) { post("open"); briefing=false; }
+    }
+
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if ("com.hatcherlabs.hatchai.BRIEFING".equals(intent.getAction())) {
+            if (port != null) post("open"); else briefing=true;
+        }
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        AlertJob.onLeave(this);
+        CookieManager.getInstance().flush();
+    }
     private FrameLayout root;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        briefing = "com.hatcherlabs.hatchai.BRIEFING".equals(getIntent().getAction());
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         root = new FrameLayout(this);
@@ -32,6 +106,8 @@ public final class MainActivity extends Activity {
     }
 
     private void connect(String origin) {
+        detach();
+        if (!AlertJob.enabled(this, origin)) AlertJob.clear(this);
         root.removeAllViews();
         if (web != null) web.destroy();
         web = new WebView(this);
@@ -44,6 +120,9 @@ public final class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setJavaScriptEnabled(true);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView w, String url) {
+                if (w == web && (origin + "/").equals(url)) bind(w, origin);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest req) {
                 return !req.getUrl().toString().equals(origin + "/");
             }
@@ -62,6 +141,7 @@ public final class MainActivity extends Activity {
     }
 
     private void setup(String message) {
+        detach();
         root.removeAllViews();
         if (web != null) { web.destroy(); web = null; }
         LinearLayout form = new LinearLayout(this);
@@ -122,6 +202,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        detach();
         root.removeAllViews();
         if (web != null) web.destroy();
         super.onDestroy();
