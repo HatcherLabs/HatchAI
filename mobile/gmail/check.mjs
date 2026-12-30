@@ -2,7 +2,7 @@ import { googleFeeds } from "./grant.mjs";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connect, readScopes } from "./index.mjs";
+import { connect, readScopes, requestedScopes } from "./index.mjs";
 import { OAuth2Client } from "google-auth-library";
 import assert from "node:assert/strict";
 const scope = "https://www.googleapis.com/auth/gmail.readonly";
@@ -25,7 +25,7 @@ async function authorize(both = false) {
         const auth = new URL(link);
         assert.equal(auth.origin, "https://accounts.google.com");
         const q = auth.searchParams;
-        assert.equal(q.get("scope"), both ? readScopes.join(" ") : scope);
+        assert.equal(q.get("scope"), requestedScopes(both).join(" "));
         assert.equal(q.get("code_challenge_method"), "S256");
         const target = new URL(q.get("redirect_uri"));
         assert.equal(target.hostname, "127.0.0.1");
@@ -50,6 +50,11 @@ await assert.rejects(authorize(), /read access/);
 console.log("Gmail local callback and scope checks passed.");
 granted = readScopes.slice().reverse().join(" ");
 assert.equal((await authorize(true)).credentials.access_token, "fixture");
+granted = requestedScopes("calendar").join(" ");
+assert.ok(!granted.includes("gmail"));
+assert.equal((await authorize("calendar")).credentials.access_token, "fixture");
+granted = readScopes.join(" ");
+await assert.rejects(authorize("calendar"), /read access/);
 const dir = mkdtempSync(join(tmpdir(), "google-test-"));
 const original = globalThis.fetch;
 try {
@@ -85,6 +90,44 @@ try {
   await assert.rejects(gmail.authorize(signal), /read access/);
   writeFileSync(file, JSON.stringify({ ...data, scope: scope }));
   assert.throws(() => googleFeeds(file, Refresh), /read access/);
+  const { agentConnections, configuration } = await import("../config.mjs");
+  const gmailOnly = await agentConnections({ gmailGrant: file });
+  assert.deepEqual(
+    gmailOnly.sources.map((s) => s.kind),
+    ["gmail"],
+  );
+  await assert.rejects(
+    agentConnections({ calendarGrant: file }),
+    /read access/,
+  );
+  returned = requestedScopes("calendar").join(" ");
+  writeFileSync(file, JSON.stringify({ ...data, scope: returned }));
+  const config = join(dir, "host.json");
+  const id = "agent-1234567890abcdef";
+  writeFileSync(
+    config,
+    JSON.stringify({ agents: { [id]: { calendarGrant: file } } }),
+  );
+  const host = await configuration(config);
+  assert.deepEqual(host.sources, []);
+  const links = await host.agents.get(id)();
+  assert.deepEqual(
+    links.sources.map((s) => s.kind),
+    ["calendar"],
+  );
+  const [agenda] = googleFeeds(file, Refresh, "calendar");
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, "https://openidconnect.googleapis.com/v1/userinfo");
+    assert.equal(options.redirect, "error");
+    return Response.json({ email: emailAddress, email_verified: true });
+  };
+  assert.equal(await agenda.authorize(signal), "test");
+  emailAddress = "other@example.org";
+  await assert.rejects(agenda.authorize(signal), /Wrong Google account/);
+  returned = granted;
+  await assert.rejects(agenda.authorize(signal), /read access/);
+  await assert.rejects(agentConnections({ models: [] }), /Unexpected/);
+  console.log("Calendar-only and Gmail-only agent grants verified.");
 } finally {
   globalThis.fetch = original;
   rmSync(dir, { recursive: true, force: true });

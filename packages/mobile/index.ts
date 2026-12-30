@@ -1,5 +1,5 @@
 import { ContextLimitError } from "../conversation/budget.ts";
-import type { Connector } from "../mcp/index.ts";
+import { MCP, type Connector } from "../mcp/index.ts";
 import { Registry } from "../server/access.ts";
 import { Devices } from "./devices.ts";
 import { routing, select, type Role } from "../proactive/index.ts";
@@ -21,9 +21,12 @@ import { backupHealth } from "../server/backup.ts";
 import { encryptedHealth } from "../server/vault.ts";
 import { evaluateAlerts } from "./evaluation.ts";
 import { Briefing } from "./briefing.ts";
-import type { Source } from "./sources.ts";
+import { identity, type Source } from "./sources.ts";
 
+type Connections = { sources: Source[]; mcp: Connector[] };
 type Config = {
+  agents?: ReadonlyMap<string, () => Promise<Connections>>;
+  connectionError?: boolean;
   agentId?: string;
   path: string;
   mcp?: Connector[];
@@ -122,6 +125,9 @@ export async function mobile(config: Config) {
     p: Record<string, any>;
     model: unknown;
   };
+  const live = new Map<string, () => Briefing>();
+  const subscribed = (device: string) =>
+    [...live.values()].some((get) => get().subscriptions(device).length > 0);
   async function runtime(config: Config, child?: Child) {
     const routes = routing(
       config.models.map((m) => m.name),
@@ -159,21 +165,24 @@ export async function mobile(config: Config) {
     const metrics = new Metrics();
     let evaluation:
       Awaited<ReturnType<typeof evaluateAlerts>>["summary"] | undefined;
-    const briefing = new Briefing(
-      config.path,
-      scoped && personalFeeds
-        ? (config.sources ?? []).filter(
-            (s) => s.google || s.kind === "gmail" || host.has("mcp"),
-          )
-        : [],
-      () => host.paused,
-      () => new Date(now()),
-      undefined,
-      config.registry ? config.models[routes.draft] : undefined,
-      host.has("mcp") ? host.mcp.reads : undefined,
-      metrics,
-    );
+    const makeBriefing = () =>
+      new Briefing(
+        config.path,
+        scoped && host.has("personal")
+          ? (config.sources ?? []).filter(
+              (s) => s.google || s.kind === "gmail" || host.has("mcp"),
+            )
+          : [],
+        () => host.paused,
+        () => new Date(now()),
+        undefined,
+        config.registry ? config.models[routes.draft] : undefined,
+        host.has("mcp") ? host.mcp.reads : undefined,
+        metrics,
+      );
 
+    let briefing = makeBriefing();
+    if (child) live.set(child.id, () => briefing);
     const epoch = randomBytes(12).toString("hex");
     let polls = 0,
       active: string | undefined,
@@ -205,9 +214,14 @@ export async function mobile(config: Config) {
           prepare();
         })
         .catch(() => console.warn("Briefing unavailable"));
-    if (personalFeeds && !child) void check();
-    const timer =
-      personalFeeds && !child ? setInterval(check, 300000) : undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    function schedule() {
+      clearInterval(timer);
+      if (!host.has("personal") || (child && !config.sources?.length)) return;
+      void check();
+      timer = setInterval(check, 300000);
+    }
+    schedule();
 
     async function handle({
       req,
@@ -248,7 +262,10 @@ export async function mobile(config: Config) {
         if (!child) return json(null, 403);
         if (active || host.busy || p.revision !== host.profile?.revision)
           return json(null, 409);
-        const result = host.updateModules(p);
+        const result = host.updateModules(p, config.mcp);
+        briefing.close();
+        briefing = makeBriefing();
+        schedule();
         polls++;
         return json(result);
       }
@@ -271,18 +288,26 @@ export async function mobile(config: Config) {
       if (op === "sync" && personal) return json({ revision: revision() });
 
       if (op === "notifications") {
-        if (child) return json(null, 403);
-        if (p.enabled === false) {
-          if (device) personal!.notifications(scope, device.id, false);
-          else devices.revoke(true);
+        if (child && (!device || typeof p.id !== "string"))
+          return json(null, 403);
+        if (typeof p.enabled !== "boolean" || (p.enabled && host.paused))
+          return json(null, 400);
+        if (device) {
+          if (child) briefing.subscribe(device.id, p.id, p.enabled);
+          const delivery = personal!.delivery(
+            scope,
+            device.id,
+            p.enabled,
+            !!child,
+            subscribed(device.id),
+          );
+          return json(delivery);
+        }
+        if (!p.enabled) {
+          devices.revoke(true);
           return json(true);
         }
-        if (p.enabled !== true || host.paused) return json(null, 400);
-        return json({
-          key: device
-            ? personal!.notifications(scope, device.id, true)
-            : devices.issue("alerts", origin),
-        });
+        return json({ key: devices.issue("alerts", origin) });
       }
       const role =
         (op === "create" || op === "match") && p.plan === true ? "plan" : op;
@@ -391,11 +416,13 @@ export async function mobile(config: Config) {
           routes,
           workspace: !!directory,
           agentLabel: child?.label,
-          notifications: child
-            ? false
-            : device
-              ? !!device.notifications
-              : devices.enabled(),
+          notifications: device
+            ? !child && personal!.defaultAlerts(device.id)
+            : devices.enabled(),
+          channel: device ? !!device.notifications : devices.enabled(),
+          alertSources:
+            child && device ? briefing.subscriptions(device.id) : [],
+          connectionError: config.connectionError,
           server: device
             ? {
                 device: device.label,
@@ -481,6 +508,7 @@ export async function mobile(config: Config) {
       briefing,
       personalFeeds,
       async close() {
+        if (child) live.delete(child.id);
         clearInterval(monitor);
         clearInterval(timer);
         devices.close();
@@ -496,6 +524,62 @@ export async function mobile(config: Config) {
       ? new AgentDirectory(dirname(config.path), now)
       : undefined;
   const children = new Map<string, ReturnType<typeof runtime>>();
+  async function openChild(child: Child) {
+    const provider = config.agents?.get(child.id);
+    let links: Connections = { sources: [], mcp: [] };
+    let connectionError = false;
+    if (provider) {
+      try {
+        const supplied = await provider();
+        if (
+          new Set(supplied.sources.map(identity)).size !==
+          supplied.sources.length
+        )
+          throw Error("Duplicate source");
+        if (
+          supplied.mcp.length > 32 ||
+          new Set(supplied.mcp.map((c) => c.id)).size !== supplied.mcp.length
+        )
+          throw Error("Invalid MCP registrations");
+        supplied.mcp.forEach(MCP.validate);
+        links = supplied;
+      } catch {
+        connectionError = true;
+        console.warn("Agent connections unavailable", child.id);
+      }
+    }
+    return runtime(
+      {
+        ...config,
+        sources: links.sources,
+        mcp: links.mcp,
+        connectionError,
+        path: child.path,
+        agentId: child.id,
+        models: [config.models[child.model]],
+        routing: undefined,
+        backupHome: dirname(child.path),
+      },
+      child,
+    );
+  }
+  function childRuntime(child: Child) {
+    let pending = children.get(child.id);
+    if (!pending) {
+      pending = openChild(child);
+      children.set(child.id, pending);
+      pending.catch(() => children.delete(child.id));
+    }
+    return pending;
+  }
+  if (directory && config.agents)
+    for (const id of config.agents.keys()) {
+      try {
+        await childRuntime(directory.scheduled(id, config.models));
+      } catch {
+        console.warn("Could not resume a configured agent");
+      }
+    }
   async function cleanup() {
     await Promise.allSettled([
       root.close(),
@@ -557,9 +641,19 @@ export async function mobile(config: Config) {
           const id =
             auth?.startsWith("Bearer ") &&
             personal.alertDevice(scope, auth.slice(7));
-          return id
-            ? json({ count: briefing.claimNotifications(id) })
-            : json(null, 401);
+          if (!id) return json(null, 401);
+          let count = personal.defaultAlerts(id)
+            ? briefing.claimNotifications(id)
+            : 0;
+          for (const agent of directory?.linkedAgents(id) ?? []) {
+            const feed = live.get(agent.id)?.();
+            if (feed) {
+              const subscriptions = feed.subscriptions(id);
+              if (subscriptions.length)
+                count += feed.claimNotifications(id, subscriptions);
+            }
+          }
+          return json({ count });
         }
         if (
           !auth?.startsWith("Bearer ") ||
@@ -655,6 +749,18 @@ export async function mobile(config: Config) {
 
       const owner = device?.id;
       if (directory && owner && personal) {
+        if (op === "alertProfiles") {
+          const profiles = directory
+            .linkedAgents(owner)
+            .filter((a) => live.get(a.id)?.().subscriptions(owner).length);
+          if (personal.defaultAlerts(owner))
+            profiles.unshift({
+              id: "default",
+              label: "Personal Assistant",
+              template: "default",
+            });
+          return json(profiles);
+        }
         if (op === "agentList")
           return json(directory.list(owner, config.models, true));
         if (op === "agentCreate")
@@ -670,25 +776,7 @@ export async function mobile(config: Config) {
         if (!directory || !owner) return json(null, 403);
         try {
           const child = directory.open(owner, agent, config.models);
-          let pending = children.get(child.id);
-          if (!pending) {
-            pending = runtime(
-              {
-                ...config,
-                path: child.path,
-                agentId: child.id,
-                models: [config.models[child.model]],
-                mcp: [],
-                sources: [],
-                routing: undefined,
-                backupHome: dirname(child.path),
-              },
-              child,
-            );
-            children.set(child.id, pending);
-            pending.catch(() => children.delete(child.id));
-          }
-          target = await pending;
+          target = await childRuntime(child);
         } catch {
           return json(null, 403);
         }

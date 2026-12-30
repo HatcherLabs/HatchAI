@@ -8,6 +8,17 @@ export const readScopes = [
   scope,
   "https://www.googleapis.com/auth/calendar.events.owned.readonly",
 ];
+export function requestedScopes(mode) {
+  if (mode === "calendar")
+    return [
+      readScopes[1],
+      "openid",
+      "https://www.googleapis.com/auth/userinfo.email",
+    ];
+  if (mode === true || mode === "both") return readScopes;
+  if (mode === false || mode === "gmail") return [scope];
+  throw Error("Unknown Google connection");
+}
 export function verifyScopes(granted, expected) {
   const actual = new Set(
     typeof granted === "string" ? granted.trim().split(/\s+/) : [],
@@ -23,8 +34,9 @@ export async function connect(
   signal,
   notify = console.log,
   Client = OAuth2Client,
-  both = false,
+  mode = false,
 ) {
+  const scopes = requestedScopes(mode);
   const state = randomBytes(32).toString("base64url");
   const callback = Promise.withResolvers();
   let origin;
@@ -71,12 +83,14 @@ export async function connect(
     signal.throwIfAborted();
     signal.addEventListener("abort", abort, { once: true });
     notify(
-      both
-        ? "Authorize Gmail and Calendar in your browser"
-        : "Authorize Gmail in the host browser",
+      mode === "calendar"
+        ? "Authorize Calendar in your browser"
+        : scopes.length === 2
+          ? "Authorize Gmail and Calendar in your browser"
+          : "Authorize Gmail in the host browser",
       client.generateAuthUrl({
         state,
-        scope: both ? readScopes : scope,
+        scope: scopes,
         login_hint: account,
         access_type: "offline",
         prompt: "consent",
@@ -88,7 +102,7 @@ export async function connect(
     const { tokens } = await client.getToken({ code, codeVerifier });
     signal.throwIfAborted();
     if (!tokens.access_token) throw Error("Missing Google token");
-    verifyScopes(tokens.scope, both ? readScopes : [scope]);
+    verifyScopes(tokens.scope, scopes);
     client.setCredentials(tokens);
     return client;
   } finally {

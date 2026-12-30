@@ -64,6 +64,9 @@ export class Briefing {
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA busy_timeout=5000;
  ${sourceSchema}
+ CREATE TABLE IF NOT EXISTS source_alerts(device TEXT NOT NULL,source TEXT NOT NULL,PRIMARY KEY(device,source));
+ CREATE TRIGGER IF NOT EXISTS clear_source_alerts AFTER UPDATE OF enabled ON mobile_sources
+ WHEN NEW.enabled=0 BEGIN DELETE FROM source_alerts WHERE source=NEW.id; END;
  CREATE TABLE IF NOT EXISTS mcp_feed_ids(id TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS local_replies(id TEXT PRIMARY KEY, model TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS mobile_seen(id TEXT PRIMARY KEY, day TEXT, dismissed INTEGER DEFAULT 0, seen INTEGER DEFAULT 0);
@@ -352,11 +355,35 @@ export class Briefing {
       insert.run(row.id, Number(this.quiet()), day, reserved ? 1 : 2, day);
     }
   }
+  subscriptions(device: string) {
+    return this.db
+      .prepare("SELECT source FROM source_alerts WHERE device=?")
+      .all(device)
+      .map((r) => String(r.source))
+      .filter((id) => this.feeds.has(id) && this.enabled(id));
+  }
+  subscribe(device: string, id: string, enabled: boolean) {
+    this.feed(id);
+    if (
+      typeof enabled !== "boolean" ||
+      (enabled && (this.paused() || !this.enabled(id)))
+    )
+      throw Error("Unavailable source");
+    if (enabled)
+      this.db
+        .prepare("INSERT OR IGNORE INTO source_alerts VALUES(?,?)")
+        .run(device, id);
+    else
+      this.db
+        .prepare("DELETE FROM source_alerts WHERE device=? AND source=?")
+        .run(device, id);
+  }
   // Narrow, at-most-once notification channel. No mail content leaves through it.
-  claimNotifications(device?: string) {
+  claimNotifications(device?: string, only?: string[]) {
     if (this.paused() || this.quiet()) return 0;
     const items = this.view()
-      .sources.flatMap((s) => s.items)
+      .sources.filter((s) => !only || only.includes(s.id))
+      .flatMap((s) => s.items)
       .filter((i) => i.alert)
       .sort(rank);
     let count = 0;

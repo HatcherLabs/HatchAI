@@ -1,0 +1,153 @@
+// Connected Windows client and touch viewport with no external providers.
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+import assert from "node:assert/strict";
+import { mobile } from "../packages/mobile/index.ts";
+import { AgentDirectory } from "../packages/agents/directory.ts";
+import { Registry } from "../packages/server/access.ts";
+import { fixture, providers } from "./agent-fixture.ts";
+
+const req = createRequire(new URL("../desktop/package.json", import.meta.url));
+const { chromium, _electron } = req("playwright");
+const root = mkdtempSync(join(tmpdir(), "hatch-connections-"));
+const models = [
+  {
+    name: "offline",
+    endpoint: "http://127.0.0.1:8080/v1",
+    async complete() {
+      throw Error("No model needed");
+    },
+  },
+];
+const registry = join(root, "access.sqlite");
+const admin = new Registry(registry);
+const directory = new AgentDirectory(root);
+const { id } = directory.create(
+  "operator",
+  {
+    name: "Agenda",
+    template: "personal",
+    modules: ["personal"],
+    model: directory.list("operator", models, true).models[0].key,
+  },
+  models,
+);
+const original = globalThis.fetch;
+const now = new Date().setHours(12, 0, 0, 0);
+const reads = [];
+globalThis.fetch = providers(now, reads);
+let app, desktop, browser;
+try {
+  app = await mobile({
+    registry,
+    path: join(root, "journal.sqlite"),
+    assets: resolve("mobile/web"),
+    models,
+    agents: new Map([
+      [id, async () => fixture("events@example.org", ["calendar"])],
+    ]),
+    ...fixture("private@example.org", ["gmail"]),
+  });
+  desktop = await _electron.launch({
+    executablePath: req("electron"),
+    args: [resolve("desktop"), "--user-data-dir=" + join(root, "desktop")],
+    env: { ...process.env, HATCH_DESKTOP_SERVER: app.origin },
+  });
+  const pc = await desktop.firstWindow();
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+  });
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 820 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  await phone.goto(app.origin);
+  const tap = (page, label) =>
+    page.locator("#sheet").getByText(label, { exact: true }).click();
+  const nav = async (page, label) => {
+    if (page === phone) {
+      await phone.click("#menu");
+      await tap(phone, label);
+    } else
+      await pc.locator("#sidebar").getByText(label, { exact: true }).click();
+  };
+  for (const page of [pc, phone]) {
+    page.setDefaultTimeout(10500);
+    await page.fill("#code", admin.invite(page === pc ? "Windows" : "Phone"));
+    await page.click("#pair button");
+    await page.waitForSelector("#app");
+    await nav(page, "My agents");
+    const modal = page.locator("#agentWizard");
+    const choose = (label) => modal.getByText(label, { exact: true }).click();
+    await choose("Enter an agent code");
+    await modal
+      .getByLabel("Agent code")
+      .fill(directory.operatorInvite(id).code);
+    await choose("Link agent");
+    await choose("Agenda");
+    await page.locator(".welcome h1").filter({ hasText: "Agenda" }).waitFor();
+  }
+  await nav(pc, "Connections");
+  assert.doesNotMatch(
+    await pc.locator("#body").innerText(),
+    /private@example|Gmail/,
+  );
+  await tap(pc, "Calendar · Enable");
+  assert.equal(reads.length, 0);
+  await tap(pc, "Confirm");
+  await pc.getByText("Calendar · Stop", { exact: true }).waitFor();
+  // Simulate the native count-only notification bridge on the touch client.
+  await phone.evaluate(() => {
+    const { port1, port2 } = new MessageChannel();
+    port2.onmessage = ({ data }) => {
+      if (data === "request") port2.postMessage("allowed");
+      else if (typeof data === "string" && data.length === 43)
+        port2.postMessage("on");
+    };
+    window.dispatchEvent(
+      new MessageEvent("message", { data: "HatchAlerts", ports: [port1] }),
+    );
+    window.openTestAlert = () => port2.postMessage("open");
+  });
+  await nav(phone, "Connections");
+  await tap(phone, "Enable Android notifications for Calendar");
+  await phone
+    .getByText("Turn off Android notifications for Calendar", { exact: true })
+    .waitFor();
+  await phone.click("#close");
+  await nav(phone, "My agents");
+  await phone
+    .locator("#agentWizard")
+    .getByText("Personal Assistant", { exact: true })
+    .click();
+  await phone.locator("#agentWizard").waitFor({ state: "detached" });
+  await phone.evaluate(() => window.openTestAlert());
+  await tap(phone, "Agenda");
+  await tap(phone, "Studio review");
+  await phone.getByText("Request agenda", { exact: true }).waitFor();
+  await tap(pc, "Calendar · Stop");
+  await tap(pc, "Confirm");
+  await pc.getByText("Calendar · Enable", { exact: true }).waitFor();
+  await phone.locator("#sheet").waitFor({ state: "hidden" });
+  assert.equal(
+    await phone.getByText("Studio review", { exact: true }).count(),
+    0,
+  );
+  await nav(phone, "Connections");
+  await phone.getByText("Calendar · Enable", { exact: true }).waitFor();
+  assert.deepEqual(reads, ["events@example.org www.googleapis.com"]);
+  console.log(
+    "Windows enabled only Calendar. Revocation cleared the open event on the linked phone.",
+  );
+} finally {
+  globalThis.fetch = original;
+  await browser?.close();
+  await desktop?.close();
+  await app?.close();
+  directory.close();
+  admin.close();
+  rmSync(root, { recursive: true, force: true });
+}

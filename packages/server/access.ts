@@ -23,6 +23,7 @@ export class Registry {
    PRAGMA foreign_keys=ON;
    CREATE TABLE IF NOT EXISTS invitation(slot INTEGER PRIMARY KEY CHECK(slot=1), digest TEXT NOT NULL, label TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL);
    CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, label TEXT NOT NULL, expires INTEGER NOT NULL, cookie TEXT UNIQUE, alerts TEXT UNIQUE);
+   CREATE TABLE IF NOT EXISTS muted_default(device TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE);
    CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, device TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
    CREATE INDEX IF NOT EXISTS device_sessions ON sessions(device);`);
   }
@@ -100,6 +101,36 @@ export class Registry {
         now,
         now,
       ) as Device | undefined;
+  }
+  // One count-only Android channel per device. Existing devices retain
+  // default alerts. A new channel requested by a child starts default-muted.
+  defaultAlerts(id: string) {
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM devices WHERE id=? AND alerts IS NOT NULL AND NOT EXISTS(SELECT 1 FROM muted_default WHERE device=devices.id)",
+      )
+      .get(id);
+  }
+  delivery(
+    origin: string,
+    id: string,
+    enable: boolean,
+    child: boolean,
+    hasSubscriptions: boolean,
+  ) {
+    return this.atomic(() => {
+      const root = child ? this.defaultAlerts(id) : enable;
+      const active = root || hasSubscriptions;
+      let key = "";
+      if (enable || !active) key = this.notifications(origin, id, enable);
+      if (root || !active)
+        this.db.prepare("DELETE FROM muted_default WHERE device=?").run(id);
+      else
+        this.db
+          .prepare("INSERT OR IGNORE INTO muted_default VALUES(?)")
+          .run(id);
+      return { key, active };
+    });
   }
   notifications(origin: string, id: string, enable: boolean) {
     const key = enable ? secret() : "";

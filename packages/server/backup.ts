@@ -55,7 +55,7 @@ function check(db: DatabaseSync) {
     db.prepare("SELECT paused FROM control WHERE id=1").get()?.paused !== 1 ||
     db
       .prepare(
-        "SELECT 1 FROM sqlite_master WHERE name IN ('mobile_grants','local_replies','mcp_permissions','devices','sessions','invitation')",
+        "SELECT 1 FROM sqlite_master WHERE name IN ('source_alerts','mobile_grants','local_replies','mcp_permissions','devices','sessions','invitation')",
       )
       .get() ||
     db
@@ -87,7 +87,7 @@ function sanitize(file: string) {
     db.exec("PRAGMA secure_delete=ON;PRAGMA journal_mode=DELETE;");
     // Only modify the snapshot. No device or connector is authorized on restore.
     db.exec(
-      "DROP TABLE IF EXISTS mobile_grants; DROP TABLE IF EXISTS local_replies; DROP TABLE IF EXISTS mcp_permissions;",
+      "DROP TRIGGER IF EXISTS clear_source_alerts; DROP TABLE IF EXISTS source_alerts; DROP TABLE IF EXISTS mobile_grants; DROP TABLE IF EXISTS local_replies; DROP TABLE IF EXISTS mcp_permissions;",
     );
     db.exec(
       "UPDATE mobile_sources SET enabled=0;UPDATE skill_state SET active=NULL,generation=generation+1 WHERE active IS NOT NULL;UPDATE responsibilities SET state='paused',generation=generation+1 WHERE state='active';UPDATE control SET paused=1 WHERE id=1;",

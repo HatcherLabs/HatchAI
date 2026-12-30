@@ -195,6 +195,7 @@ export function moduleChoices(modules, selected, enabled) {
 export async function agents({
   api,
   current,
+  briefingId,
   activate,
   dirty = false,
   local = false,
@@ -498,6 +499,8 @@ export async function agents({
   try {
     data = await api("agentList");
     list();
+    const target = [original, ...data.agents].find((a) => a.id === briefingId);
+    if (target && target.id !== current) await go(target);
   } catch (e) {
     modal.remove();
     throw e;

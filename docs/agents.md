@@ -21,6 +21,48 @@ On the device that already has the agent open, choose **My agents → Link this 
 
 Links belong to a device enrollment. After logout, expiry or revocation, pair again and request a new link. If no linked device remains, the host operator can find the ID with `node packages/cli/index.ts agent list --home PATH` using the server home. Run `node server/start.mjs agent-code ID` with that same `HATCH_SERVER_HOME` and no `HATCH_AGENT`. Share the temporary code privately. Revoking a device blocks access to all its agents and invalidates codes it issued.
 
+## Connect one agent
+
+On a connected Windows or Android client, open **My agents**, switch to the new agent and choose **Connections**. The host operator registers accounts by agent ID. A linked device then enables each source. All devices linked to that agent can see the available account labels and manage access. Choosing **Personal briefing** or **MCP** alone grants no reads.
+
+### Try a Calendar-only agent
+
+1. Enable **Personal briefing**. Copy the agent ID shown under **Connections**, or use `node packages/cli/index.ts agent list --home PATH` on the host. Use the generated ID, even if you have two agents with similar names.
+2. On a trusted computer, follow [Google setup](proactive.md#google-on-the-personal-server) for a Desktop OAuth client. For this agent, use the following command and approve only the requested permissions. Keep the output file private and transfer it securely to a path readable by the service user.
+
+   ```sh
+   node mobile/gmail/authorize.mjs alice@example.org /private/client.json /private/agenda.json calendar
+   ```
+
+   Calendar uses [read access to owned events](https://developers.google.com/workspace/calendar/api/auth) and checks the account's verified email through [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect). It reads upcoming events on the primary calendar. It requests no Gmail scope. For mail, run the command with a separate output file and the final argument `gmail`. A combined grant from the default profile fails the single-service scope check.
+3. Add an `agents` object to the existing private file selected by `HATCH_SERVER_CONFIG`. Replace the IDs and paths. Keep your existing models and other host settings. This example registers Calendar for Agenda and Gmail plus one manual MCP connector for a different agent.
+
+   ```json
+   {
+     "agents": {
+       "agent-0123456789abcdef": {
+         "calendarGrant": "/private/agenda.json"
+       },
+       "agent-fedcba9876543210": {
+         "gmailGrant": "/private/inbox.json",
+         "mcp": [
+           {"id":"clock","name":"Clock","account":"Local","command":"/usr/bin/node","args":["/opt/hatchai/current/server/time.mjs"]}
+         ]
+       }
+     }
+   }
+   ```
+
+4. Restart the Personal Server. In Agenda, select **Connections → Google Calendar · Enable** and confirm the account. Check **Daily briefing**. Gmail and manual tools belong to the other agent. Register both grants under one ID if that agent should offer both choices. Manual [MCP tools](mcp.md) need the MCP module, discovery and separate approval for each read. Periodic [MCP feeds](mobile.md#models-and-connections) use `sources` under the same ID and require both modules.
+5. On Android, opt in below an enabled source to receive count-only notifications on that device. The default profile's switch stays in Settings. Each agent ranks its own briefing and observes its own quiet hours. Tap the generic notification to choose a subscribed briefing when several agents are active. For Gmail, automatic suggestions require [separate consent](proactive.md#suggested-replies) and a loopback model. Linked devices share this preference.
+
+### Stop access and upgrade
+
+- **Stop** withdraws periodic reads on all linked devices for this agent. It discards cached items, prepared replies, source notifications and automatic draft consent. Previously saved messages and notes remain. Revoke individual MCP tools in **MCP tools**. Removing a module withdraws its grants. Adding it back requires new approvals.
+- Host registrations persist separately. Configured agents resume enabled reads on restart before a device connects. To retire a connection, stop it first, remove the registration and restart the service. Remove private grant files and revoke provider consent when no other installation depends on it. A temporary outage or missing file does not erase consent.
+- Existing installations keep the default account and its Android preferences. Existing wizard agents start with no registrations. Standalone Windows agents and dedicated CLI profiles keep their current setup. Restored workspaces require new links and approvals. Protect host configuration and grant files separately from journal backups.
+- Run `node --test test/agent-connections.test.ts` with synthetic accounts. With desktop dependencies and Chromium installed, run `node test/agent-smoke.mjs` to test a connected Windows window and touch browser, including a simulated Android notification bridge. Run `node mobile/gmail/check.mjs` after installing the optional Google dependencies to test the OAuth callbacks and scope checks offline.
+
 ## Customize the workspace
 
 On a connected Windows or Android client, open **Workspace** from the menu. Standalone Windows includes it from 0.6.0. Chat remains the starting screen. The dashboard uses the current agent’s data and enabled modules.

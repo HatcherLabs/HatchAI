@@ -1,5 +1,5 @@
 import { OAuth2Client } from "google-auth-library";
-import { connect, readScopes, verifyScopes } from "./index.mjs";
+import { connect, requestedScopes, verifyScopes } from "./index.mjs";
 import { readFileSync } from "node:fs";
 
 async function profile(token, account, signal) {
@@ -16,12 +16,28 @@ async function profile(token, account, signal) {
     throw Error("Wrong Google account");
 }
 
+async function calendarAccount(token, account, signal) {
+  const response = await fetch(
+    "https://openidconnect.googleapis.com/v1/userinfo",
+    {
+      headers: { authorization: "Bearer " + token },
+      redirect: "error",
+      signal,
+    },
+  );
+  if (!response.ok) throw Error("Google identity unavailable");
+  const { email, email_verified } = await response.json();
+  if (email_verified !== true || email?.toLowerCase() !== account.toLowerCase())
+    throw Error("Wrong Google account");
+}
+
 export async function authorize(
   account,
   clientFile,
   notify,
   signal = AbortSignal.timeout(600000),
   Client = OAuth2Client,
+  mode = "both",
 ) {
   const { installed } = JSON.parse(
     readFileSync(clientFile, "utf8").replace(/^\uFEFF/, ""),
@@ -40,35 +56,39 @@ export async function authorize(
     signal,
     notify,
     Client,
-    true,
+    mode,
   );
   const { refresh_token, access_token } = client.credentials;
   if (!refresh_token) throw Error("Offline access is required");
-  await profile(access_token, account, signal);
-  const res = await fetch(
-    "https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=1&fields=items(id)",
-    {
-      headers: { authorization: "Bearer " + access_token },
-      redirect: "error",
-      signal,
-    },
-  );
-  if (!res.ok) throw Error("Google Calendar unavailable");
-  await res.body?.cancel();
+  if (mode === "calendar") await calendarAccount(access_token, account, signal);
+  else await profile(access_token, account, signal);
+  if (mode !== "gmail") {
+    const res = await fetch(
+      "https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=1&fields=items(id)",
+      {
+        headers: { authorization: "Bearer " + access_token },
+        redirect: "error",
+        signal,
+      },
+    );
+    if (!res.ok) throw Error("Google Calendar unavailable");
+    await res.body?.cancel();
+  }
   return {
     account,
     client_id,
     client_secret,
     refresh_token,
-    scope: readScopes.join(" "),
+    scope: requestedScopes(mode).join(" "),
   };
 }
 
 // One verified account. Its access token is cached in memory by the official library.
-export function googleFeeds(file, Client = OAuth2Client) {
+export function googleFeeds(file, Client = OAuth2Client, mode = "both") {
+  const expected = requestedScopes(mode);
   const { account, client_id, client_secret, refresh_token, scope } =
     JSON.parse(readFileSync(file, "utf8"));
-  verifyScopes(scope, readScopes);
+  verifyScopes(scope, expected);
   if (
     ![account, client_id, client_secret, refresh_token].every(
       (v) => typeof v === "string" && v.trim(),
@@ -86,8 +106,8 @@ export function googleFeeds(file, Client = OAuth2Client) {
     signal.throwIfAborted();
     if (!token) throw Error("Reconnect Google");
     if (client.credentials.scope)
-      verifyScopes(client.credentials.scope, readScopes);
-    if (res?.data?.scope) verifyScopes(res.data.scope, readScopes);
+      verifyScopes(client.credentials.scope, expected);
+    if (res?.data?.scope) verifyScopes(res.data.scope, expected);
     return token;
   }
   return [
@@ -99,9 +119,10 @@ export function googleFeeds(file, Client = OAuth2Client) {
       google: true,
       authorize: async (signal) => {
         const key = await token(signal);
-        await profile(key, account, signal);
+        if (mode === "calendar") await calendarAccount(key, account, signal);
+        else await profile(key, account, signal);
         return key;
       },
     },
-  ];
+  ].filter((source) => mode === "both" || source.kind === mode);
 }

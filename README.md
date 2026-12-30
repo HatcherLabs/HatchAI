@@ -44,7 +44,7 @@ node packages/cli/index.ts skills list --agent nova
 
 [Explore templates and modules](docs/agents.md) to add capabilities or connect a named agent to Windows and Android. The specialist skills work from selected notes. Live blockchain access and media rendering are outside these starter templates.
 
-New agents start without linked accounts. The default profile can use configured Gmail, Calendar and read-only MCP tools. Connecting sources directly to agents created in the wizard is [planned work](https://github.com/HatcherLabs/HatchAI/issues/20).
+New agents start without linked accounts. On the Personal Server, [give one assistant Calendar and another Gmail](docs/agents.md#connect-one-agent). Approve each MCP tool separately and choose which sources can notify your Android device.
 
 ## HatchAI Personal Server
 

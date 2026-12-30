@@ -93,6 +93,9 @@ export class AgentDirectory {
       throw error;
     }
   }
+  linkedAgents(device: string) {
+    return this.linked(device).map(visible);
+  }
   private linked(device: string) {
     return this.db
       .prepare(
@@ -102,7 +105,7 @@ export class AgentDirectory {
   }
   list(device: string, models: Target[], sharing: boolean) {
     return {
-      agents: this.linked(device).map(visible),
+      agents: this.linkedAgents(device),
       sharing,
       join: sharing,
       models: models.filter(configured).map((m) => ({
@@ -128,7 +131,16 @@ export class AgentDirectory {
     return row;
   }
   open(device: string, id: unknown, models: Target[]) {
-    const row = this.entry(device, id);
+    return this.runtime(this.entry(device, id), models);
+  }
+  // The host can restart scheduled reads before a device reconnects.
+  scheduled(id: string, models: Target[]) {
+    const row = this.db.prepare("SELECT * FROM agents WHERE id=?").get(id) as
+      Entry | undefined;
+    if (!row) throw Error("Unknown wizard agent");
+    return this.runtime(row, models);
+  }
+  private runtime(row: Entry, models: Target[]) {
     const model = models.findIndex((m) => key(m) === row.model);
     if (model < 0) throw Error("Selected model unavailable");
     return {

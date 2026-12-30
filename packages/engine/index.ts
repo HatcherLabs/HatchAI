@@ -1,5 +1,5 @@
 import { revise } from "../agents/changes.ts";
-import { MCP } from "../mcp/index.ts";
+import { MCP, type Connector } from "../mcp/index.ts";
 import { Skills } from "../skills/index.ts";
 import { Tasks } from "../sqlite/tasks.ts";
 import { nativeDrafts, triage, type Executor } from "../core/index.ts";
@@ -61,8 +61,12 @@ export class HatchEngine {
         : undefined,
     };
   }
-  // Only for idle wizard profiles with no externally registered connectors.
-  configureModules(revision: number, selected: unknown) {
+  // Bind host registrations inside the module transaction.
+  configureModules(
+    revision: number,
+    selected: unknown,
+    registrations: Connector[] = [],
+  ) {
     if (!this.lock || !this.profile) throw Error("Named profile required");
     const previous = this.services;
     this.services = revise(
@@ -70,7 +74,13 @@ export class HatchEngine {
       this.profile.id,
       revision,
       () => selected,
-      (p) => this.bind(p),
+      (p) => {
+        const next = this.bind(p);
+        if (next.connectors)
+          for (const connector of registrations)
+            next.connectors.register(connector);
+        return next;
+      },
     );
     previous.connectors?.close();
   }

@@ -386,7 +386,8 @@ export function workspace({ state, api, actions, editable, refresh, screen }) {
         tasks: "Unfinished tasks will be paused.",
         issues: "Active responsibilities will be paused.",
         mcp: "Tool grants will be revoked and MCP feeds turned off.",
-        personal: "Sources will be disabled and prepared replies removed.",
+        personal:
+          "Sources, device alerts and automatic suggestions will be turned off. Prepared replies will be removed.",
       };
       draw(
         "Review changes",

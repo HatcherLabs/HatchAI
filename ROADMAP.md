@@ -2,7 +2,7 @@
 
 **Our next milestone is a second assistant you can trust with just your calendar.** Create it on Windows, link it to Android, choose its calendar and recover it on a fresh host. Your other assistant keeps its own inbox, history and permissions.
 
-HatchAI is in alpha. The [agent wizard](docs/agents.md) already creates separate agents. [Workspace backups](docs/server.md#back-up-and-restore) cover the default profile and wizard agents. Connected accounts and alerts currently stay with the original profile. The issues below track the work that remains. Follow each issue for its current status and linked pull requests.
+HatchAI is in alpha. The [agent wizard](docs/agents.md) already creates separate agents. [Workspace backups](docs/server.md#back-up-and-restore) cover the default profile and wizard agents. [Agent connections](docs/agents.md#connect-one-agent) let the host offer different accounts to each agent. The issues below track the work that remains. Follow each issue for its current status and linked pull requests.
 
 [Good first issues](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Ready to start](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22ready%20to%20start%22) · [Design discussions](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22design%20first%22) · [All open issues](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen)
 

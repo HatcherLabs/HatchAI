@@ -67,25 +67,48 @@ let state,
   token = sessionStorage.hatch || "",
   requesting = false;
 let android,
+  requestedAlerts,
   nativeEnabled = false,
   openDigest = false;
+async function openAlerts() {
+  if (!state.workspace) return inbox();
+  const profiles = await api("alertProfiles");
+  if (!profiles.length) return myAgents();
+  const current = activeAgent || "default";
+  if (profiles.length === 1 && profiles[0].id === current) return inbox();
+  show("Briefings", [
+    note("Choose an agent to review its updates."),
+    ...profiles.map((a) =>
+      entry(a.label, a.id === "default" ? "Default profile" : a.id, () =>
+        a.id === current ? inbox() : myAgents(a.id),
+      ),
+    ),
+  ]);
+}
 function onAndroid(message) {
   if (message === "open") {
-    if (activeAgent) {
-      return toast("Open the default agent to view this briefing.");
-    }
     openDigest = true;
     if (state && token && !busy) {
       openDigest = false;
-      return inbox();
+      return openAlerts();
     }
     return;
   }
   if (message === "allowed" && token) {
-    return api("notifications", { enabled: true }).then(({ key }) => {
-      state.notifications = true;
-      android.postMessage(key);
-    });
+    const request = requestedAlerts;
+    requestedAlerts = undefined;
+    if (!request || request.epoch !== agentEpoch) return;
+    return api("notifications", { enabled: true, id: request.id }).then(
+      ({ key }) => {
+        state.channel = true;
+        if (request.id)
+          state.alertSources = [
+            ...new Set([...state.alertSources, request.id]),
+          ];
+        else state.notifications = true;
+        android.postMessage(key);
+      },
+    );
   }
   if (message === "denied") {
     nativeEnabled = false;
@@ -94,6 +117,8 @@ function onAndroid(message) {
   if (message === "off" || message === "on") {
     nativeEnabled = message === "on";
     if (sheet.open && $("h2").textContent === "Settings" && state) settings();
+    if (sheet.open && $("h2").textContent === "Connections" && state)
+      return sources();
   }
 }
 window.addEventListener("message", (e) => {
@@ -101,21 +126,35 @@ window.addEventListener("message", (e) => {
   android = e.ports[0];
   android.onmessage = (event) => guard(() => onAndroid(event.data))();
 });
-function notificationButton() {
+function notificationButton(source) {
   if (!android) return null;
-  const enabled = nativeEnabled && state.notifications;
+  const enabled =
+    nativeEnabled &&
+    (source ? state.alertSources.includes(source.id) : state.notifications);
   return btn(
-    enabled ? "Turn off Android notifications" : "Enable Android notifications",
+    (enabled
+      ? "Turn off Android notifications"
+      : "Enable Android notifications") + (source ? " for " + source.name : ""),
     async () => {
       if (!enabled) {
         if (state.paused)
           return toast("Resume activity before enabling notifications.");
+        requestedAlerts = { epoch: agentEpoch, id: source?.id };
         android.postMessage("request");
         return;
       }
-      await api("notifications", { enabled: false });
-      state.notifications = false;
-      android.postMessage("disable");
+      const result = await api("notifications", {
+        enabled: false,
+        id: source?.id,
+      });
+      if (source)
+        state.alertSources = state.alertSources.filter(
+          (id) => id !== source.id,
+        );
+      else state.notifications = false;
+      if (!result.active) android.postMessage("disable");
+      else if (source) await sources();
+      else await settings();
     },
     "mail",
   );
@@ -251,11 +290,12 @@ function ranked() {
     );
 }
 const hasModule = (id) => state.agent.modules.some((m) => m.id === id);
-function myAgents() {
+function myAgents(briefingId) {
   if (busy || requesting) return;
   close();
   return agents({
     api,
+    briefingId: typeof briefingId === "string" ? briefingId : undefined,
     current: activeAgent || "default",
     dirty: !!prompt.value.trim(),
     activate: async (id) => {
@@ -278,6 +318,7 @@ function myAgents() {
       if (next) sessionStorage.setItem("hatchAgent", next);
       else sessionStorage.removeItem("hatchAgent");
       await openChat();
+      if (typeof briefingId === "string") await inbox();
     },
   });
 }
@@ -435,11 +476,10 @@ async function boot() {
   $("#gate").hidden = true;
   $("#app").hidden = false;
   await openChat();
-  if (!activeAgent && !state.notifications && nativeEnabled)
-    android?.postMessage("disable");
+  if (!state.channel && nativeEnabled) android?.postMessage("disable");
   if (openDigest) {
     openDigest = false;
-    await inbox();
+    await openAlerts();
   }
 }
 $("#pair").onsubmit = guard(async () => {
@@ -1686,6 +1726,21 @@ async function sources() {
       "When enabled, the host checks every 5 minutes while running. Two dismissals pause the source.",
     ),
   ];
+  if (activeAgent)
+    items.unshift(
+      box(
+        state.agentLabel +
+          " · " +
+          state.agent.id +
+          "\nOnly devices linked to this agent can review its connections. Android alerts are optional on each device.",
+      ),
+    );
+  if (state.connectionError)
+    items.push(
+      note(
+        "The host could not load this agent’s connections. Check the registration and restart the server.",
+      ),
+    );
   if (hasModule("mcp")) items.push(btn("MCP tools", mcpMenu, "link"));
   for (const s of state.sources) {
     items.push(
@@ -1712,8 +1767,15 @@ async function sources() {
         () =>
           confirmAction(
             (s.enabled ? "Stop access to " : "Allow periodic reads for ") +
-              s.account +
+              (activeAgent
+                ? s.name + " · " + s.account + " in " + state.agentLabel
+                : s.account) +
               "?" +
+              (activeAgent
+                ? s.enabled
+                  ? " This removes alerts and suggestions for this source on all linked devices."
+                  : " Other devices linked to this agent can read the items too."
+                : "") +
               (!s.enabled && s.followUps
                 ? " Includes incoming and sent threads from the last 7 days."
                 : ""),
@@ -1734,6 +1796,7 @@ async function sources() {
           ),
       ),
     );
+    if (activeAgent && s.enabled && android) items.push(notificationButton(s));
     if (s.enabled && s.writer)
       items.push(
         btn(
@@ -2165,6 +2228,10 @@ function settings() {
           new Date(state.server.expires).toLocaleString("en-US"),
       ),
     !activeAgent && hasModule("personal") && notificationButton(),
+    activeAgent &&
+      android &&
+      hasModule("personal") &&
+      btn("Manage alerts by source", sources, "mail"),
     hasModule("personal") &&
       android &&
       nativeEnabled &&
@@ -2284,6 +2351,31 @@ async function sync() {
         panel.replaceChildren();
         toast("Tool access changed.");
       }
+    }
+    const withdrawn = previous.sources.some(
+      (s) =>
+        s.enabled &&
+        !next.sources.some(
+          (n) => n.id === s.id && n.enabled && (!s.automatic || n.automatic),
+        ),
+    );
+    if (
+      withdrawn &&
+      sheet.open &&
+      [
+        "Daily briefing",
+        "Connections",
+        "Calendar",
+        "Email",
+        "Suggested reply",
+        "Message to organizer",
+        "Drafting",
+        "Confirm action",
+      ].includes($("h2").textContent)
+    ) {
+      close();
+      panel.replaceChildren();
+      toast("Source access changed.");
     }
     state = next;
     if (previous.agent.revision !== next.agent.revision) {

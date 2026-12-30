@@ -12,6 +12,32 @@ function withKey({ keyEnv, key, ...rest }) {
   return { ...rest, key: keyEnv ? process.env[keyEnv] : undefined };
 }
 
+// Host-only registrations. No default provider or account is inherited.
+export async function agentConnections(settings) {
+  const { calendarGrant, gmailGrant, mcp, sources = [] } = settings;
+  if (
+    Object.keys(settings).some(
+      (k) => !["calendarGrant", "gmailGrant", "mcp", "sources"].includes(k),
+    )
+  )
+    throw Error("Unexpected agent connection setting");
+  const feeds = sources.map((s) => {
+    if (!["calendar", "mail"].includes(s.kind) || s.google || !s.tool || !s.url)
+      throw Error("Expected an MCP feed");
+    return withKey(s);
+  });
+  for (const [kind, path] of [
+    ["calendar", calendarGrant],
+    ["gmail", gmailGrant],
+  ]) {
+    if (path !== undefined) {
+      const { googleFeeds } = await import("./gmail/grant.mjs");
+      feeds.push(...googleFeeds(path, undefined, kind));
+    }
+  }
+  return { sources: feeds, mcp: connectors(mcp) };
+}
+
 export async function configuration(file, grantFile, profile) {
   const settings = file ? load(file) : {};
   const has = (id) => !profile || profile.modules.includes(id);
@@ -46,5 +72,19 @@ export async function configuration(file, grantFile, profile) {
       command: process.execPath,
       args: [fileURLToPath(new URL("../server/time.mjs", import.meta.url))],
     });
-  return { models, sources, mcp, routing: settings.routing };
+  const agents = new Map();
+  if (!profile && settings.agents !== undefined) {
+    if (
+      !settings.agents ||
+      Array.isArray(settings.agents) ||
+      typeof settings.agents !== "object"
+    )
+      throw Error("Expected agent registrations");
+    for (const [id, entry] of Object.entries(settings.agents)) {
+      if (!/^agent-[a-f0-9]{16}$/.test(id))
+        throw Error("Expected a wizard agent ID");
+      agents.set(id, () => agentConnections(entry));
+    }
+  }
+  return { models, sources, mcp, routing: settings.routing, agents };
 }

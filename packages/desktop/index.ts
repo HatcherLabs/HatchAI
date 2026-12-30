@@ -1,3 +1,4 @@
+import type { Connector } from "../mcp/index.ts";
 import type { Feeds } from "../skills/index.ts";
 import { enabled, describe, type ModuleId } from "../agents/index.ts";
 import {
@@ -50,7 +51,7 @@ export class DesktopSession {
   get busy() {
     return !!this.active;
   }
-  updateModules(p: Fields) {
+  updateModules(p: Fields, registrations: Connector[] = []) {
     if (
       this.busy ||
       !this.profile ||
@@ -58,7 +59,7 @@ export class DesktopSession {
       Object.keys(p).some((k) => !["id", "revision", "modules"].includes(k))
     )
       throw Error("Unavailable agent");
-    this.app.configureModules(revision(p.revision), p.modules);
+    this.app.configureModules(revision(p.revision), p.modules, registrations);
     return describe(this.profile);
   }
   get paused() {
@@ -271,4 +272,4 @@ export class DesktopSession {
   }
 }
 export { httpModel } from "../engine/index.ts";
-export {environmentLimits} from "../conversation/budget.ts";
+export { environmentLimits } from "../conversation/budget.ts";

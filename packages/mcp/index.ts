@@ -117,13 +117,10 @@ export class MCP {
       "CREATE TABLE IF NOT EXISTS mcp_permissions(connector TEXT NOT NULL,name TEXT NOT NULL,digest TEXT NOT NULL,allowed INTEGER NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(connector,name))",
     );
   }
-  register(config: Connector) {
+  static validate(config: Connector) {
     if (
-      this.closed ||
       typeof config.id !== "string" ||
       !/^[-a-z0-9_]{1,60}$/.test(config.id) ||
-      this.entries.has(config.id) ||
-      this.entries.size >= 32 ||
       !config.name?.trim() ||
       !config.account?.trim() ||
       config.name.length > 120 ||
@@ -131,6 +128,11 @@ export class MCP {
     )
       throw Error("Invalid MCP connector");
     checkConnection(config);
+  }
+  register(config: Connector) {
+    if (this.closed || this.entries.has(config.id) || this.entries.size >= 32)
+      throw Error("Invalid MCP connector");
+    MCP.validate(config);
     this.entries.set(config.id, {
       config: structuredClone(config),
       tools: [],
