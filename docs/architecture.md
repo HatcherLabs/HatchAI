@@ -30,7 +30,7 @@ The [desktop app](desktop.md) hosts the Node engine in the Electron main process
 
 The [Proactive Intelligence Engine](proactive.md) ranks a read round before allocating alert slots. A revocable Android grant can retrieve a count only. HTTPS hosts can optionally remember one owner device. Host-selected chat, plan and draft routes are independent of alert ranking.
 
-[Personal Server](server.md) owns the default journal, a device registry and an exclusive service lock. The [agent directory](../packages/agents/directory.ts) links enrolled devices to additional agents. Each has a separate journal and a selected model. A backup of the default journal excludes additional agents. Desktop server mode loads the shared UI in a separate sandboxed session. Connected devices observe a change token derived from the running instance, SQLite commits, source refreshes and clock. The regular mobile launcher retains its single-device behavior.
+[Personal Server](server.md) owns the default journal, a device registry and an exclusive service lock. The [agent directory](../packages/agents/directory.ts) links enrolled devices to additional agents. Each has a separate journal and a selected model. [Workspace backups](server.md#back-up-and-restore) rebuild the catalog from selected metadata, excluding enrollment and invitation state. Desktop server mode loads the shared UI in a separate sandboxed session. Connected devices observe a change token derived from the running instance, SQLite commits, source refreshes and clock. The regular mobile launcher retains its single-device behavior.
 
 ## Skills
 

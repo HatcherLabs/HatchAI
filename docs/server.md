@@ -1,6 +1,6 @@
 # HatchAI Personal Server
 
-The original profile remains the default. Use [My agents](agents.md#create-and-switch-agents) to create and link additional agents on paired Windows and Android devices. Each device starts with access to the default profile. Additional journals need their own backups. To serve a separate agent with its own device registry and model settings, follow [Connect a named agent](agents.md#connect-a-named-agent-to-windows-or-android).
+The original profile remains the default. Use [My agents](agents.md#create-and-switch-agents) to create and link additional agents on paired Windows and Android devices. Each device starts with access to the default profile. Backups from the default home include agents created through My agents. Independent CLI profiles need their own backups. To serve a separate agent with its own device registry and model settings, follow [Connect a named agent](agents.md#connect-a-named-agent-to-windows-or-android).
 
 Run one server per owner on a machine that stays online. Windows, Android and browsers can use the same conversations, memory, tasks, approvals and briefing. The service runs the native HatchEngine, keeps model keys on the host and polls enabled sources every five minutes even when clients close. Model requests still need a working inference endpoint. For use with the laptop off, put the model on the always-on host or configure a provider reachable from there.
 
@@ -66,9 +66,24 @@ Use the same service user and home for list, revoke and backup. Health reports o
 
 Open **Settings → Diagnostics** to check the latest automated restore drill. [Operational reliability](reliability.md) covers the daily timer, seven-snapshot retention, failure handling and offline alert evaluation.
 
-Run `node server/start.mjs backup /private/new-directory` with the correct home. This creates a new directory, takes an online SQLite backup, removes device and MCP grants and verifies a paused copy in an isolated profile. Treat the plaintext journal as private. It contains conversations, memory, source preferences and action state. Store encrypted backups separately. Keep configuration, credentials, the access registry and any external files separate.
+Set `HATCH_SERVER_HOME` to the Personal Server home. Leave `HATCH_AGENT` unset for a workspace backup. Use private directories outside the live home. Both destination names below must be new and their parent directories must already exist.
 
-To restore, stop the service, preserve the current home for rollback and use a fresh private home containing only the backed-up `journal.sqlite`. Reapply any deletions made since the backup. Review source settings, custom skills and pending actions before reconnecting providers. Current backups start paused with feeds disabled and open approvals revoked. Restore the model configuration separately, start the service and pair devices again. Avoid running two copies of a profile. Check external effects before resuming tasks from an older backup.
+~~~sh
+node server/start.mjs backup /private/new-backup
+node server/start.mjs verify-backup /private/new-backup
+node server/start.mjs restore /private/new-backup /private/new-home
+~~~
+
+**What is included.** With agents created in My agents, the output is a single `workspace.sqlite` archive. It contains the default journal, every wizard journal and the catalog metadata needed to restore names, templates, identities and model bindings. The verified agent count excludes the default journal. A home without wizard agents still produces `journal.sqlite`. Restore accepts both formats, including existing single-journal backups. Earlier backups cannot reconstruct agents they never contained. Back up each separately hosted CLI profile using its own `HATCH_AGENT` and backup root.
+
+**Prepare for recovery.** Keep these plaintext archives private. Save the original model and provider configuration, external files and credentials separately. Install the same or a compatible version on the recovery host. Review available disk space for the archive, staging copies and the restored home. Use [encrypted exports](encrypted-backups.md) for storage on a separate system.
+
+**Switch to the recovered home.**
+
+1. The restore command checks all journals and rebuilds the catalog in isolation. It publishes only to a new directory. Keep the original home for rollback. Stop the old service before switching hosts or pointing `HATCH_SERVER_HOME` at the recovered directory.
+2. Review any deletions since the snapshot and reconcile uncertain external actions. Restore the original model names and endpoints. An unavailable binding requires the original configuration before that agent can open.
+3. Start the server and pair trusted devices again. To find the recovered wizard IDs, run `node packages/cli/index.ts agent list --home /private/new-home`. With the new server home selected, run `node server/start.mjs agent-code ID`, then use **My agents → Enter an agent code** on a paired device. Issue a new code for every device and agent.
+4. Review each paused profile before resuming it. Reconnect sources and review skills, tasks, tool access and notifications. Device links, pending invitations and connector grants do not travel with the backup. Open approvals are revoked.
 
 ## Verify
 

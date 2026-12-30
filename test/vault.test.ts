@@ -11,6 +11,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { HatchEngine } from "../packages/engine/index.ts";
+import { AgentDirectory } from "../packages/agents/directory.ts";
+import { Profiles } from "../packages/agents/profiles.ts";
 import { Briefing } from "../packages/mobile/briefing.ts";
 import { drill, maintain } from "../packages/server/backup.ts";
 import {
@@ -170,4 +172,61 @@ test("rotation keeps unconfirmed archives even when the queue spans more than a 
     [latest, first],
   );
   assert.equal(encryptedHealth(home).waiting, 2);
+});
+
+test("encrypted workspace survives transfer and offline recovery without old device links", async (t) => {
+  const { home, drive, remote, daily } = fixture(t);
+  const models = [{ name: "writer", endpoint: "http://localhost:9000/v1" }];
+  const directory = new AgentDirectory(home);
+  const profiles = new Profiles(home);
+  let id: string;
+  try {
+    id = directory.create(
+      "pc",
+      {
+        name: "Studio",
+        template: "media",
+        modules: ["media"],
+        model: directory.list("pc", models, true).models[0].key,
+      },
+      models,
+    ).id;
+    const app = profiles.open(id);
+    try {
+      app.memory.remember({ key: "note.brief", value: "Example storyboard" });
+    } finally {
+      app.close();
+    }
+  } finally {
+    directory.close();
+  }
+  const name = await daily();
+  assert.deepEqual(sync(pc, drive, remote), { available: 1, verified: 1 });
+  const offline = join(home, "recovered");
+  const bytes = readFileSync(join(drive, name));
+  assert(!bytes.includes("Example storyboard"));
+  recover(
+    join(drive, name),
+    key,
+    readFileSync(join(pc, name + ".sha256"), "utf8"),
+    pc,
+    offline,
+  );
+  const copy = new AgentDirectory(offline);
+  try {
+    assert.deepEqual(copy.list("pc", models, true).agents, []);
+    assert.equal(
+      copy.link("new", copy.operatorInvite(id).code, () => false).label,
+      "Studio",
+    );
+  } finally {
+    copy.close();
+  }
+  const agent = new Profiles(offline).open(id);
+  try {
+    assert.equal(agent.journal.paused, true);
+    assert.equal(agent.memory.recall()[0].value, "Example storyboard");
+  } finally {
+    agent.close();
+  }
 });

@@ -1,4 +1,4 @@
-import { backup, DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import {
   openSync,
   closeSync,
@@ -19,8 +19,14 @@ import {
 import { join, dirname, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { HatchEngine } from "../engine/index.ts";
-
-const journal = "journal.sqlite";
+import {
+  archiveIdentity,
+  checkCoverage,
+  capture,
+  journal,
+  unpack,
+  workspace,
+} from "./workspace.ts";
 const marker = "hatchai-daily-v1";
 const statusFile = "backup-status.json";
 function checksum(file: string) {
@@ -106,22 +112,11 @@ function sanitize(file: string) {
 
 // Open a separate disposable profile, never the active journal or the backup itself.
 // No listener, credentials, connectors, model or task runner are started.
-export function drill(directory: string) {
-  const file = join(directory, journal);
-  if (!lstatSync(directory).isDirectory() || !lstatSync(file).isFile())
-    throw Error("Expected a regular backup");
-  const scratch = mkdtempSync(join(dirname(resolve(directory)), ".restore-"));
+function verifyJournal(file: string) {
+  const scratch = mkdtempSync(join(dirname(file), ".check-"));
   try {
     const path = join(scratch, journal);
     copyFileSync(file, path);
-    const seal = join(directory, marker);
-    if (
-      existsSync(seal) &&
-      (!lstatSync(seal).isFile() ||
-        lstatSync(seal).size !== 64 ||
-        readFileSync(seal, "utf8") !== checksum(path))
-    )
-      throw Error("Journal checksum changed");
     const db = new DatabaseSync(path, { readOnly: true });
     try {
       check(db);
@@ -147,6 +142,64 @@ export function drill(directory: string) {
   }
 }
 
+function payload(directory: string) {
+  if (!lstatSync(directory).isDirectory())
+    throw Error("Expected a backup directory");
+  const names = readdirSync(directory);
+  const files = names.filter((name) => name === workspace || name === journal);
+  if (
+    files.length !== 1 ||
+    names.includes("agent-directory.sqlite") ||
+    names.includes("agents")
+  )
+    throw Error("Expected one backup file");
+  const file = join(directory, files[0]);
+  if (!lstatSync(file).isFile()) throw Error("Expected a regular backup");
+  const seal = join(directory, marker);
+  if (
+    existsSync(seal) &&
+    (!lstatSync(seal).isFile() ||
+      lstatSync(seal).size !== 64 ||
+      readFileSync(seal, "utf8") !== checksum(file))
+  )
+    throw Error("Journal checksum changed");
+  return file;
+}
+
+// Plain and encrypted restore use exactly the same validation and publication.
+export function restorePayload(
+  file: string,
+  parent: string,
+  destination?: string,
+) {
+  const dest = destination === undefined ? undefined : resolve(destination);
+  if (dest && existsSync(dest)) throw Error("Destination exists");
+  const stage = mkdtempSync(join(dest ? dirname(dest) : parent, ".restore-"));
+  let published = false;
+  try {
+    const agents = unpack(file, stage, verifyJournal);
+    if (dest) {
+      if (existsSync(dest)) throw Error("Destination exists");
+      renameSync(stage, dest);
+      published = true;
+    }
+    return agents;
+  } finally {
+    if (!published) rmSync(stage, { recursive: true, force: true });
+  }
+}
+export function drill(directory: string) {
+  return restorePayload(payload(directory), dirname(resolve(directory)));
+}
+export function restore(directory: string, destination: string) {
+  if (!destination.trim()) throw Error("Choose a new home");
+  return restorePayload(
+    payload(directory),
+    dirname(resolve(directory)),
+    destination,
+  );
+}
+
 export async function snapshot(
   home: string,
   destination: string,
@@ -154,25 +207,22 @@ export async function snapshot(
 ) {
   const dest = resolve(destination);
   if (existsSync(dest)) throw Error("Choose a new backup directory");
-  const source = new DatabaseSync(join(home, journal), { readOnly: true });
+
   let temp: string | undefined;
   try {
-    source.exec("PRAGMA busy_timeout=5000");
     temp = mkdtempSync(join(dirname(dest), ".snapshot-"));
-    const file = join(temp, journal);
-    await backup(source, file);
-    sanitize(file);
+    const file = await capture(home, temp, sanitize);
     if (daily)
       writeFileSync(join(temp, marker), checksum(file), {
         flag: "wx",
         mode: 0o600,
       });
-    drill(temp);
+    const agents = drill(temp);
     if (existsSync(dest)) throw Error("Destination exists");
     renameSync(temp, dest);
     temp = undefined;
+    return agents;
   } finally {
-    source.close();
     if (temp) rmSync(temp, { recursive: true, force: true });
   }
 }
@@ -223,45 +273,28 @@ export function backupHealth(home: string, now = Date.now()) {
 }
 // Bind rotation and same-day reuse to this journal. Never count another
 // profile's backup as a successful run, even under a shared archive root.
-function identity(file: string) {
-  const db = new DatabaseSync(file, { readOnly: true });
-  try {
-    db.exec("PRAGMA busy_timeout=5000");
-    const row = db
-      .prepare("SELECT owner,agent FROM local_identity WHERE singleton=1")
-      .get();
-    if (!row) throw Error("Missing journal identity");
-    return JSON.stringify([row.owner, row.agent]);
-  } finally {
-    db.close();
-  }
-}
 function owned(dir: string, profile: string) {
   if (!lstatSync(dir).isDirectory()) return false;
   const names = readdirSync(dir);
-  if (
-    names.length !== 2 ||
-    ![marker, journal].every(
-      (n) => names.includes(n) && lstatSync(join(dir, n)).isFile(),
-    )
-  )
+  if (names.length !== 2 || !names.includes(marker)) return false;
+  try {
+    return archiveIdentity(payload(dir)) === profile;
+  } catch {
     return false;
-  return (
-    lstatSync(join(dir, marker)).size === 64 &&
-    readFileSync(join(dir, marker), "utf8") === checksum(join(dir, journal)) &&
-    identity(join(dir, journal)) === profile
-  );
+  }
 }
 export function verifiedDaily(home: string, root: string, day: string) {
   const dir = join(root, "daily-" + day);
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
     !lstatSync(root).isDirectory() ||
-    !owned(dir, identity(join(home, journal)))
+    !owned(dir, archiveIdentity(join(home, journal)))
   )
     throw Error("Invalid daily snapshot");
+  const file = payload(dir);
+  checkCoverage(home, file);
   drill(dir);
-  return join(dir, journal);
+  return file;
 }
 export async function maintain(home: string, root: string, now = Date.now()) {
   const start = performance.now();
@@ -272,10 +305,11 @@ export async function maintain(home: string, root: string, now = Date.now()) {
     mkdirSync(root, { recursive: true, mode: 0o700 });
     if (!lstatSync(root).isDirectory() || resolve(root) === resolve(home))
       throw Error("Use a separate private backup directory");
-    const profile = identity(join(home, journal));
+    const profile = archiveIdentity(join(home, journal));
     const dest = join(root, day);
     if (existsSync(dest)) {
       if (!owned(dest, profile)) throw Error("Unmanaged destination");
+      checkCoverage(home, payload(dest));
       drill(dest);
     } else {
       await snapshot(home, dest, true);
@@ -292,7 +326,7 @@ export async function maintain(home: string, root: string, now = Date.now()) {
       .reverse();
     for (const name of prior.slice(6)) {
       const dir = join(root, name);
-      unlinkSync(join(dir, journal));
+      unlinkSync(payload(dir));
       unlinkSync(join(dir, marker));
       rmdirSync(dir);
     }

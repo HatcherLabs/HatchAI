@@ -1,6 +1,6 @@
 # Encrypted backups through a PC
 
-The [daily backup service](reliability.md) checks a paused copy of the journal on the server. An optional second step encrypts that snapshot for a recovery key held on your PC. A signed-in PC pulls queued archives over SSH, writes only encrypted data to a desktop sync folder and tests recovery in a private local directory. Your desktop sync client handles cloud upload. No cloud API keys or Drive permissions are required by HatchAI.
+The [daily backup service](reliability.md) checks a paused copy of the workspace on the server. An optional second step encrypts that snapshot for a recovery key held on your PC. A signed-in PC pulls queued archives over SSH, writes only encrypted data to a desktop sync folder and tests recovery in a private local directory. Your desktop sync client handles cloud upload. No cloud API keys or Drive permissions are required by HatchAI.
 
 ## Set up the PC
 
@@ -14,7 +14,7 @@ The parent directory must already exist. Keep **recovery.key** private. It is an
 
 ## Enable the server step
 
-Install the [daily service and timer](reliability.md#daily-backups) first. These examples assume the standard release layout and a single profile. Transfer the public certificate over a trusted connection, verify its fingerprint and install the optional systemd drop-in.
+Install the [daily service and timer](reliability.md#daily-backups) first. These examples assume the standard release layout and the default server home. Update the PC recovery tools before enabling multi-agent exports on the host. Older tools only understand single-journal payloads. Transfer the public certificate over a trusted connection, verify its fingerprint and install the optional systemd drop-in.
 
 ~~~sh
 sudo install -o root -g hatchai -m 0640 recipient.pem /etc/hatchai/recipient.pem
@@ -25,7 +25,7 @@ sudo systemctl start hatchai-backup.service
 sudo -u hatchai /opt/hatchai/bin/node server/vault.mjs status
 ~~~
 
-OpenSSL writes CMS AuthEnvelopedData with AES-256-GCM and an RSA-3072 recipient using OAEP with SHA-256. Only the verified journal is included. Local snapshots still contain private plaintext and follow the existing seven-copy policy. Encrypted exports use a separate queue under the server home. The worker retains all unconfirmed archives and up to 29 previously confirmed ones when sealing a new day. Monitor free space during prolonged outages. The file size limit is 128 MiB including the envelope. A failed encryption step marks the systemd run failed. Inspect the host and retry the service after resolving it.
+OpenSSL writes CMS AuthEnvelopedData with AES-256-GCM and an RSA-3072 recipient using OAEP with SHA-256. The payload is the verified workspace archive or a single journal when there are no wizard agents. The size limit applies to the combined export. Local snapshots still contain private plaintext and follow the existing seven-copy policy. Encrypted exports use a separate queue under the server home. The worker retains all unconfirmed archives and up to 29 previously confirmed ones when sealing a new day. Monitor free space during prolonged outages. The file size limit is 128 MiB including the envelope. A failed encryption step marks the systemd run failed. Inspect the host and retry the service after resolving it.
 
 ## Sync and check
 
@@ -57,6 +57,6 @@ Use a trusted receipt from the PC, independent of the archive filename. Run the 
 node /path/to/server/vault.mjs restore /path/to/archive.cms /private/recovery.key /private/archive.cms.sha256 ./recovered
 ~~~
 
-This leaves a checked, paused journal in the new directory. Follow [the recovery procedure](server.md#back-up-and-restore) to review it and re-enroll devices. Credentials, models and external files require separate recovery.
+This leaves a verified, paused home in the new directory. Workspace archives also restore the wizard catalog and agent journals. Follow [the recovery procedure](server.md#back-up-and-restore) to review it and re-enroll devices. Credentials, models and external files require separate recovery.
 
 Before rolling back to a release without the vault CLI, disable the Windows task and remove only the encrypted-backup systemd drop-in, then reload systemd. The local daily timer can continue.

@@ -352,6 +352,13 @@ try {
   console.log(
     "Desktop and phone synced both ways, preserved input, verified backup and revoked one device.",
   );
+  const archive = join(root, "workspace-backup");
+  const restored = join(root, "recovered");
+  cli("backup", archive);
+  cli("verify-backup", archive);
+  cli("restore", archive, restored);
+  const recoveredProfiles = new Profiles(restored).list();
+  assert.equal(recoveredProfiles.length, 1);
   const agents = new Profiles(env.HATCH_SERVER_HOME);
   agents.create("nova", "media");
   writeFileSync(
@@ -434,7 +441,7 @@ try {
   env.HATCH_SERVER_PORT = (await listen(probe)).split(":")[1];
   await new Promise((resolve) => probe.close(resolve));
   upstream = "http://127.0.0.1:" + env.HATCH_SERVER_PORT;
-  env.HATCH_SERVER_HOME = dest;
+  env.HATCH_SERVER_HOME = restored;
   await start();
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   const page = await context.newPage();
@@ -445,6 +452,22 @@ try {
     .locator(".answer")
     .filter({ hasText: "OK Back on desktop" })
     .waitFor();
+  await page
+    .locator("#sidebar")
+    .getByText("My agents", { exact: true })
+    .click();
+  assert.doesNotMatch(await wizard(page).innerText(), /Reel room/);
+  await choose(page, "Enter an agent code");
+  await wizard(page)
+    .getByLabel("Agent code")
+    .fill(cli("agent-code", recoveredProfiles[0].id));
+  await choose(page, "Link agent");
+  await choose(page, "Reel room");
+  await page.locator("#recent").getByText("Storyboard").click();
+  await page.locator(".answer").filter({ hasText: "OK Storyboard" }).waitFor();
+  console.log(
+    "Restored wizard agent required a fresh link and retained its conversation.",
+  );
   await page.close();
   await stop();
   await start();

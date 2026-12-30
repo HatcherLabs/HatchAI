@@ -2,7 +2,7 @@
 
 **Our next milestone is a second assistant you can trust with just your calendar.** Create it on Windows, link it to Android, choose its calendar and recover it on a fresh host. Your other assistant keeps its own inbox, history and permissions.
 
-HatchAI is in alpha. The [agent wizard](docs/agents.md) already creates separate agents. Connected accounts and alerts currently stay with the original profile, and the default backup covers only its journal. The issues below track the work that remains. Follow each issue for its current status and linked pull requests.
+HatchAI is in alpha. The [agent wizard](docs/agents.md) already creates separate agents. [Workspace backups](docs/server.md#back-up-and-restore) cover the default profile and wizard agents. Connected accounts and alerts currently stay with the original profile. The issues below track the work that remains. Follow each issue for its current status and linked pull requests.
 
 [Good first issues](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Ready to start](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22ready%20to%20start%22) · [Design discussions](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22design%20first%22) · [All open issues](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen)
 
@@ -10,7 +10,7 @@ HatchAI is in alpha. The [agent wizard](docs/agents.md) already creates separate
 
 | Outcome | Work to review |
 |---|---|
-| Recover every agent | [Workspace backup and restore #18](https://github.com/HatcherLabs/HatchAI/issues/18) and [independent recovery drill #22](https://github.com/HatcherLabs/HatchAI/issues/22) |
+| Recover the workspace | [Workspace backup and restore #18](https://github.com/HatcherLabs/HatchAI/issues/18) and [independent recovery drill #22](https://github.com/HatcherLabs/HatchAI/issues/22) |
 | Keep long conversations usable | [Model context budgets #19](https://github.com/HatcherLabs/HatchAI/issues/19) |
 | Give each assistant its own connections | [Gmail, Calendar, MCP and notification grants #20](https://github.com/HatcherLabs/HatchAI/issues/20) |
 | Draft a reply without inventing a commitment | [Grounded suggestions #21](https://github.com/HatcherLabs/HatchAI/issues/21) and [bilingual evaluations #24](https://github.com/HatcherLabs/HatchAI/issues/24) |

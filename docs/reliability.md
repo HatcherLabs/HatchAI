@@ -38,7 +38,7 @@ sudo systemctl list-timers hatchai-backup.timer
 sudo journalctl -u hatchai-backup.service -n 10
 ~~~
 
-The timer runs daily at 03:15 UTC and catches up after downtime. The first run of the UTC day creates a snapshot. A repeat verifies that same snapshot. For a new point-in-time copy use `backup` with a fresh directory. On other platforms, schedule the following commands with the same `HATCH_SERVER_HOME` as the service. Run one maintenance job at a time.
+The timer runs daily at 03:15 UTC and catches up after downtime. The first run of the UTC day creates a snapshot. A repeat verifies that same snapshot. If the wizard catalog has changed, reuse and encryption of the older daily copy stop with an error. Take a new manual backup immediately. The next UTC day starts a new generation. For a new point-in-time copy use `backup` with a fresh directory. On other platforms, schedule the following commands with the same `HATCH_SERVER_HOME` as the service. Run one maintenance job at a time.
 
 ~~~sh
 node server/start.mjs maintain /private/hatchai-daily
@@ -49,9 +49,11 @@ A successful drill allows rotation of the seven most recent verified daily snaps
 
 ## What the drill covers
 
-The worker takes an online SQLite snapshot, removes device, automatic draft and MCP grants, disables feeds and custom skills, pauses work, revokes open approvals and clears active tool policies. Interrupted chat turns become canceled and unresolved runs become uncertain. It checks SQLite integrity and foreign keys, opens a disposable copy with HatchEngine, reads profile state and tests a rolled-back write. No model or connector runs. The disposable profile is removed after the drill. The live profile stays in its original state.
+For a workspace the worker opens the catalog and all journals before copying them. It compares SQLite data versions on the same connections after the last copy. A concurrent commit during capture aborts the generation. Retry during a quiet interval. Keep the previous verified copy until a new drill succeeds.
 
-The scheduled checksum detects changes to the journal. Keep the backup root trusted. The journal includes private plaintext history, notes and skill definitions. A historical copy may contain information forgotten later. A backup on the same machine does not cover loss of the host. Store an encrypted copy separately for that scenario.
+For each journal the worker takes an online SQLite snapshot, removes device, automatic draft and MCP grants, disables feeds and custom skills, pauses work, revokes open approvals and clears active tool policies. Interrupted chat turns become canceled and unresolved runs become uncertain. It checks SQLite integrity and foreign keys, opens a disposable copy with HatchEngine, reads profile state and tests a rolled-back write. No model or connector runs. The disposable profile is removed after the drill. The live profile stays in its original state.
+
+Workspace format 1 stores a manifest, model fingerprints and a checksum for each journal. The scheduled checksum covers the entire archive. Keep the backup root trusted. The journal includes private plaintext history, notes and skill definitions. A historical copy may contain information forgotten later. A backup on the same machine does not cover loss of the host. Store an encrypted copy separately for that scenario.
 
 To repeat a drill manually, use a trusted backup created with this version and a writable private parent directory.
 

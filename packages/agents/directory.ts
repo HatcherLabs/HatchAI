@@ -7,7 +7,7 @@ import { modules, templates, resolveModules, template } from "./index.ts";
 import { Profiles } from "./profiles.ts";
 
 type Target = { name: string; endpoint: string };
-type Entry = {
+export type Entry = {
   id: string;
   label: string;
   preset: string;
@@ -55,6 +55,33 @@ export class AgentDirectory {
  CREATE TABLE IF NOT EXISTS links(device TEXT NOT NULL,agent TEXT REFERENCES agents(id) ON DELETE CASCADE,PRIMARY KEY(device,agent));
  CREATE TABLE IF NOT EXISTS codes(agent TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,digest TEXT NOT NULL UNIQUE,issuer TEXT NOT NULL,expires INTEGER NOT NULL);`);
   }
+  // Only rebuild the agent catalog. Device links and pending invitations
+  // belong to the old installation and must never cross a restore.
+  static restore(home: string, rows: Entry[]) {
+    const catalog = new AgentDirectory(home);
+    try {
+      catalog.atomic(() => {
+        if (
+          catalog.db.prepare("SELECT 1 FROM agents").get() ||
+          rows.length > 32
+        )
+          throw Error("Expected an empty catalog");
+        const insert = catalog.db.prepare(
+          "INSERT INTO agents(id,label,preset,model,identity) VALUES(?,?,?,?,?)",
+        );
+        for (const row of rows) {
+          if (
+            label(row.label) !== row.label ||
+            !/^[a-f0-9]{64}$/.test(row.model)
+          )
+            throw Error("Invalid agent metadata");
+          insert.run(row.id, row.label, row.preset, row.model, row.identity);
+        }
+      });
+    } finally {
+      catalog.close();
+    }
+  }
   private atomic<T>(fn: () => T) {
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -78,13 +105,11 @@ export class AgentDirectory {
       agents: this.linked(device).map(visible),
       sharing,
       join: sharing,
-      models: models
-        .filter(configured)
-        .map((m) => ({
-          key: key(m),
-          name: m.name,
-          provider: new URL(m.endpoint).host,
-        })),
+      models: models.filter(configured).map((m) => ({
+        key: key(m),
+        name: m.name,
+        provider: new URL(m.endpoint).host,
+      })),
       templates: templates.map((t) => ({
         ...t,
         modules: resolveModules(t.modules),

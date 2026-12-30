@@ -13,7 +13,7 @@ import {
   unlinkSync,
 } from "node:fs";
 import { join, relative, isAbsolute } from "node:path";
-import { drill, verifiedDaily } from "./backup.ts";
+import { restorePayload, verifiedDaily } from "./backup.ts";
 
 const pattern = /^hatchai-(\d{4}-\d{2}-\d{2})-([a-f0-9]{64})\.cms$/;
 const limit = 128 * 1024 * 1024;
@@ -222,9 +222,9 @@ export function recover(
     const bytes = file(input);
     if (hash(bytes) !== digest) throw Error("Archive checksum mismatch");
     const copy = join(scratch, "copy.cms"),
-      profile = join(scratch, "profile");
+      payload = join(scratch, "payload.sqlite");
     writeFileSync(copy, bytes, { mode: 0o600, flag: "wx" });
-    mkdirSync(profile, { mode: 0o700 });
+
     openssl([
       "cms",
       "-decrypt",
@@ -236,13 +236,9 @@ export function recover(
       "-inkey",
       key,
       "-out",
-      join(profile, "journal.sqlite"),
+      payload,
     ]);
-    drill(profile);
-    if (destination) {
-      if (existsSync(destination)) throw Error("Destination exists");
-      renameSync(profile, destination);
-    }
+    restorePayload(payload, scratch, destination);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

@@ -4,6 +4,7 @@ import { resolve, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   snapshot,
+  restore,
   maintain,
   drill,
   backupHealth,
@@ -90,11 +91,26 @@ if (command === "serve") {
     directory.close();
   }
 } else if (command === "backup" && args.length === 1) {
-  await snapshot(home, args[0]);
-  console.log("Journal verified", resolve(args[0], "journal.sqlite"));
+  const agents = await snapshot(home, args[0]);
+  console.log(
+    "Verified backup including",
+    agents,
+    "wizard agents",
+    resolve(args[0], agents ? "workspace.sqlite" : "journal.sqlite"),
+  );
+} else if (command === "restore" && args.length === 2) {
+  const agents = restore(args[0], args[1]);
+  console.log(
+    "Restored paused home including",
+    agents,
+    "wizard agents. Review settings and pair devices again.",
+  );
 } else if (command === "verify-backup" && args.length === 1) {
-  drill(args[0]);
-  console.log("Restore drill passed in an isolated profile");
+  const agents = drill(args[0]);
+  console.log(
+    "Restore drill passed in isolation. Wizard agents verified:",
+    agents,
+  );
 } else if (command === "maintain" && args.length === 1) {
   try {
     console.log(JSON.stringify(await maintain(home, resolve(args[0]))));
@@ -126,7 +142,7 @@ if (command === "serve") {
   }
 } else {
   console.error(
-    "node server/start.mjs [serve | pair NAME | list | revoke ID | agent-code ID | backup NEW_DIRECTORY | verify-backup DIRECTORY | maintain PRIVATE_ROOT | status | evaluate]",
+    "node server/start.mjs [serve | pair NAME | list | revoke ID | agent-code ID | backup NEW_DIRECTORY | restore BACKUP NEW_HOME | verify-backup DIRECTORY | maintain PRIVATE_ROOT | status | evaluate]",
   );
   process.exitCode = 1;
 }

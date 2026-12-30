@@ -115,6 +115,6 @@ The existing default server continues to use its original profile and settings. 
 
 ## Backup and recovery
 
-The default journal backup excludes wizard agents. Protect each agent directory separately. The private file `agent-directory.sqlite` in the parent directory maps wizard names, model choices, journal identities and device links. Keep it separate from portable journal exports. A restored journal alone does not recreate a wizard entry or grant device access.
+The [Personal Server backup](server.md#back-up-and-restore) includes the default journal and every agent created through My agents. Recovery keeps the catalog entries and selected model bindings. It starts with paused agents, disabled sources and no device links. Reconfigure the same models, pair trusted devices and generate fresh link codes.
 
-The agent manifest travels with the journal. [Backup and restore checks](reliability.md) preserve it and pause the recovered agent. Use a separate backup root for each profile. The default server timer covers its own journal only. When using the vault CLI for a named profile, set its `HATCH_SERVER_HOME` to the actual profile directory containing the journal. Pairing data, model credentials and provider configuration are separate. Reconnect trusted devices and review permissions before resuming.
+CLI-created profiles stay outside this catalog. Back them up individually using a separate backup root for each profile. For a named profile, the vault CLI needs `HATCH_SERVER_HOME` set to the actual profile directory containing the journal. Keep provider configuration and credentials separate.

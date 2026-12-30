@@ -48,13 +48,13 @@ New agents start without linked accounts. The default profile can use configured
 
 ## HatchAI Personal Server
 
-Run the assistant on an always-on host and connect Windows, Android and browser clients. Pair devices individually, link selected agents, continue conversations across screens and review suggested replies. The default backup covers one journal. Additional agents need separate backups until [workspace recovery](https://github.com/HatcherLabs/HatchAI/issues/18) is available. [Set up the personal server](docs/server.md) or try `npm run demo:server` without a model or account.
+Run the assistant on an always-on host and connect Windows, Android and browser clients. Pair devices individually, link selected agents, continue conversations across screens and review suggested replies. A [workspace backup](docs/server.md#back-up-and-restore) includes the default profile and all agents created in My agents. Back up separately hosted CLI profiles individually. [Set up the personal server](docs/server.md) or try `npm run demo:server` without a model or account.
 
 For always-on CPU inference and Windows and Android clients with mutual TLS, see [private server installation](docs/private-server.md).
 
 Check **Settings → Diagnostics** for response times, failed operations, recovered reads and the latest verified backup. [Operational reliability](docs/reliability.md) includes a daily restore drill and a labeled alert evaluation you can run offline with `node server/start.mjs evaluate`.
 
-[Store encrypted backups offsite](docs/encrypted-backups.md) through a PC sync folder. The server encrypts the journal, and your PC verifies recovery when it comes online.
+[Store encrypted backups offsite](docs/encrypted-backups.md) through a PC sync folder. The server encrypts the verified backup, and your PC verifies recovery when it comes online.
 
 ## Native skills
 
