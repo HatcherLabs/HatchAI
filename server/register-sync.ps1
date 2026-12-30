@@ -3,7 +3,7 @@ param([Parameter(Mandatory=$true)][string]$Config)
 $ErrorActionPreference = 'Stop'
 $configPath = (Resolve-Path -LiteralPath $Config).Path
 $scriptPath = Join-Path $PSScriptRoot 'vault.mjs'
-$node = (Get-Command node.exe -CommandType Application).Source
+$node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
 $taskName = 'HatchAI Encrypted Backup'
 $account = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
