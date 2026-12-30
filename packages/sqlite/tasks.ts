@@ -80,10 +80,10 @@ const schema = `
 export class Tasks {
   private store: Journal;
   private clock: () => Date;
-  private responsibilities: Responsibilities;
+  private responsibilities?: Responsibilities;
   constructor(
     store: Journal,
-    responsibilities: Responsibilities,
+    responsibilities: Responsibilities | undefined,
     clock: () => Date,
   ) {
     this.store = store;
@@ -270,6 +270,7 @@ export class Tasks {
   }
   issues(responsibility: string, input: unknown) {
     const id = this.store.atomic(() => {
+      if (!this.responsibilities) throw Error("Module disabled: issues");
       const { current, batches } = this.responsibilities.planBatch(
         responsibility,
         input,
@@ -407,6 +408,7 @@ export class Tasks {
       );
     }
     if (task.responsibility) {
+      if (!this.responsibilities) throw Error("Module disabled: issues");
       if (step.tool !== "draft_issues")
         throw Error("Invalid responsibility step");
       const result = this.responsibilities.checkpointDraft(

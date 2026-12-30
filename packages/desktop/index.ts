@@ -1,4 +1,5 @@
 import type { Feeds } from "../skills/index.ts";
+import { enabled, describe, type ModuleId } from "../agents/index.ts";
 import {
   HatchEngine,
   type Model,
@@ -26,15 +27,21 @@ export class DesktopSession {
   private runningSkill = false;
   private pending?: Promise<unknown>;
   private feeds: Feeds;
-  constructor(path: string, feeds: Feeds = () => []) {
+  constructor(path: string, feeds: Feeds = () => [], expected?: string) {
     this.feeds = feeds;
-    this.app = new HatchEngine(path);
+    this.app = new HatchEngine(path, undefined, expected);
     this.app.journal.db.exec(`CREATE TABLE IF NOT EXISTS desktop_labels(
       thread TEXT PRIMARY KEY REFERENCES chat_threads(id) ON DELETE CASCADE,
       title TEXT NOT NULL)`);
   }
   get mcp() {
     return this.app.mcp;
+  }
+  has(module: ModuleId) {
+    return enabled(this.app.profile, module);
+  }
+  get profile() {
+    return this.app.profile;
   }
   get busy() {
     return !!this.active;
@@ -62,14 +69,15 @@ export class DesktopSession {
       .all();
     return {
       threads,
+      agent: describe(a.profile),
       skills: a.skills.list(),
       paused: a.journal.paused,
-      tasks: a.tasks.list(),
-      actions: a.permissions.list(),
+      tasks: this.has("tasks") ? a.tasks.list() : [],
+      actions: this.has("tools") ? a.permissions.list() : [],
       memory: a.memory
         .list()
         .filter((m) => ["confirmed", "pending", "contested"].includes(m.state)),
-      responsibilities: a.responsibilities.list(),
+      responsibilities: this.has("issues") ? a.responsibilities.list() : [],
     };
   }
   async request(
@@ -86,7 +94,7 @@ export class DesktopSession {
       case "history":
         return {
           turns: a.chat.history(id()),
-          policy: a.permissions.policy(id()),
+          policy: this.has("tools") ? a.permissions.policy(id()) : null,
         };
       case "search": {
         const term = text(p.query).toLowerCase();
