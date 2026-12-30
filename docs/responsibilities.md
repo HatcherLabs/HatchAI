@@ -4,6 +4,8 @@ A responsibility is a saved agreement for one repository. The local engine handl
 
 Run `npm run demo:responsibility` for a disposable example. To keep the history, use the commands below from the repository root. Every command uses the same local `.hatch` directory unless you supply `--home PATH`.
 
+For resumable, multi-group batches with an offline contract, see [task checkpoints](tasks.md#process-a-responsibility-offline).
+
 ## Review and activate
 
 ~~~sh

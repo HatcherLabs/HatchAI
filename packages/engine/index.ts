@@ -1,3 +1,4 @@
+import { Tasks } from "../sqlite/tasks.ts";
 import { nativeDrafts, triage, type Executor } from "../core/index.ts";
 import { Journal } from "../sqlite/index.ts";
 import { Responsibilities } from "../responsibilities/index.ts";
@@ -9,10 +10,12 @@ export class HatchEngine {
   readonly journal: Journal;
   readonly responsibilities: Responsibilities;
   readonly chat: Conversations;
+  readonly tasks: Tasks;
   constructor(path: string, clock = () => new Date()) {
     this.journal = new Journal(path, clock);
     this.responsibilities = new Responsibilities(this.journal, clock);
     this.chat = new Conversations(this.journal, clock);
+    this.tasks = new Tasks(this.journal, this.responsibilities, clock);
   }
   get permissions() {
     return this.journal.permissions;
@@ -54,3 +57,4 @@ export type {
 export { httpModel } from "../conversation/http.ts";
 export { modelDrafts } from "../conversation/drafts.ts";
 export { definitions as toolCatalog, type Proposal } from "../tools/index.ts";
+export type { Plan, Instruction } from "../execution/plan.ts";

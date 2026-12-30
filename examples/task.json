@@ -1,0 +1,17 @@
+{
+  "goal": "Calculate six boxes of twelve, add three and prepare a packing note.",
+  "steps": [
+    {
+      "tool": "calculate",
+      "args": { "operation": "multiply", "a": 6, "b": 12 }
+    },
+    {
+      "tool": "calculate",
+      "args": { "operation": "add", "a": "{{1}}", "b": 3 }
+    },
+    {
+      "tool": "create_file",
+      "args": { "name": "packing.txt", "content": "Pack {{2}} items." }
+    }
+  ]
+}

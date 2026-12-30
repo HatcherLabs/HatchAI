@@ -41,7 +41,7 @@ npm start -- actions show ID
 npm start -- actions outbox THREAD
 ~~~
 
-Approval lasts until **15 minutes after proposal creation**. It covers one action and cannot be extended. The digest binds local owner and agent identities, thread, turn, project, model, endpoint fingerprint, policy revision, action ID, operation, canonical arguments, destination and timestamps. It identifies the reviewed content. Access to the private journal remains the authority for owner commands. Never expose these commands as model tools or grant an untrusted process access to the profile.
+Approval lasts until **15 minutes after proposal creation** or the parent [task deadline](tasks.md), whichever comes first. It covers one action and cannot be extended. The digest binds local owner and agent identities, thread, turn, project, model, endpoint fingerprint, policy revision, action ID, operation, canonical arguments, destination and timestamps. It identifies the reviewed content. Access to the private journal remains the authority for owner commands. Never expose these commands as model tools or grant an untrusted process access to the profile.
 
 The CLI reports `done` with a local receipt on success. A queued message has `sent: false`. There is no automatic delivery. File creation uses exclusive creation and refuses existing paths, linked workspace directories and overwrites. Exit code 2 with `blocked` or `unknown` requires inspection. A crash after consuming a file approval may leave no file, a partial file or a complete file. Check the destination manually. The engine never retries an uncertain effect.
 

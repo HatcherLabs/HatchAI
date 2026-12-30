@@ -347,6 +347,7 @@ test("native app and CLI run without installed dependencies", (t) => {
     "conversation",
     "tools",
     "engine",
+    "execution",
     "core",
     "sqlite",
     "memory",

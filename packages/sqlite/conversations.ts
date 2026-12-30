@@ -48,7 +48,7 @@ export class Conversations {
       endpoint: String(row.endpoint),
     };
   }
-  create(model: Model, repo?: string) {
+  create(model: Pick<Model, "endpoint">, repo?: string) {
     const id = randomUUID();
     if (!model.endpoint) throw Error("Expected model endpoint");
     this.db
@@ -66,7 +66,7 @@ export class Conversations {
       .prepare(
         `SELECT t.id,t.repo,t.created,count(c.id) AS turns,max(c.created) AS updated,
     max(CASE WHEN c.status='running' THEN c.id END) AS running
-    FROM chat_threads t LEFT JOIN chat_turns c ON t.id=c.thread GROUP BY t.id ORDER BY coalesce(max(c.created),t.created) DESC`,
+    FROM chat_threads t LEFT JOIN chat_turns c ON t.id=c.thread AND c.status<>'task' GROUP BY t.id ORDER BY coalesce(max(c.created),t.created) DESC`,
       )
       .all();
   }
@@ -75,7 +75,9 @@ export class Conversations {
       this.thread(id);
       this.journal.memory.expire();
       return this.db
-        .prepare("SELECT * FROM chat_turns WHERE thread=? ORDER BY rowid")
+        .prepare(
+          "SELECT * FROM chat_turns WHERE thread=? AND status<>'task' ORDER BY rowid",
+        )
         .all(id)
         .map((row) => ({
           ...row,

@@ -10,6 +10,10 @@ export function configuredModel(name?: string) {
 }
 export function threads(app: HatchEngine, args: string[]) {
   const [action, id, turn] = args;
+  if (action === "create-local" && args.length <= 2)
+    return app.permissions.policy(
+      app.chat.create({ endpoint: "local://offline" }, id),
+    );
   if (action === "create" && args.length <= 2)
     return app.permissions.policy(app.chat.create(configuredModel(), id));
   if (action === "list" && args.length === 1) return app.chat.list();
@@ -23,7 +27,7 @@ export function threads(app: HatchEngine, args: string[]) {
     return { id, deleted: true };
   }
   throw Error(
-    "Use threads create [OWNER/PROJECT] | list | show ID | cancel ID TURN | delete ID",
+    "Use threads create|create-local [OWNER/PROJECT] | list | show ID | cancel ID TURN | delete ID",
   );
 }
 

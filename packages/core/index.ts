@@ -87,22 +87,25 @@ export function observation(i: Issue) {
 }
 export const nativeDrafts: Executor = {
   name: "offline",
-  async execute({ issues, preferences }) {
-    const ro = preferences?.language === "ro";
-    const question = ro
-      ? "Poți descrie pașii de reproducere și versiunea afectată?"
-      : "Could you share the steps to reproduce it and the affected version?";
-    const intro = ro
-      ? "Mulțumesc pentru sesizare. Problema raportată este „" +
-        issues[0].title +
-        "”."
-      : "Thanks for flagging “" + issues[0].title + "”.";
-    return {
-      kind: "done",
-      draft: preferences?.style === "brief" ? question : intro + " " + question,
-    };
+  async execute(step) {
+    return renderDraft(step);
   },
 };
+export function renderDraft({ issues, preferences }: Step) {
+  const ro = preferences?.language === "ro";
+  const question = ro
+    ? "Poți descrie pașii de reproducere și versiunea afectată?"
+    : "Could you share the steps to reproduce it and the affected version?";
+  const intro = ro
+    ? "Mulțumesc pentru sesizare. Problema raportată este „" +
+      issues[0].title +
+      "”."
+    : "Thanks for flagging “" + issues[0].title + "”.";
+  return {
+    kind: "done" as const,
+    draft: preferences?.style === "brief" ? question : intro + " " + question,
+  };
+}
 // Compatibility for callers using the original fixture executor.
 export const simulator = nativeDrafts;
 export async function triage(

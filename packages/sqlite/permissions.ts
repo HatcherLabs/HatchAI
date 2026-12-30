@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readSync,
   realpathSync,
   writeFileSync,
 } from "node:fs";
@@ -84,6 +85,29 @@ function directory(path: string) {
     realpathSync.native(path) !== path
   )
     throw Error("Invalid workspace");
+}
+
+export function readReceipt(tool: string, raw: unknown) {
+  if (typeof raw !== "string") return null;
+  try {
+    const value = JSON.parse(raw);
+    if (
+      tool === "create_file" &&
+      value?.created === true &&
+      Number.isSafeInteger(value.bytes) &&
+      value.bytes > 0
+    )
+      return value;
+    if (
+      tool === "queue_message" &&
+      value?.queued === true &&
+      value.sent === false
+    )
+      return value;
+  } catch {
+    /* Missing or malformed evidence requires manual review. */
+  }
+  return null;
 }
 
 export class Permissions {
@@ -236,13 +260,13 @@ export class Permissions {
     ]);
   }
   // A proposal exists only after the parent turn and all its proposals commit together.
-  save(turn: string, revision: number, staged: Staged[]) {
+  save(turn: string, revision: number, staged: Staged[], deadline?: string) {
     if (!staged.length) return;
     if (!this.db.isTransaction || this.journal.paused)
       throw Error("Actions blocked");
     const parent = this.db
       .prepare(
-        "SELECT thread,model FROM chat_turns WHERE id=? AND status='done'",
+        "SELECT thread,model FROM chat_turns WHERE id=? AND status IN ('done','task')",
       )
       .get(turn);
     if (!parent) throw Error("Invalid turn");
@@ -252,7 +276,9 @@ export class Permissions {
     const { repo, endpoint } = this.scope(thread);
     const now = this.clock(),
       created = now.toISOString(),
-      expires = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
+      expiry = new Date(now.getTime() + 15 * 60 * 1000).toISOString(),
+      expires = deadline && deadline < expiry ? deadline : expiry;
+    if (expires <= created) throw Error("Proposal deadline reached");
     for (const { id, proposal } of staged) {
       if (revision !== policy.revision || !policy.tools.includes(proposal.tool))
         throw Error("Permission changed");
@@ -314,6 +340,7 @@ export class Permissions {
       updated,
       receipt,
     } = row;
+    const evidence = readReceipt(tool, receipt);
     return {
       id,
       thread,
@@ -323,11 +350,11 @@ export class Permissions {
       revision,
       tool,
       destination,
-      state,
+      state: state === "done" && !evidence ? "unknown" : state,
       created,
       expires,
       updated,
-      receipt: receipt ? JSON.parse(receipt) : null,
+      receipt: evidence,
     };
   }
   list(thread?: string) {
@@ -365,6 +392,13 @@ export class Permissions {
       const row = this.row(id);
       return {
         ...this.summary(row),
+        ...(row.status === "task"
+          ? {
+              task: this.db
+                .prepare("SELECT task FROM task_steps WHERE action=?")
+                .get(id)?.task,
+            }
+          : {}),
         args: row.payload ? JSON.parse(row.payload) : null,
         digest: row.digest,
         events: this.db
@@ -379,13 +413,24 @@ export class Permissions {
     const policy = this.policy(row.thread);
     if (
       this.journal.paused ||
-      row.status !== "done" ||
+      (row.status !== "done" && row.status !== "task") ||
       !row.payload ||
       row.expires <= this.now() ||
       row.revision !== policy.revision ||
       !policy.tools.includes(row.tool)
     )
       throw Error("Action unavailable");
+    if (
+      row.status === "task" &&
+      !this.db
+        .prepare(
+          `SELECT 1 FROM task_steps s JOIN agent_tasks t ON t.id=s.task
+      WHERE s.id=? AND s.action=? AND s.tool=? AND s.completed IS NULL AND t.state='waiting'
+      AND t.thread=? AND t.revision=? AND t.expires>? AND t.version=1`,
+        )
+        .get(row.turn, row.id, row.tool, row.thread, row.revision, this.now())
+    )
+      throw Error("Parent task unavailable");
     const checked = invoke(row.tool, row.payload, this.clock);
     if (!("proposal" in checked)) throw Error("Invalid proposal");
     const { proposal } = checked;
@@ -460,7 +505,7 @@ export class Permissions {
           directory(dirname(dirname(row.destination)));
           directory(dirname(row.destination));
           if (row.expires <= this.now()) throw Error("Approval expired");
-          fd = openSync(row.destination, "wx", 0o600);
+          fd = openSync(row.destination, "wx+", 0o600);
         } catch {
           this.transition(row, "blocked");
           return;
@@ -469,6 +514,15 @@ export class Permissions {
           try {
             writeFileSync(fd, content, "utf8");
             fsyncSync(fd);
+            // Verify the exact file we created, without reopening a path.
+            const expected = Buffer.from(content);
+            const actual = Buffer.alloc(expected.length + 1);
+            const count = readSync(fd, actual, 0, actual.length, 0);
+            if (
+              count !== expected.length ||
+              !expected.equals(actual.subarray(0, count))
+            )
+              return;
           } finally {
             closeSync(fd);
           }
@@ -478,6 +532,7 @@ export class Permissions {
         this.transition(row, "done", {
           bytes: Buffer.byteLength(content),
           created: true,
+          verified: true,
         });
       });
     return this.show(id);

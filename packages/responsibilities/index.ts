@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   parseIssues,
+  renderDraft,
   observation,
   source,
   triage,
@@ -198,6 +199,79 @@ export class Responsibilities {
       save.run(id, issue.number, issue.updatedAt, content);
     }
     return issues.filter((issue) => this.isCurrent(id, issue));
+  }
+  // Task planning and local draft checkpoints share the responsibility ledger.
+  planBatch(id: string, input: unknown) {
+    if (!this.db.isTransaction) throw Error("Planning requires a transaction");
+    const current = this.current(id);
+    const gate = this.gate(current, this.clock());
+    if (gate) throw Error("Responsibility unavailable: " + gate);
+    const { contract } = current;
+    if (contract.executor !== "offline")
+      throw Error("Issue tasks require the offline executor");
+    const issues = parseIssues(input).filter(
+      (i) =>
+        i.repo === contract.repo && !contract.ignoreIssues?.includes(i.number),
+    );
+    const ignored = this.journal.memory.ignored(contract.repo);
+    const groups = new Map<string, Issue[]>();
+    const numbers = new Map<number, string>();
+    for (const issue of this.ingest(id, issues)) {
+      if (!issue.blocker || ignored.has(issue.number)) continue;
+      const title = issue.title.toLowerCase();
+      if (numbers.has(issue.number)) {
+        if (numbers.get(issue.number) !== title)
+          throw Error("Conflicting issue reports");
+        continue;
+      }
+      numbers.set(issue.number, title);
+      const group = groups.get(title) ?? [];
+      group.push(issue);
+      groups.set(title, group);
+    }
+    const batches = [...groups.values()]
+      .map((g) => g.sort((a, b) => a.number - b.number))
+      .sort((a, b) => a[0].number - b[0].number);
+    return { current, batches };
+  }
+  checkpointDraft(id: string, revision: number, input: unknown) {
+    if (!this.db.isTransaction)
+      throw Error("Checkpoint requires a transaction");
+    const now = this.clock(),
+      current = this.current(id);
+    const gate = this.gate(current, now);
+    if (gate) return { gate };
+    const { contract } = current;
+    const batch = parseIssues(input);
+    if (
+      current.revision !== revision ||
+      contract.executor !== "offline" ||
+      !batch.length ||
+      batch.some(
+        (i) =>
+          i.repo !== contract.repo ||
+          !i.blocker ||
+          contract.ignoreIssues?.includes(i.number) ||
+          i.title.toLowerCase() !== batch[0].title.toLowerCase() ||
+          !this.isCurrent(id, i),
+      )
+    )
+      return { gate: "changed" as const };
+    const step = this.journal.claimInTransaction(batch, "offline", {
+      id,
+      revision,
+      period: month(now),
+      limit: contract.monthlyRunLimit,
+    });
+    if (typeof step === "string") return { gate: step };
+    const draft = renderDraft(step);
+    if (
+      !draft.draft.trim() ||
+      draft.draft.length > 4000 ||
+      this.journal.finish(step.id, draft) !== true
+    )
+      throw Error("Draft verification failed");
+    return { run: step.id, sources: step.issues.map(source) };
   }
   async run(
     id: string,

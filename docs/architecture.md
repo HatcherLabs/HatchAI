@@ -8,6 +8,10 @@ The Store commits the running record before network I/O. An Executor receives a 
 
 A blocked, uncertain or interrupted step requires a human decision. Skip retains deduplication, retry releases only that attempt's observations. Historical rows survive either choice. The CLI has no authority to send external replies.
 
+## Autonomous execution
+
+The [planner](../packages/execution/plan.ts) accepts bounded instructions from a model or a local file. The [runner](../packages/sqlite/tasks.ts) rechecks permissions, resolves earlier outputs and commits each local step in a separate transaction. Action proposals use the owner inbox. Issue tasks reuse the responsibility's source and usage ledger. A generation counter stops stale callers after another process advances or pauses a task. See [execution and recovery](tasks.md).
+
 ## Client roadmap
 
 The CLI opens a [HatchEngine](../packages/engine/index.ts) per private SQLite journal. It exposes conversations, responsibilities, memory and issue triage. The default issue executor renders deterministic drafts locally.
@@ -23,7 +27,6 @@ The planned desktop app can host the same Node engine in a local process. A futu
 ## Next milestones
 
 - Private note transfer with explicit consent and full journal recovery
-- Bounded autonomous execution with recovery and explicit permission checks
 - Desktop client for conversations, memory and activity
 - Cloud SDK, scoped account access, usage attribution and budget checks
 - Event ingestion, scheduling and opt-in notifications

@@ -7,14 +7,16 @@ import { simulator, triage } from "../core/index.ts";
 import { Journal } from "../sqlite/index.ts";
 import type { Responsibilities } from "../responsibilities/index.ts";
 import { HatchEngine, modelDrafts } from "../engine/index.ts";
+import { taskHelp, taskCommand } from "./tasks.ts";
 import { chat, threads, configuredModel } from "./chat.ts";
 import { permissionsCommand, permissionsHelp } from "./permissions.ts";
 import { memoryCommand, memoryHelp } from "./memory.ts";
 
 const help = `Hatch · local assistant
   chat [MESSAGE] [--thread ID | --repo OWNER/PROJECT] [--model NAME] [--tools] [--json]
-  threads create [OWNER/PROJECT] | list | show ID | cancel ID TURN | delete ID
+  threads create|create-local [OWNER/PROJECT] | list | show ID | cancel ID TURN | delete ID
 ${permissionsHelp}
+${taskHelp}
   demo                         Replay synthetic issues twice in a temporary directory
   init                         Create the local journal
   run FILE [--responsibility ID] [--model NAME]   Prepare drafts
@@ -117,6 +119,7 @@ async function main() {
     (cmd !== "responsibility" &&
       cmd !== "chat" &&
       cmd !== "threads" &&
+      cmd !== "tasks" &&
       cmd !== "actions" &&
       cmd !== "permissions" &&
       cmd !== "memory" &&
@@ -146,6 +149,8 @@ async function main() {
     switch (cmd) {
       case "chat":
         return await chat(hatch, values, arg, controller);
+      case "tasks":
+        return print(await taskCommand(hatch, args, controller.signal));
       case "threads":
         return print(threads(hatch, args));
       case "permissions":

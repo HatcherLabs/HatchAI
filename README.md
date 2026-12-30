@@ -2,7 +2,7 @@
 
 Hatch is an open-source local assistant engine from HatcherLabs. It remembers your preferences, applies rules you approve and prepares drafts for review. The first workflow groups related GitHub issues from a local file.
 
-[HatchEngine](packages/engine/index.ts) owns the conversation loop, tools, memory and SQLite history. The CLI talks directly to a model for chat. Issue triage also works offline with built-in English and Romanian templates. Desktop and mobile clients are [planned](docs/architecture.md#client-roadmap).
+[HatchEngine](packages/engine/index.ts) owns the conversation loop, task execution, tools, memory and SQLite history. The CLI talks directly to a model for chat. Issue triage also works offline with built-in English and Romanian templates. Desktop and mobile clients are [planned](docs/architecture.md#client-roadmap).
 
 **Forks are welcome.** You can modify, redistribute and use Hatch commercially under [Apache-2.0](LICENSE). See [contributing](CONTRIBUTING.md) for a clean start.
 
@@ -17,6 +17,7 @@ Use **Node.js 24.12 or newer** with npm. The demos run from TypeScript source us
 | `npm run demo:responsibility` | Activate a contract and acknowledge a Friday digest in Bucharest |
 | `npm run demo:chat` | Resume a thread, call the calculator and stream an answer with an offline model fixture |
 | `npm run demo:tools` | Review a file and an issue message, deny one and verify one-time execution after restart |
+| `npm run demo:tasks` | Resume a three-step task after restart and verify the resulting file exactly once |
 | `npm test` | Run the offline suite including loopback transport tests |
 
 ## Chat with your own model
@@ -32,6 +33,10 @@ npm start -- chat
 Type `/exit` to leave. Use `npm start -- threads list` and `npm start -- chat --thread ID` to continue later. Tools are off by default. Add `--tools` to enable the thread’s permitted tools, initially arithmetic and UTC time. Your prompt and recent conversation go to the configured endpoint. The journal stores plaintext locally.
 
 See [Native conversations](docs/chat.md) for POSIX setup, optional API keys, model-backed drafts, cancellation and the application API.
+
+## Run a multi-step task
+
+Hatch can turn a goal into a plan, run an offline JSON plan or group issues under an active responsibility. Progress is saved after every step. Writes require separate approval and execution. See [Autonomous execution](docs/tasks.md) for a walkthrough, limits and recovery.
 
 ## Review a proposed action
 
