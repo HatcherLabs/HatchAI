@@ -466,3 +466,33 @@ dialog > div.row {
     font-weight: 450;
   }
 }
+.skill-list {
+  max-height: 34vh;
+  overflow: auto;
+  display: grid;
+  gap: 6px;
+}
+.skill-source {
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--soft);
+  gap: 12px;
+  cursor: pointer;
+}
+.skill-source[hidden] {
+  display: none;
+}
+.skill-source:has(input:checked) {
+  background: var(--hint);
+}
+.skill-source input {
+  flex-shrink: 0;
+}
+.skill-source span {
+  min-width: 0;
+}
+.skill-source small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}

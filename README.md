@@ -14,6 +14,10 @@ Run the assistant on an always-on host and connect Windows, Android and browser 
 
 For always-on CPU inference and Windows and Android clients with mutual TLS, see [private server installation](docs/private-server.md).
 
+## Native skills
+
+Open **Skills** in the shared Windows or Android interface, or type `/skills`. Ask about confirmed notes, prioritize mail, prepare an agenda or plan the day. Review the selected context before running the local model. [See the guide](docs/skills.md) or try `npm run demo:skills` offline.
+
 ## HatchAI Desktop
 
 Chat, search previous conversations, inspect plans and approve actions in a Windows desktop app. The first release uses Romanian labels. Configure an existing local model or a Chat Completions service.

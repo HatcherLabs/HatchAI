@@ -1,3 +1,4 @@
+import type { Feeds } from "../skills/index.ts";
 import {
   HatchEngine,
   type Model,
@@ -22,8 +23,11 @@ function revision(value: unknown) {
 export class DesktopSession {
   private app: HatchEngine;
   private active?: AbortController;
+  private runningSkill = false;
   private pending?: Promise<unknown>;
-  constructor(path: string) {
+  private feeds: Feeds;
+  constructor(path: string, feeds: Feeds = () => []) {
+    this.feeds = feeds;
     this.app = new HatchEngine(path);
     this.app.journal.db.exec(`CREATE TABLE IF NOT EXISTS desktop_labels(
       thread TEXT PRIMARY KEY REFERENCES chat_threads(id) ON DELETE CASCADE,
@@ -55,6 +59,7 @@ export class DesktopSession {
       .all();
     return {
       threads,
+      skills: a.skills.list(),
       paused: a.journal.paused,
       tasks: a.tasks.list(),
       actions: a.permissions.list(),
@@ -106,6 +111,29 @@ export class DesktopSession {
         if (!model) throw Error("Configure a model first");
         return a.chat.create(model, p.repo ? text(p.repo) : undefined);
       }
+      case "skillPreview":
+        if (!model) throw Error("Configure a model first");
+        return a.skills.preview(p.request, model, this.feeds);
+      case "skillRun": {
+        if (this.active || !model) throw Error("Skill unavailable");
+        const controller = new AbortController();
+        this.active = controller;
+        try {
+          this.runningSkill = true;
+          this.pending = a.skills.run(
+            p.request,
+            text(p.digest),
+            model,
+            this.feeds,
+            controller.signal,
+          );
+          return await this.pending;
+        } finally {
+          this.runningSkill = false;
+          this.active = undefined;
+          this.pending = undefined;
+        }
+      }
       case "stop":
         this.active?.abort();
         return;
@@ -147,6 +175,7 @@ export class DesktopSession {
       }
       case "pause": {
         if (typeof p.paused !== "boolean") throw Error("Invalid state");
+        if (p.paused && this.runningSkill) this.active?.abort();
         return a.journal.pause(p.paused);
       }
       case "policy":

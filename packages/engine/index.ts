@@ -1,3 +1,4 @@
+import { Skills } from "../skills/index.ts";
 import { Tasks } from "../sqlite/tasks.ts";
 import { nativeDrafts, triage, type Executor } from "../core/index.ts";
 import { Journal } from "../sqlite/index.ts";
@@ -11,10 +12,12 @@ export class HatchEngine {
   readonly responsibilities: Responsibilities;
   readonly chat: Conversations;
   readonly tasks: Tasks;
+  readonly skills: Skills;
   constructor(path: string, clock = () => new Date()) {
     this.journal = new Journal(path, clock);
     this.responsibilities = new Responsibilities(this.journal, clock);
     this.chat = new Conversations(this.journal, clock);
+    this.skills = new Skills(this.journal, clock);
     this.tasks = new Tasks(this.journal, this.responsibilities, clock);
   }
   get permissions() {

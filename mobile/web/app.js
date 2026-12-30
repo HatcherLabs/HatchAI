@@ -163,7 +163,7 @@ function reset() {
   sessionStorage.removeItem("hatch");
   location.reload();
 }
-async function api(op, p = {}, stream) {
+async function api(op, p = {}, stream, signal) {
   const res = await fetch("/api", {
     method: "POST",
     headers: {
@@ -171,6 +171,7 @@ async function api(op, p = {}, stream) {
       Authorization: "Bearer " + token,
     },
     body: JSON.stringify({ op, p, model }),
+    signal,
   });
   if (res.status === 401 && op !== "pair" && op !== "resume") {
     reset();
@@ -217,6 +218,7 @@ function sidebar() {
       btn("Conversație nouă", () => openChat(), "new"),
       btn("Istoric și căutare", menu, "chat"),
       btn("Rezumatul zilei", inbox, "mail"),
+      btn("Skills", skillMenu, "spark"),
       btn("Sarcini", tasks, "plan"),
       btn("Aprobări", approvals, "shield"),
       btn("Memorie", memory, "spark"),
@@ -432,6 +434,11 @@ $("#composer").onsubmit = guard(async () => {
   if (busy) return api("stop");
   const text = prompt.value.trim();
   if (!text || requesting) return;
+  if (text === "/skills") {
+    prompt.value = "";
+    resize();
+    return skillMenu();
+  }
   requesting = true;
   prompt.readOnly = true;
   update();
@@ -548,6 +555,7 @@ async function menu() {
     [
       btn("Conversație nouă", () => openChat(), "new"),
       btn("Rezumatul zilei", inbox, "mail"),
+      btn("Skills", skillMenu, "spark"),
       btn("Sarcini", tasks, "plan"),
       btn("Aprobări", approvals, "shield"),
       btn("Memorie", memory, "spark"),
@@ -558,6 +566,208 @@ async function menu() {
     ],
     null,
   );
+}
+async function skillMenu() {
+  await refresh();
+  if (state.paused) return toast("Reia activitatea pentru a folosi skills.");
+  const m = picked("chat");
+  if (!/^(127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(m.provider)) {
+    return show(
+      "Skills",
+      [
+        note("Alege un model local pe gazdă pentru a folosi surse private."),
+        btn("Alege modelul", models, "spark"),
+      ],
+      menu,
+    );
+  }
+  show(
+    "Skills",
+    [
+      note(
+        "Alege ce vrei să faci. Verifici datele înainte să ajungă la modelul de pe gazdă.",
+      ),
+      ...state.skills.map((s) =>
+        entry(s.name, s.description, () => chooseSkill(s)),
+      ),
+    ],
+    menu,
+  );
+}
+function chooseSkill(s) {
+  const repo = state.threads.find((t) => t.id === thread)?.repo || undefined;
+  const question = el("textarea");
+  question.ariaLabel = "Întrebare pentru skill";
+  question.value = prompt.value.trim().slice(0, 2000);
+  question.maxLength = 2000;
+  question.placeholder = "Ce vrei să afli?";
+  question.rows = 3;
+  const choices = [];
+  const add = (id, label, description) => {
+    const check = el("input");
+    check.type = "checkbox";
+    const row = el("label", null, "skill-source"),
+      copy = el("span");
+    copy.append(el("strong", label), el("small", description));
+    row.append(check, copy);
+    choices.push({ id, row, check });
+  };
+  if (s.kinds.includes("note"))
+    for (const n of state.memory) {
+      if (
+        n.state === "confirmed" &&
+        n.key?.startsWith("note.") &&
+        (!n.repo || n.repo === repo)
+      )
+        add(n.id, n.key, n.value.slice(0, 120));
+    }
+  const warnings = [];
+  for (const src of state.sources) {
+    if (
+      !s.kinds.includes(src.kind === "calendar" ? "calendar" : "mail") ||
+      !src.enabled
+    )
+      continue;
+    if (
+      src.failed ||
+      !src.checked ||
+      Date.now() - Date.parse(src.checked) > 600000
+    ) {
+      warnings.push(note(src.name + " · Date indisponibile"));
+      continue;
+    }
+    for (const i of src.items)
+      add(i.id, i.subject, src.name + " · " + senderOrTime(src, i));
+  }
+  if (!choices.length)
+    return show(
+      s.name,
+      [
+        ...warnings,
+        note("Nicio înregistrare disponibilă pentru acest skill."),
+        s.kinds.includes("note") && btn("Memorie", memory, "spark"),
+        s.kinds.some((k) => k !== "note") && btn("Conexiuni", sources, "link"),
+      ],
+      skillMenu,
+    );
+  const search = el("input");
+  search.placeholder = "Filtrează sursele";
+  search.ariaLabel = search.placeholder;
+  const list = el("div", null, "skill-list");
+  list.append(...choices.map((c) => c.row));
+  search.oninput = () => {
+    for (const c of choices)
+      c.row.hidden = !c.row.textContent
+        .toLowerCase()
+        .includes(search.value.trim().toLowerCase());
+  };
+  const review = btn(
+    "Verifică selecția",
+    async () => {
+      const selection = choices.filter((c) => c.check.checked).map((c) => c.id);
+      if (!selection.length || selection.length > 6 || !question.value.trim())
+        return toast("Scrie întrebarea și alege între 1 și 6 înregistrări.");
+      const request = {
+        skill: s.id,
+        question: question.value.trim(),
+        selection,
+        repo,
+      };
+      let preview;
+      try {
+        preview = await api("skillPreview", { request });
+      } catch {
+        return toast("Sursa nu mai este disponibilă. Redeschide Skills.");
+      }
+      const button = btn(
+        "Rulează skill-ul",
+        () => runSkill(s, request, preview.digest),
+        "spark",
+        "primary",
+      );
+      if (!sheet.open || !question.isConnected) return;
+      show(
+        "Verifică datele",
+        [
+          note(
+            preview.model + " · " + preview.provider + " · fără instrumente",
+          ),
+          box(preview.question),
+          ...preview.records.map((r) =>
+            box(
+              "[" + r.ref + "] " + r.source + " · " + r.title + "\n" + r.detail,
+            ),
+          ),
+          note(
+            "Întrebarea și răspunsul rămân în această fereastră. Nu se salvează în conversație.",
+          ),
+          button,
+        ],
+        draw,
+      );
+    },
+    null,
+    "primary",
+  );
+  const draw = () =>
+    show(
+      s.name,
+      [
+        question,
+        search,
+        note("Selectează până la 6 înregistrări."),
+        ...warnings,
+        list,
+        review,
+      ],
+      skillMenu,
+    );
+  draw();
+}
+async function runSkill(s, request, digest) {
+  const progress = note("Analizez înregistrările selectate…");
+  const controller = new AbortController();
+  const cancel = btn("Oprește", () => controller.abort(), "stop");
+  show(s.name, [progress, cancel], null);
+  const stop = () => {
+    controller.abort();
+  };
+  sheet.addEventListener("close", stop, { once: true });
+  try {
+    const result = await api(
+      "skillRun",
+      { request, digest },
+      undefined,
+      controller.signal,
+    );
+    if (!sheet.open || !progress.isConnected) return;
+    show(
+      s.name,
+      [
+        formatted(result.text),
+        copy(result.text),
+        el("strong", "Surse selectate"),
+        ...result.references.map((r) =>
+          note("[" + r.ref + "] " + r.source + " · " + r.title),
+        ),
+      ],
+      skillMenu,
+    );
+  } catch {
+    if (sheet.open && progress.isConnected)
+      show(
+        s.name,
+        [
+          note(
+            "Rulare întreruptă. Verifică sursele și modelul înainte de a reîncerca.",
+          ),
+          btn("Revino la skills", skillMenu),
+        ],
+        skillMenu,
+      );
+  } finally {
+    sheet.removeEventListener("close", stop);
+  }
 }
 function options() {
   show(
@@ -590,6 +800,7 @@ function options() {
         },
         "plan",
       ),
+      btn("Skills", skillMenu, "spark"),
       btn("Permisiuni", policy, "shield"),
       thread &&
         btn("Redenumește", () => {

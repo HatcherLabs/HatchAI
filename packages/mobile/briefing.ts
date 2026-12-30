@@ -20,6 +20,28 @@ type Feed = {
   replies: Map<string, { revision: string; text: string }>;
   preparing?: { item: string; controller: AbortController };
 };
+// End this read round even if a provider's token refresh ignores cancellation.
+async function boundedRead(
+  read: typeof readSource,
+  source: Source,
+  parent: AbortSignal,
+) {
+  const interactive =
+    source.kind === "gmail" && source.authorize && !source.google;
+  const signal = AbortSignal.any([
+    parent,
+    AbortSignal.timeout(interactive ? 205000 : 22000),
+  ]);
+  const cancelled = Promise.withResolvers<never>();
+  const stop = () => cancelled.reject(signal.reason);
+  signal.throwIfAborted();
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    return await Promise.race([cancelled.promise, read(source, signal)]);
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
 export class Briefing {
   private db: DatabaseSync;
   private closed = false;
@@ -243,7 +265,11 @@ export class Briefing {
         if (!this.enabled(id) || f.reading) return;
         const controller = (f.reading = new AbortController());
         try {
-          const rows = await this.read(f.source, controller.signal);
+          const rows = await boundedRead(
+            this.read,
+            f.source,
+            controller.signal,
+          );
           if (controller.signal.aborted || this.paused() || !this.enabled(id))
             return;
           const now = this.clock();

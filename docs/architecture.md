@@ -28,6 +28,10 @@ The [Proactive Intelligence Engine](proactive.md) ranks a read round before allo
 
 [Personal Server](server.md) uses one host-owned journal, a separate per-device registry and an exclusive service lock. Desktop server mode loads the shared UI in a separate sandboxed session. Connected devices observe a change token derived from the running instance, SQLite commits, source refreshes and clock. The regular mobile launcher retains its single-device behavior.
 
+## Skills
+
+[Native skills](skills.md) share the local engine and its memory policy. The client supplies a question and selected IDs. The engine resolves current records, binds a preview to the model and evidence, and performs a cancellable read-only inference. Source reads have an independent host deadline so a stalled connector cannot indefinitely block a briefing round. The existing MCP adapter accepts configured mail and calendar tools only.
+
 ## Next milestones
 
 - Private note transfer with explicit consent and full journal recovery

@@ -77,6 +77,12 @@ export async function fixture(port = 0) {
       name,
       endpoint: url + "/" + name,
       async complete(messages, tools, signal, emit) {
+        if (messages[0].content.includes("selected evidence")) {
+          const input = JSON.parse(messages[1].content);
+          if (tools.length || input.records.length !== 3)
+            throw Error("Wrong scope");
+          return { text: "Notiță, mesaj și calendar [1] [2] [3]", calls: [] };
+        }
         if (messages[0].content.includes("polite follow-up"))
           return {
             text: "Bună, Mihai! Ai avut timp să verifici materialele?",

@@ -27,6 +27,7 @@
     "demo:proactive": "node examples/proactive-demo.ts",
     "demo:mobile": "node examples/mobile-demo.ts",
     "test:mobile": "node mobile/smoke.mjs",
+    "demo:skills": "node examples/skills-demo.ts",
     "demo:desktop": "node examples/desktop-demo.ts"
   },
   "devDependencies": {

@@ -38,6 +38,8 @@ const files = new Map([
 ]);
 const operations = new Set([
   "snapshot",
+  "skillPreview",
+  "skillRun",
   "search",
   "history",
   "create",
@@ -89,7 +91,10 @@ export async function mobile(config: Config) {
     config.routing,
   );
   const devices = new Devices(config.path, now);
-  const host = new DesktopSession(config.path);
+  const host: DesktopSession = new DesktopSession(
+    config.path,
+    () => briefing.view().sources,
+  );
   // The personal service holds an exclusive profile lease. Interrupted
   // generation is never replayed automatically after restart.
   if (config.registry) {
@@ -337,17 +342,24 @@ export async function mobile(config: Config) {
       if (op === "pause" && p.paused === true) briefing.pause();
       if (personal && active && op === "delete") return json(null, 409);
       if (personal && op === "stop" && active !== auth) return json(null, 409);
-      if (!["send", "run", "plan"].includes(op))
+      if (!["send", "run", "plan", "skillRun"].includes(op))
         return json(await host.request(op, p, selected));
       if (host.busy || active) return json(null, 409);
       briefing.interrupt();
       active = auth;
       activeScope = scope;
       if (op !== "send") {
+        const abortSkill = () => {
+          if (!res.writableEnded && op === "skillRun" && active === auth)
+            void host.request("stop");
+        };
+        res.on("close", abortSkill);
         try {
           const result = await host.request(op, p, selected);
           return valid(auth, scope) ? json(result) : json(null, 401);
         } finally {
+          res.off("close", abortSkill);
+          activeScope = "";
           active = undefined;
         }
       }

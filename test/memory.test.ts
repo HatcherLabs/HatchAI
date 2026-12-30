@@ -345,6 +345,7 @@ test("native app and CLI run without installed dependencies", (t) => {
   for (const name of [
     "cli",
     "conversation",
+    "skills",
     "tools",
     "engine",
     "execution",
@@ -374,6 +375,11 @@ test("native app and CLI run without installed dependencies", (t) => {
     assert.equal(proc.status, 0, proc.stderr);
     return proc.stdout;
   }
+  assert.ok(
+    JSON.parse(run("packages/cli/index.ts", "skills", "list")).some(
+      (s: { id: string }) => s.id === "recall",
+    ),
+  );
   assert.match(run("examples/memory-demo.ts"), /After restart and approval/);
   run(
     "packages/cli/index.ts",

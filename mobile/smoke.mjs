@@ -88,6 +88,32 @@ try {
   await tap("Memorie");
   await page.getByPlaceholder("Notiță privată").fill("Caise");
   await tap("Salvează notița");
+  await page.getByText("Caise", { exact: true }).first().waitFor();
+  await click("#close");
+  await send("/skills");
+  await tap("Planifică ziua");
+  await page.getByLabel("Întrebare pentru skill").fill("Ce priorități am?");
+  for (const label of [
+    "Caise",
+    "Demo calendar",
+    "Materiale pentru prezentare",
+  ]) {
+    await loc("label.skill-source").filter({ hasText: label }).tap();
+  }
+  await tap("Verifică selecția");
+  await page.getByText("Rulează skill-ul", { exact: true }).waitFor();
+  assert.match(await loc("#body").innerText(), /Caise/);
+  assert.doesNotMatch(await loc("#body").innerText(), /Newsletter/);
+  await tap("Rulează skill-ul");
+  await page.getByText("Surse selectate", { exact: true }).waitFor();
+  assert.match(
+    await loc("#body .answer").innerText(),
+    /Notiță, mesaj și calendar/,
+  );
+  assert.equal(await loc("#chat").getByText("Ce priorități am?").count(), 0);
+  await click("#close");
+  await click("#menu");
+  await tap("Memorie");
   await tap("Caise");
   await tap("Uită");
   await tap("Confirmă");
@@ -106,7 +132,7 @@ try {
   await loc("#code").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Mobile UI passed: chat, stop, model switch, MCP, draft, plan, memory, theme and logout.",
+    "Mobile UI passed: skill preview, chat, stop, model switch, MCP, draft, plan, memory, theme and logout.",
   );
 } finally {
   await browser.close();

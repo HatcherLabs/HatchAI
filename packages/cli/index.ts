@@ -14,6 +14,7 @@ import { memoryCommand, memoryHelp } from "./memory.ts";
 
 const help = `Hatch · local assistant
   chat [MESSAGE] [--thread ID | --repo OWNER/PROJECT] [--model NAME] [--tools] [--json]
+  skills list | preview FILE | run FILE DIGEST
   threads create|create-local [OWNER/PROJECT] | list | show ID | cancel ID TURN | delete ID
 ${permissionsHelp}
 ${taskHelp}
@@ -116,7 +117,8 @@ async function main() {
     (cmd === "chat" && decision !== undefined) ||
     values.model === "" ||
     values.responsibility === "" ||
-    (cmd !== "responsibility" &&
+    (cmd !== "skills" &&
+      cmd !== "responsibility" &&
       cmd !== "chat" &&
       cmd !== "threads" &&
       cmd !== "tasks" &&
@@ -147,6 +149,31 @@ async function main() {
   try {
     const args = [arg, decision, ...rest].filter((x) => x !== undefined);
     switch (cmd) {
+      case "skills": {
+        if (arg === "list" && args.length === 1)
+          return print(hatch.skills.list());
+        if (
+          !decision ||
+          !(
+            (arg === "preview" && args.length === 2) ||
+            (arg === "run" && args.length === 3)
+          )
+        )
+          throw Error(help);
+        const input = JSON.parse(readFileSync(decision, "utf8"));
+        const model = configuredModel();
+        return print(
+          arg === "preview"
+            ? hatch.skills.preview(input, model)
+            : await hatch.skills.run(
+                input,
+                args[2],
+                model,
+                undefined,
+                controller.signal,
+              ),
+        );
+      }
       case "chat":
         return await chat(hatch, values, arg, controller);
       case "tasks":

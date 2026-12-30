@@ -589,3 +589,29 @@ test("an upcoming event first read in quiet hours can still alert at wake-up", a
     b.close();
   }
 });
+
+test("an unresponsive connector can be disabled without blocking other sources", async () => {
+  const feeds = [source, { ...source, name: "broken" }];
+  const b = new Briefing(
+    ":memory:",
+    feeds,
+    () => false,
+    () => new Date(now),
+    async (s) => {
+      if (s.name === "broken") return new Promise<never>(() => {});
+      return [row];
+    },
+  );
+  try {
+    const [good, bad] = b.view().sources;
+    b.enable(good.id, true);
+    b.enable(bad.id, true);
+    const pending = b.poll();
+    b.enable(bad.id, false);
+    await pending;
+    assert.equal(b.view().sources[0].items[0].alert, true);
+    assert.equal(b.view().sources[1].enabled, false);
+  } finally {
+    b.close();
+  }
+});
