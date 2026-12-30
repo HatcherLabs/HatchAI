@@ -153,8 +153,9 @@ export class Skills {
       }
     }
     if (skill.kinds.some((k) => k !== "note")) {
+      const snapshot = feeds();
       const now = this.clock().getTime();
-      for (const feed of feeds()) {
+      for (const feed of snapshot) {
         const kind = feed.kind === "calendar" ? "calendar" : "mail";
         const age = now - Date.parse(feed.checked ?? "");
         if (

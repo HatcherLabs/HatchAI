@@ -94,6 +94,11 @@ export async function fixture(port = 0) {
             calls: [],
           };
         const prompt = messages.at(-1).content;
+        if (prompt.includes("When is the Atlas meeting?")) {
+          if (tools.length || !prompt.includes("ședința Atlas este marți."))
+            throw Error("Missing memory");
+          return { text: "Tuesday", calls: [] };
+        }
         if (prompt === "format-test")
           return {
             text: "**Salut**\n`text`\n<img src=x>\n```js\n42\n```",

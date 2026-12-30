@@ -51,6 +51,8 @@ Set `HATCH_MOBILE_CONFIG` to a private JSON file outside the repository. The fol
 }
 ~~~
 
+For [Memory Intelligence](memory.md#memory-intelligence), choose **+ → Chat cu memorie** with local inference. This mode can share relevant confirmed notes with the model. Review new suggestions under each response.
+
 Tap the model name to choose a model or enable [automatic routing by role](proactive.md#configure-follow-ups-and-models). Each thread stays bound to its original endpoint. Changing providers opens a new thread. Messages and confirmed reply preferences go to the selected inference provider. A remote provider can incur charges. Host keys are never sent to the mobile UI.
 
 ### Gmail

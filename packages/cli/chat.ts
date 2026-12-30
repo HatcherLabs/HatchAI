@@ -36,6 +36,7 @@ type ChatArgs = {
   model?: string;
   repo?: string;
   tools?: boolean;
+  memory?: boolean;
   json?: boolean;
 };
 export async function chat(
@@ -53,6 +54,7 @@ export async function chat(
   if (!options.json) console.error("Thread", id);
   async function send(text: string) {
     const result = await app.chat.send(id, text, model, {
+      memory: options.memory,
       tools: options.tools ? "permitted" : [],
       signal: controller.signal,
       onEvent(event) {
@@ -68,6 +70,17 @@ export async function chat(
     if (options.json) console.log(JSON.stringify(result));
     else {
       console.log();
+      if (result.context.suggestion)
+        console.error("[memory pending]", result.context.suggestion);
+      if (result.context.memory)
+        console.error(
+          "[notes]",
+          result.context.sources
+            .map((x) => x.id + "@" + x.version)
+            .join(", ") || "–",
+          "[recap]",
+          result.context.summary.length,
+        );
       for (const proposal of result.proposals)
         console.error("[pending approval]", proposal.tool, proposal.id);
     }

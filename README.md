@@ -16,6 +16,8 @@ For always-on CPU inference and Windows and Android clients with mutual TLS, see
 
 ## Native skills
 
+Enable **Chat cu memorie** in the composer or use `chat --memory` in the CLI with a local model. Hatch finds relevant confirmed notes across chats, suggests new notes for review and links answers to their sources. [Memory Intelligence](docs/memory.md#memory-intelligence) explains limits and deletion.
+
 Open **Skills** in the shared Windows or Android interface, or type `/skills`. Ask about confirmed notes, prioritize mail, prepare an agenda or plan the day. Review the selected context before running the local model. [See the guide](docs/skills.md) or try `npm run demo:skills` offline.
 
 ## HatchAI Desktop

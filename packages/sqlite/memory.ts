@@ -1,3 +1,4 @@
+import { candidate, fold, ranked } from "../memory/intelligence.ts";
 import { randomUUID } from "node:crypto";
 import type { Journal } from "./index.ts";
 import {
@@ -195,6 +196,37 @@ export class LocalMemory {
       this.insert(parseMemory(input), "suggestion", now),
     );
   }
+  suggestTurn(turn: string) {
+    return this.transaction((now) => {
+      const row = this.db
+        .prepare(
+          `SELECT t.prompt,c.repo FROM chat_turns t JOIN chat_threads c ON t.thread=c.id
+         JOIN chat_context x ON x.turn=t.id WHERE t.id=? AND t.status='done' AND x.private=1`,
+        )
+        .get(turn);
+      if (!row) return;
+      const value = candidate(String(row.prompt));
+      if (!value) return;
+      const repo = row.repo === null ? undefined : String(row.repo);
+      const normalized = fold(value);
+      if (
+        !normalized ||
+        this.db
+          .prepare(
+            `SELECT value FROM memories WHERE key GLOB 'note.*' AND (repo IS NULL OR repo=?) AND ${live}`,
+          )
+          .all(repo ?? null)
+          .some((m) => fold(String(m.value)) === normalized)
+      )
+        return;
+      return this.insert(
+        parseMemory({ repo, key: "note.m" + turn, value }),
+        "suggestion",
+        now,
+        turn,
+      );
+    });
+  }
   feedback(run: string, number: number) {
     return this.transaction((now) => {
       const row = this.db
@@ -250,7 +282,7 @@ export class LocalMemory {
         throw Error("Invalid memory transition");
       if (action === "forget") this.remove(id, "forgotten", now);
       else {
-        if (action === "contest") this.invalidate(id);
+        if (action === "contest" || action === "reject") this.invalidate(id);
         this.db
           .prepare(
             "UPDATE memories SET state=?,version=version+1,updatedAt=?,value=CASE WHEN ?='reject' THEN NULL ELSE value END WHERE id=?",
@@ -296,7 +328,7 @@ export class LocalMemory {
   private active(
     now: Date,
     repo?: string,
-    kind: "all" | "reply" | "ignore" = "all",
+    kind: "all" | "reply" | "ignore" | "note" = "all",
   ) {
     const entries = this.db
       .prepare(
@@ -309,11 +341,13 @@ export class LocalMemory {
     return resolveMemory(entries, now, this.identity, repo);
   }
   recall(repo?: string, query = "") {
-    const term = query.trim().toLowerCase();
     return this.transaction((now) =>
-      this.active(now, repo).filter((m) =>
-        [m.key, m.value].some((s) => s?.toLowerCase().includes(term)),
-      ),
+      ranked(this.active(now, repo), query, true),
+    );
+  }
+  relevant(repo: string | undefined, query: string) {
+    return this.transaction((now) =>
+      ranked(this.active(now, repo, "note"), query).slice(0, 3),
     );
   }
   ignored(repo: string) {

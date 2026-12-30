@@ -154,6 +154,7 @@ export class DesktopSession {
                 : a.chat.send(id(), text(p.text), model!, {
                     signal,
                     onEvent: emit,
+                    memory: p.memory === true,
                     tools: p.tools === true ? "permitted" : [],
                   });
           return await this.pending;

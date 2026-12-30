@@ -44,6 +44,7 @@ The default journal directory is `%APPDATA%\HatchAI\profile`. The optional `home
 - **Ctrl+N** opens a conversation. **Ctrl+K** searches titles and messages. **Enter** sends, **Shift+Enter** inserts a line and **Escape** stops generation or closes a dialog. Use the thread menu to rename, delete, choose permissions or start a project-specific conversation.
 - The plus button adds one small text file. Its contents are appended to the prompt, stored locally and sent to the configured model. The combined message limit is 12,000 UTF-16 code units. Images, voice and PDF parsing are outside this release.
 - **Instrumente** enables the thread's permitted [tools](tools.md). **Plan** requests a bounded [task](tasks.md). Review the generated steps in **Sarcini** and run one step or all eligible steps. To continue after a write, review, approve and execute the action separately in **Aprobări**, then run the task again.
+- **Instrumente → Chat cu memorie** turns on [local recall, summaries and suggestions](memory.md#memory-intelligence). In Personal Server mode use **+ → Chat cu memorie** or `/memorie`.
 - **Memorie** manages [preferences and private notes](memory.md). Corrected values require confirmation. **Activitate** shows recent conversations, tasks, actions and saved responsibilities. Global pause affects the entire profile and revokes outstanding authorizations.
 - The app includes light and dark themes. Closing it stops its live generation. It does not install a scheduler or a background service.
 

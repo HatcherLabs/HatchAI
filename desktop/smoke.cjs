@@ -80,9 +80,22 @@ async function run() {
     await launch();
     assert.equal(await w.evaluate(() => typeof window.require), "undefined");
     await send("First message");
-    await w.locator(".answer strong").waitFor();
+    await w.locator(".answer strong").first().waitFor();
     assert.equal(await w.locator(".answer img, .answer script").count(), 0);
     assert.equal(await w.evaluate(() => window.bad), undefined);
+    await action("tools");
+    await w
+      .locator("dialog .item")
+      .filter({ hasText: "Chat cu memorie" })
+      .click();
+    await send("Prefer cafeaua dimineața");
+    await button("Verifică propunerea");
+    await button("Confirmă");
+    await action("tools");
+    await w
+      .locator("dialog .item")
+      .filter({ hasText: "Dezactivează memoria" })
+      .click();
     await send("wait");
     await w.locator(".streaming").waitFor();
     await button("Oprește");
@@ -108,7 +121,7 @@ async function run() {
     await w.keyboard.press("Control+k");
     await w.locator("dialog input").fill("First");
     await w.locator("dialog .item").click();
-    await w.locator(".answer strong").waitFor();
+    await w.locator(".answer strong").first().waitFor();
     await action("options");
     await w.locator("dialog .item").first().click();
     await w.locator("dialog input").fill("Saved");

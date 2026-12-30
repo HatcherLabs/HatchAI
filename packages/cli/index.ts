@@ -13,7 +13,7 @@ import { permissionsCommand, permissionsHelp } from "./permissions.ts";
 import { memoryCommand, memoryHelp } from "./memory.ts";
 
 const help = `Hatch · local assistant
-  chat [MESSAGE] [--thread ID | --repo OWNER/PROJECT] [--model NAME] [--tools] [--json]
+  chat [MESSAGE] [--thread ID | --repo OWNER/PROJECT] [--model NAME] [--tools | --memory] [--json]
   skills list | preview FILE | run FILE DIGEST
   threads create|create-local [OWNER/PROJECT] | list | show ID | cancel ID TURN | delete ID
 ${permissionsHelp}
@@ -97,6 +97,7 @@ async function main() {
       repo: { type: "string" },
       model: { type: "string" },
       tools: { type: "boolean" },
+      memory: { type: "boolean" },
       json: { type: "boolean" },
       responsibility: { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -110,11 +111,13 @@ async function main() {
     (values.responsibility !== undefined && cmd !== "run") ||
     (values.model !== undefined && !["run", "chat"].includes(cmd)) ||
     (cmd !== "chat" &&
-      (values.tools ||
+      (values.memory ||
+        values.tools ||
         values.json ||
         values.repo !== undefined ||
         values.thread !== undefined)) ||
-    (cmd === "chat" && decision !== undefined) ||
+    (cmd === "chat" &&
+      (decision !== undefined || (values.memory && values.tools))) ||
     values.model === "" ||
     values.responsibility === "" ||
     (cmd !== "skills" &&

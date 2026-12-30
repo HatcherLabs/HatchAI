@@ -167,6 +167,43 @@ try {
   } finally {
     db.close();
   }
+  // Review a phone suggestion on the desktop, then forget it with its
+  // provenance sheet still open in a separate conversation on the phone.
+  const enableMemory = async (page) => {
+    await page.fill("#prompt", "/memorie");
+    await page.click("#send");
+    await page.getByText("Memorie activă", { exact: true }).waitFor();
+  };
+  await enableMemory(phone);
+  await send(phone, "Remember that Atlas meetings start at noon.");
+  await pc.getByText("Verifică propunerea", { exact: true }).click();
+  await pc.getByText("Confirmă notița", { exact: true }).click();
+  await pc.locator("#sheet").waitFor({ state: "hidden" });
+  await phone.click("#new");
+  await enableMemory(phone);
+  await phone.fill("#prompt", "Când e ședința Atlas?");
+  await phone.click("#send");
+  await phone.getByText("Context · 1 notiță", { exact: true }).click();
+  await phone
+    .locator("#body")
+    .getByText("Atlas meetings start at noon.", { exact: true })
+    .waitFor();
+  await pc
+    .locator("#sidebar nav")
+    .getByText("Memorie", { exact: true })
+    .click();
+  await pc
+    .locator("#body")
+    .getByText("Atlas meetings start at noon.", { exact: true })
+    .click();
+  await pc.getByText("Uită", { exact: true }).click();
+  await pc.getByText("Confirmă", { exact: true }).click();
+  await phone.locator("#sheet").waitFor({ state: "hidden" });
+  await phone.getByText("Răspuns retras", { exact: true }).waitFor();
+  await pc.click("#close");
+  console.log(
+    "Memory confirmed across devices and withdrawn from the open context.",
+  );
   const registry = new Registry(join(env.HATCH_SERVER_HOME, "access.sqlite"));
   const id = registry.list().find((d) => d.label === "Android").id;
   registry.close();

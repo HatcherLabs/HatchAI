@@ -285,6 +285,18 @@ footer {
   background: var(--mint);
   border-radius: 50%;
 }
+.memory-link {
+  color: var(--muted);
+  font-size: 13px;
+  max-width: 100%;
+  border-radius: 16px;
+  background: var(--soft);
+  margin: 4px 4px 4px 0;
+  padding: 8px 12px;
+}
+.memory-link svg {
+  width: 16px;
+}
 .answer + button {
   color: var(--muted);
   font-size: 13px;

@@ -302,6 +302,7 @@ let state,
   busy = false,
   mode = "chat",
   tools = false,
+  memoryChat = false,
   attachment = null,
   live = null,
   compatible = true,
@@ -391,7 +392,10 @@ function update() {
     : mode === "plan"
       ? "Descrie obiectivul planului…"
       : "Scrie un mesaj pentru HatchAI…";
-  act("tools").setAttribute("aria-pressed", tools);
+  act("tools").setAttribute("aria-pressed", tools || memoryChat);
+  act("tools").querySelector("span").textContent = memoryChat
+    ? "Memorie activă"
+    : "Instrumente";
   act("plan").setAttribute("aria-pressed", mode === "plan");
   act("tools").disabled = busy || mode === "plan";
   act("plan").disabled = busy;
@@ -491,8 +495,56 @@ async function history() {
   $("#chat").classList.toggle("fresh", !turns.length);
   for (const t of turns) {
     appendUser(t.prompt);
-    if (t.status === "done") assistant(t.answer);
-    else {
+    if (t.status === "done") {
+      assistant(t.answer);
+      if (t.context?.memory) {
+        const c = t.context,
+          proposal = state.memory.find(
+            (m) => m.id === c.suggestion && m.state === "pending",
+          );
+        const info = row(
+          button(
+            "Context · " +
+              c.sources.length +
+              (c.sources.length === 1 ? " notiță" : " notițe"),
+            () => {
+              const notes = [...c.preferences, ...c.sources]
+                .map((ref) =>
+                  state.memory.find(
+                    (n) => n.id === ref.id && n.version === ref.version,
+                  ),
+                )
+                .filter(Boolean);
+              dialog(
+                "Contextul răspunsului",
+                p(
+                  c.recent.length +
+                    " schimburi recente · " +
+                    c.summary.length +
+                    " în rezumat",
+                ),
+                ...notes.map((n) => el("div", "evidence", n.value)),
+                ...c.summary
+                  .map((id) => turns.find((t) => t.id === id))
+                  .filter(Boolean)
+                  .map((t) => p(t.prompt.slice(0, 180))),
+              );
+            },
+            "",
+            "Brain",
+          ),
+        );
+        if (proposal)
+          info.append(
+            button(
+              "Verifică propunerea",
+              () => memoryDetail(proposal),
+              "outline",
+            ),
+          );
+        $(".stream").append(info);
+      }
+    } else {
       const msg = {
         withdrawn: "Răspuns retras după o modificare în memorie.",
         running: "Răspuns în curs.",
@@ -554,6 +606,7 @@ async function openChat(id = null) {
     drafts.set(thread, input.value);
     input.value = id ? drafts.get(id) || "" : "";
     tools = false;
+    memoryChat = false;
     mode = "chat";
     attachmentChip(null);
   }
@@ -605,7 +658,12 @@ async function submit() {
     appendUser(prompt);
     live = assistant("", true);
     bottom();
-    result = await call(plan ? "plan" : "send", { id, text: prompt, tools });
+    result = await call(plan ? "plan" : "send", {
+      id,
+      text: prompt,
+      tools,
+      memory: memoryChat && !plan,
+    });
   } catch (err) {
     if (plan || !live) input.value = prompt;
     if (!/cancelled|aborted/i.test(err.message)) toast(explain(err));
@@ -825,6 +883,7 @@ async function policy(id) {
           await refresh();
           modal.close();
           if (thread === id) {
+            memoryChat = false;
             tools = true;
             update();
           }
@@ -843,9 +902,28 @@ function toolMenu() {
       "Lista permisă a conversației se aplică numai când activezi instrumentele. Un plan folosește direct lista permisă.",
     ),
     item(
+      memoryChat ? "Dezactivează memoria" : "Chat cu memorie",
+      "Modelul local primește până la 3 notițe relevante și un rezumat al discuțiilor lungi. Tu confirmi propunerile.",
+      () => {
+        if (
+          !memoryChat &&
+          !config.managed &&
+          !/^https?:\/\/(127\.0\.0\.1|\[::1\])[:/]/.test(config.baseURL)
+        )
+          return toast("Alege un model local.");
+        memoryChat = !memoryChat;
+        tools = false;
+        update();
+        modal.close();
+        input.focus();
+      },
+      "Brain",
+    ),
+    item(
       tools ? "Dezactivează instrumentele" : "Activează instrumentele",
       "Inițial sunt permise ora UTC și calculatorul.",
       () => {
+        memoryChat = false;
         tools = !tools;
         update();
         modal.close();
@@ -942,6 +1020,7 @@ function memoryDetail(m) {
   const apply = async (action) => {
     await call("memory", { id: m.id, version: m.version, action });
     await refresh();
+    if (view === "chat") await history();
     modal.close();
   };
   const nodes = [
@@ -962,7 +1041,9 @@ function memoryDetail(m) {
       button("Confirmă", () => apply("confirm"), "primary"),
     );
   dialog(
-    memoryName(m),
+    m.origin === "suggestion" && m.reference
+      ? "Propunere din chat"
+      : memoryName(m),
     p(m.repo || "Profil local"),
     el("div", "evidence", nameOf(m.value)),
     p(nameOf(m.state) + " · " + when(m.updatedAt)),
@@ -1287,6 +1368,7 @@ async function init() {
     tools: toolMenu,
     plan: () => {
       if (attachment) throw Error("Elimină fișierul înainte de planificare.");
+      memoryChat = false;
       mode = mode === "plan" ? "chat" : "plan";
       update();
       input.focus();

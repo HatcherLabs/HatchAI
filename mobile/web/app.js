@@ -150,6 +150,8 @@ function entry(label, desc, fn) {
   return b;
 }
 function show(title, children, back = menu) {
+  delete sheet.dataset.contextTurn;
+  delete sheet.dataset.pendingNote;
   $("h2").textContent = title;
   panel.replaceChildren(...children.filter(Boolean));
   $("#back").hidden = !back;
@@ -257,7 +259,9 @@ function update() {
       ? "Plan activ"
       : mode === "tools"
         ? "Instrumente active"
-        : "Instrumente";
+        : mode === "memory"
+          ? "Memorie activă"
+          : "Instrumente";
   $("#mode").classList.toggle("on", !!mode);
   send.replaceChildren(icon(busy ? "stop" : "up"));
   send.ariaLabel = busy ? "Oprește" : "Trimite";
@@ -360,6 +364,123 @@ function formatted(text) {
 function answer(t) {
   chat.append(formatted(t), copy(t));
 }
+function memoryChat() {
+  if (state.paused) return toast("Reia activitatea pentru a folosi memoria.");
+  if (!/^(127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(picked("chat").provider))
+    return toast("Alege un model local pe gazdă pentru chat cu memorie.");
+  mode = "memory";
+  close();
+  update();
+  prompt.focus();
+}
+async function reloadTurns() {
+  await refresh();
+  if (thread) renderTurns((await api("history", { id: thread })).turns);
+}
+function memoryInfo(turn) {
+  const c = turn.context;
+  if (!c?.memory) return;
+  const suggestion = state.memory.find((m) => m.id === c.suggestion);
+  if (suggestion?.state === "pending") {
+    chat.append(
+      btn(
+        "Verifică propunerea",
+        async () => {
+          await refresh();
+          const m = state.memory.find(
+            (item) =>
+              item.id === suggestion.id &&
+              item.version === suggestion.version &&
+              item.state === "pending",
+          );
+          if (!m) return reloadTurns();
+          const decide = async (action) => {
+            await api("memory", { id: m.id, version: m.version, action });
+            close();
+            await reloadTurns();
+            toast(
+              action === "confirm" ? "Notiță confirmată" : "Propunere respinsă",
+            );
+          };
+          show(
+            "Propunere de memorare",
+            [
+              note("Din mesajul tău · " + (m.repo || "Personal")),
+              box(m.value),
+              note(
+                "După confirmare, notița devine disponibilă și în alte conversații din acest profil sau proiect.",
+              ),
+              btn("Confirmă notița", () => decide("confirm"), null, "primary"),
+              btn("Respinge", () => decide("reject")),
+            ],
+            null,
+          );
+          sheet.dataset.pendingNote = m.id + "@" + m.version;
+        },
+        "spark",
+        "memory-link",
+      ),
+    );
+  }
+  chat.append(
+    btn(
+      "Context · " +
+        c.sources.length +
+        " " +
+        (c.sources.length === 1 ? "notiță" : "notițe") +
+        (c.summary.length ? " · rezumat" : ""),
+      async () => {
+        await refresh();
+        const turns = (await api("history", { id: thread })).turns;
+        const current = turns.find((t) => t.id === turn.id)?.context;
+        if (!current) return renderTurns(turns);
+        const items = [
+          note(
+            "Modelul a primit " +
+              current.recent.length +
+              " schimburi recente din această conversație.",
+          ),
+        ];
+        for (const ref of [...current.preferences, ...current.sources]) {
+          const m = state.memory.find(
+            (n) =>
+              n.id === ref.id &&
+              n.version === ref.version &&
+              n.state === "confirmed",
+          );
+          if (m)
+            items.push(
+              note(
+                (m.repo || "Personal") +
+                  " · " +
+                  (m.key.startsWith("note.") ? "Notiță" : m.key) +
+                  " · v" +
+                  m.version,
+              ),
+              box(m.value),
+            );
+        }
+        if (current.summary.length)
+          items.push(note("Mesaje folosite în rezumat"));
+        for (const id of current.summary) {
+          const pair = turns.find((p) => p.id === id && p.status === "done");
+          if (pair)
+            items.push(
+              box(pair.prompt.slice(0, 180) + "\n" + pair.answer.slice(0, 180)),
+            );
+        }
+        show(
+          "Contextul răspunsului",
+          [...items, btn("Gestionează memoria", memory, "spark")],
+          null,
+        );
+        sheet.dataset.contextTurn = turn.id;
+      },
+      "spark",
+      "memory-link",
+    ),
+  );
+}
 function scroll() {
   chat.scrollTop = chat.scrollHeight;
 }
@@ -412,8 +533,10 @@ function renderTurns(turns) {
   }
   for (const t of turns) {
     chat.append(el("div", t.prompt, "user"));
-    if (t.status === "done") answer(t.answer);
-    else
+    if (t.status === "done") {
+      answer(t.answer);
+      memoryInfo(t);
+    } else
       chat.append(
         note(
           {
@@ -434,6 +557,11 @@ $("#composer").onsubmit = guard(async () => {
   if (busy) return api("stop");
   const text = prompt.value.trim();
   if (!text || requesting) return;
+  if (text === "/memorie") {
+    prompt.value = "";
+    resize();
+    return memoryChat();
+  }
   if (text === "/skills") {
     prompt.value = "";
     resize();
@@ -461,12 +589,17 @@ $("#composer").onsubmit = guard(async () => {
       await openChat(id);
       await tasks();
     } else {
-      await api("send", { id, text, tools: mode === "tools" }, (delta) => {
-        const follow =
-          chat.scrollHeight - chat.scrollTop - chat.clientHeight < 90;
-        output.textContent += delta;
-        if (follow) scroll();
-      });
+      await api(
+        "send",
+        { id, text, memory: mode === "memory", tools: mode === "tools" },
+        (delta) => {
+          const follow =
+            chat.scrollHeight - chat.scrollTop - chat.clientHeight < 90;
+          output.textContent += delta;
+          if (follow) scroll();
+        },
+      );
+      if (mode === "memory") return await reloadTurns();
       output.replaceWith(formatted(output.textContent));
       chat.append(copy(output.textContent));
       scroll();
@@ -773,6 +906,11 @@ function options() {
   show(
     "Conversație",
     [
+      entry(
+        "Chat cu memorie",
+        "Modelul local folosește până la 3 notițe relevante și rezumă conversația. Tu confirmi propunerile.",
+        memoryChat,
+      ),
       btn(
         "Chat simplu",
         () => {
@@ -1002,8 +1140,9 @@ async function memory() {
   input.maxLength = 1000;
   const items = [
     note(
-      "Notițele rămân pe gazdă. Doar preferințele confirmate de limbă și stil intră în chat.",
+      "Chatul simplu folosește doar preferințele de limbă și stil. Cu memoria activă, modelul local primește automat până la 3 notițe relevante.",
     ),
+    btn("Chat cu memorie", memoryChat, "spark"),
     input,
     btn(
       "Salvează notița",
@@ -1020,6 +1159,7 @@ async function memory() {
   for (const m of state.memory) {
     const change = async (action) => {
       await api("memory", { id: m.id, version: m.version, action });
+      await reloadTurns();
       await memory();
     };
     items.push(
@@ -1028,7 +1168,12 @@ async function memory() {
           "Memorie",
           [
             box(m.value),
-            note(m.key),
+            note(
+              m.origin === "suggestion" && m.reference
+                ? "Propusă din conversație"
+                : m.key,
+            ),
+            m.state === "pending" && btn("Respinge", () => change("reject")),
             ["pending", "contested"].includes(m.state) &&
               btn("Confirmă", () => change("confirm")),
             btn(
@@ -1451,6 +1596,22 @@ async function sync() {
     const exists = id && next.threads.some((t) => t.id === id);
     const turns = exists ? (await api("history", { id })).turns : [];
     if (changed()) return;
+    state = next;
+    const { contextTurn, pendingNote } = sheet.dataset;
+    if (
+      sheet.open &&
+      ((contextTurn &&
+        !turns.some((t) => t.id === contextTurn && t.status === "done")) ||
+        (pendingNote &&
+          !next.memory.some(
+            (m) =>
+              m.id + "@" + m.version === pendingNote && m.state === "pending",
+          )))
+    ) {
+      close();
+      panel.replaceChildren();
+      toast("Memoria a fost actualizată.");
+    }
     if (id) {
       if (!exists) {
         thread = undefined;
@@ -1463,7 +1624,6 @@ async function sync() {
       renderTurns(turns);
       if (!follow) chat.scrollTop = top;
     }
-    state = next;
     if (!picked(mode === "plan" ? "plan" : "chat")) model = "auto";
     update();
     if (sheet.open) $("#historySearch")?.dispatchEvent(new Event("input"));

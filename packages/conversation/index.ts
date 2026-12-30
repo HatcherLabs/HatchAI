@@ -29,6 +29,7 @@ export type ChatEvent =
   | { type: "tool"; name: Tool }
   | { type: "done"; turn: string; usage: Usage | null };
 export type Options = {
+  memory?: boolean;
   signal?: AbortSignal;
   tools?: Tool[] | "permitted";
   timeoutMs?: number;

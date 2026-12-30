@@ -26,6 +26,34 @@ Create a JSON file with a key and value. Omit `repo` for a profile preference, o
 
 Only confirmed entries are eligible. Explicit owner choices and confirmed owner corrections outrank suggestions. At equal priority a repository preference wins over a profile preference. A project rule applies to every responsibility and ad hoc run for that repository in this home. It can only narrow the input. It cannot change a monthly cap, activate a contract, grant tools or send anything.
 
+## Memory Intelligence
+
+On Android or Windows connected to a host, choose **+ → Chat cu memorie** or send `/memorie` as a separate message. In the standalone Windows app built from this source, open **Instrumente → Chat cu memorie**. The mode stays visible in the composer. Opening a new chat resets it. Choose **Chat simplu** or turn memory off to exclude memory-mode exchanges from new requests. A plain chat can still use confirmed language and style settings.
+
+1. Try “Ține minte că ședința Atlas este marți.” Open **Verifică propunerea** to review the suggested note. Confirm or reject it. Pending suggestions are stored for review and do not enter cross-chat retrieval. A prompt remains part of its own conversation.
+2. Open a new conversation in memory mode. Ask “When is the Atlas meeting?” Open **Context** under the reply to inspect the supplied notes, versions and any earlier excerpts. This describes model input, not a guarantee of factual accuracy.
+3. Open **Memorie** to forget a note. This withdraws dependent replies, including those based on summaries. Prompts stay visible in history until you delete the thread. Deleting the original thread removes its pending suggestions. Confirmed notes survive until you explicitly forget them or they expire.
+
+For the CLI configure a [local model](chat.md) and use the same private home throughout. Use the actual ID and version printed by the first commands.
+
+~~~sh
+npm start -- chat --memory --repo example/atlas --json "Remember that the Atlas meeting is Tuesday."
+npm start -- memory why ID
+npm start -- memory confirm ID 1
+npm start -- chat --memory --repo example/atlas --json "Când este ședința Atlas?"
+npm start -- threads show THREAD_ID
+~~~
+
+Memory mode releases the answer after checking that its sources are still valid. Ordinary chat streams as before.
+
+### Retrieval and privacy
+
+- Memory mode accepts HTTP(S) inference on 127.0.0.1 or [::1] with tools disabled. Use a trusted local service. A proxy can relay requests elsewhere. Use [Skills](skills.md) to review exact records before inference instead of automatic selection.
+- The host resolves confirmed notes in the current profile and project. It ranks up to three notes using accent folding, matching words, phrase overlap and a small shared Romanian and English concept vocabulary. Names, topics and paraphrases outside this vocabulary can be missed. No embedding service or persistent vector index is involved.
+- Only short, single-line user statements such as “Prefer …”, “I prefer …”, “Ține minte …” or “Remember …” can create suggestions after a successful turn. The host skips some obvious sensitive patterns. This filter cannot identify every secret. Avoid typing private credentials in chat.
+- Up to 20 recent complete exchanges fit alongside the question and notes within the 24,000 character budget. For longer conversations, the engine selects up to four pairs of short excerpts from the latest 84 completed exchanges and the first four, favoring relevant decisions. It cannot recover every detail. Source IDs and versions are stored with each reply. Extracts are rebuilt on demand from active turns. No extra inference call runs.
+- The host records the original prompt and answer, plus links to the notes and turns they depend on. A rejection can withdraw the answer to the original suggestion. Revoking a note stops dependent generation and excludes withdrawn replies from new summaries. External copies, old backups and data already seen by the model are outside this mechanism.
+
 ## Review and correct
 
 ~~~sh
@@ -62,7 +90,7 @@ npm start -- memory confirm MEMORY_ID 1
 
 ## Deletion and privacy
 
-Hatch stores plaintext locally. Never store credentials or customer secrets in notes. Search reads the current entries directly. No external index or model session receives note text. Chat and the built-in renderer use only effective language and style preferences. Withdrawing one also clears dependent chat answers and excludes those turns from future context. User prompts remain until thread deletion. [Model-backed issue drafts](chat.md) receive eligible issue fields only.
+Hatch stores plaintext locally. Never store credentials or customer secrets in notes. Search reads current entries directly. Ordinary chat and the built-in renderer use effective language and style preferences. Memory mode and skills can pass note text to the local model. Withdrawing one also clears dependent chat answers and excludes those turns from future context. User prompts remain until thread deletion. [Model-backed issue drafts](chat.md) receive eligible issue fields only.
 
 Expiry is evaluated on access. Forgetting or expiring an entry removes its value, key, repository and source reference, retaining a deletion marker and value-free decision history. When a preference is withdrawn, disputed or corrected, dependent draft text is removed from the local journal and stored digests. Attempt IDs, issue sources, usage and deduplication survive. Late drafts based on stale preferences are withheld for review. Previously printed output and external copies remain outside the journal's control.
 
