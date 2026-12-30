@@ -22,6 +22,8 @@ node --test test/reliability.test.ts
 
 ## Daily backups
 
+For an additional copy on separate infrastructure, follow [Encrypted backups through a PC](encrypted-backups.md) after installing the daily service.
+
 The Personal Server needs a private writable backup directory separate from its journal. The [service](../server/hatchai-backup.service) and [timer](../server/hatchai-backup.timer) use a release layout with code at `/opt/hatchai/current`, Node at `/opt/hatchai/bin/node` and the live profile at `/var/lib/hatchai`. Adjust those paths for your installation. For a flat checkout the corresponding paths may be `/opt/hatchai` and `/usr/bin/node`.
 
 After the server has initialized the profile, install the units from the checkout. The backup worker runs under the service account without network access or model credentials.

@@ -1808,6 +1808,7 @@ async function diagnostics() {
     paused,
     busy: working,
     backup,
+    encrypted,
     evaluation: e,
   } = await api("diagnostics");
   if (
@@ -1852,6 +1853,41 @@ async function diagnostics() {
         "Isolated profile · " + backup.durationMs + " ms for backup and checks",
       ),
     );
+  const transfer = el("section", null, "reliability");
+  const labels = {
+    received: "Encrypted copy verified on PC",
+    pending: "Encrypted copy awaiting PC",
+    failed: "Encrypted backup failed",
+    stale: "Encrypted backup overdue",
+    unconfigured: "Encrypted backup not configured",
+  };
+  transfer.dataset.health =
+    encrypted.state === "received" ? "verified" : encrypted.state;
+  transfer.append(el("strong", labels[encrypted.state]));
+  if (encrypted.at)
+    transfer.append(
+      el(
+        "small",
+        "Encrypted · " + new Date(encrypted.at).toLocaleString("en-US"),
+      ),
+    );
+  if (encrypted.waiting)
+    transfer.append(
+      el("small", "Awaiting verification · " + encrypted.waiting),
+    );
+  if (encrypted.state === "received")
+    transfer.append(
+      el(
+        "small",
+        "Restore tested from the sync folder. Check cloud upload in your sync app.",
+      ),
+    );
+  if (encrypted.state === "pending")
+    transfer.append(
+      el("small", "Keep the PC online with the sync folder mounted."),
+    );
+  if (["failed", "stale"].includes(encrypted.state))
+    transfer.append(el("small", "Check the host backup job and PC sync."));
   const table = el("table", null, "reliability-table");
   const header = table.createTHead().insertRow();
   for (const label of ["Activity", "Total", "Failed", "Recovered", "P95"])
@@ -1900,6 +1936,7 @@ async function diagnostics() {
           "m",
       ),
       health,
+      transfer,
       table,
       note(
         "Since startup. Failures include interruptions. Recovered reads succeeded after a retry. P95 is the 95th percentile of the last 100 durations per row.",

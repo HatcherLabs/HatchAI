@@ -22,3 +22,6 @@ google-desktop.json
 client_secret*.json
 google-grant.json
 *.enc
+*.cms
+*.cms.sha256
+vault-config.json

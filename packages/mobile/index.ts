@@ -15,6 +15,7 @@ import { DesktopSession } from "../desktop/index.ts";
 import type { Model } from "../engine/index.ts";
 import { Metrics } from "../server/metrics.ts";
 import { backupHealth } from "../server/backup.ts";
+import { encryptedHealth } from "../server/vault.ts";
 import { evaluateAlerts } from "./evaluation.ts";
 import { Briefing } from "./briefing.ts";
 import type { Source } from "./sources.ts";
@@ -297,6 +298,9 @@ export async function mobile(config: Config) {
           backup: config.backupHome
             ? backupHealth(config.backupHome, now())
             : { state: "unverified" },
+          encrypted: config.backupHome
+            ? encryptedHealth(config.backupHome, now())
+            : { state: "unconfigured" },
           evaluation,
         });
       }

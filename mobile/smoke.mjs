@@ -194,6 +194,9 @@ try {
   await tap("Settings");
   await tap("Diagnostics");
   await page.getByText("No scheduled check yet", { exact: true }).waitFor();
+  await page
+    .getByText("Encrypted backup not configured", { exact: true })
+    .waitFor();
   await loc(".reliability-table").waitFor();
   assert.ok(
     (await loc(".reliability-table tbody tr")

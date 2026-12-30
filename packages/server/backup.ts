@@ -252,6 +252,17 @@ function owned(dir: string, profile: string) {
     identity(join(dir, journal)) === profile
   );
 }
+export function verifiedDaily(home: string, root: string, day: string) {
+  const dir = join(root, "daily-" + day);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+    !lstatSync(root).isDirectory() ||
+    !owned(dir, identity(join(home, journal)))
+  )
+    throw Error("Invalid daily snapshot");
+  drill(dir);
+  return join(dir, journal);
+}
 export async function maintain(home: string, root: string, now = Date.now()) {
   const start = performance.now();
   const previous = readStatus(home)?.verified ?? null;

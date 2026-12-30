@@ -28,6 +28,8 @@ For always-on CPU inference and Windows and Android clients with mutual TLS, see
 
 Check **Settings → Diagnostics** for response times, failed operations, recovered reads and the latest verified backup. [Operational reliability](docs/reliability.md) includes a daily restore drill and a labeled alert evaluation you can run offline with `node server/start.mjs evaluate`.
 
+[Store encrypted backups offsite](docs/encrypted-backups.md) through a PC sync folder. The server encrypts the journal, and your PC verifies recovery when it comes online.
+
 ## Native skills
 
 Create a skill in **Skills → My skills** or [try a project handoff](docs/skills.md#create-your-own-skill). Compare revisions, explicitly activate one and choose which records it can use for a single run. Importing JSON grants no permissions.
