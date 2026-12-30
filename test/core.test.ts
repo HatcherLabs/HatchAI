@@ -147,3 +147,29 @@ test("a late response cannot overwrite a retry", (t) => {
     ["released", "done"],
   );
 });
+
+test("group accented titles with non-breaking spaces and keep distinct titles separate", async (t) => {
+  const db = memory();
+  t.after(() => db.close());
+  const result = await triage(
+    [
+      { repo: "Example/App", number: 12, title: "  ÉCHEC\u00A0DE   L’EXPORT  ", blocker: true },
+      { repo: "Example/App", number: 5, title: "Échec de l’export", blocker: true },
+      { repo: "Example/App", number: 18, title: "Import failed", blocker: true },
+    ],
+    db,
+    simulator,
+  );
+  assert.equal(result.results.length, 2);
+  const sources = result.results.map((entry) => {
+    assert.ok("sources" in entry);
+    return entry.sources;
+  });
+  assert.deepEqual(sources.find((group) => group.length === 2), [
+    "https://github.com/example/app/issues/5",
+    "https://github.com/example/app/issues/12",
+  ]);
+  assert.deepEqual(sources.find((group) => group.length === 1), [
+    "https://github.com/example/app/issues/18",
+  ]);
+});
