@@ -1,3 +1,4 @@
+import type { Suggestion } from "./replies.ts";
 import { sourceSchema } from "../sqlite/sources.ts";
 import { ReadPool, ReadBudget, withDeadline } from "../execution/resilience.ts";
 import { assess, rank } from "../proactive/index.ts";
@@ -21,7 +22,7 @@ type Feed = {
   retries?: number;
   reading?: AbortController;
   draft?: AbortController;
-  replies: Map<string, { revision: string; text: string }>;
+  replies: Map<string, { revision: string; review: Suggestion }>;
   preparing?: { item: string; controller: AbortController };
 };
 export class Briefing {
@@ -149,7 +150,7 @@ export class Briefing {
       fingerprint(row) !== revision
     )
       throw Error("Unavailable");
-    return cached.text;
+    return cached.review;
   }
   interrupt() {
     for (const f of this.feeds.values()) f.preparing?.controller.abort();
@@ -193,7 +194,7 @@ export class Briefing {
         f.preparing = { item: job.id, controller };
         const record = this.metrics?.begin("drafts");
         try {
-          const text = await suggest(
+          const review = await suggest(
             this.item(job.source, job.id).row,
             this.writer,
             controller.signal,
@@ -204,7 +205,7 @@ export class Briefing {
             this.automatic(job.source) &&
             fingerprint(this.item(job.source, job.id).row) === job.revision
           ) {
-            f.replies.set(job.id, { revision: job.revision, text });
+            f.replies.set(job.id, { revision: job.revision, review });
             record?.(true);
           }
         } catch {
@@ -436,6 +437,8 @@ export class Briefing {
                         ...signal,
                         revision: fingerprint(row),
                         prepared: f.replies.has(row.id),
+                        needsAnswer:
+                          f.replies.get(row.id)?.review.kind === "ask",
                         alert:
                           signal.eligible &&
                           info.day === this.date() &&

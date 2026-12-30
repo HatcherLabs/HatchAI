@@ -191,7 +191,7 @@ test("mail drafts use only the selected message, no tools or auto-send, and cann
         return { text: "draft", calls: [] };
       },
     });
-    assert.equal(text, "draft");
+    assert.deepEqual(text, { kind: "ask", language: "en", reason: "decision" });
     await assert.rejects(
       b.draft(id, item, {
         ...model,

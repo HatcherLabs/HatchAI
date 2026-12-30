@@ -202,6 +202,7 @@ function entry(label, desc, fn) {
 }
 function show(title, children, back = menu) {
   delete sheet.dataset.mcpResult;
+  delete sheet.dataset.reply;
   delete sheet.dataset.contextTurn;
   delete sheet.dataset.pendingNote;
   $("h2").textContent = title;
@@ -446,9 +447,11 @@ function update() {
           ? item.reason
           : item.kind === "followup"
             ? "Follow up"
-            : item.prepared
-              ? "Reply ready"
-              : "Draft a reply";
+            : item.needsAnswer
+              ? "Your input needed"
+              : item.prepared
+                ? "Reply ready"
+                : "Draft a reply";
       $("#notice").append(
         btn(
           message +
@@ -1809,7 +1812,7 @@ async function sources() {
                 ? "Delete prepared suggestions for this account?"
                 : "Prepare replies to Gmail alerts using " +
                     s.writer +
-                    " on the host? The model receives the sender, subject and message excerpt. Suggestions are temporary and visible on paired devices. No email will be sent.",
+                    " on the host? The model classifies the subject and message excerpt. Suggestions are temporary and visible on linked devices. No email will be sent.",
               async () => {
                 await api("automatic", { id: s.id, enabled: !s.automatic });
                 await sources();
@@ -1865,7 +1868,12 @@ async function inbox() {
     b.append(
       el(
         "small",
-        item.reason + (item.prepared ? " · Reply ready" : ""),
+        item.reason +
+          (item.needsAnswer
+            ? " · Your input needed"
+            : item.prepared
+              ? " · Reply ready"
+              : ""),
         "reason",
       ),
     );
@@ -1881,21 +1889,73 @@ async function inbox() {
   items.push(btn("Connections", sources, "link"));
   show("Daily briefing", items);
 }
-function editor(text, caption) {
+function editor(text, caption, choices = []) {
   const edit = el("textarea");
-  edit.rows = 6;
+  edit.rows = 4;
   edit.value = text;
   edit.ariaLabel = "Draft";
+  edit.placeholder = "Write your reply here";
+  const copy = btn(
+    "Copy reply",
+    async () => {
+      if (!edit.value.trim()) return;
+      await navigator.clipboard.writeText(edit.value);
+      toast("Copied");
+    },
+    "copy",
+  );
+  const options = el("div", null, "reply-options");
+  const update = () => {
+    copy.disabled = !edit.value.trim();
+    options.hidden = !choices.length || !!edit.value;
+  };
+  for (const [label, body] of choices)
+    options.append(
+      btn(label, () => {
+        if (edit.value) return;
+        edit.value = body;
+        update();
+        edit.focus();
+      }),
+    );
+  edit.oninput = update;
+  update();
+  return [note(caption), options, edit, copy];
+}
+function reviewEditor(review) {
+  if (review?.kind === "draft")
+    return editor(
+      review.text,
+      "Review and edit before copying. HatchAI does not send email.",
+    );
+  if (review?.kind !== "ask") throw Error("Refresh the briefing");
+  const ro = review.language === "ro";
+  const prompts = {
+    availability: "Are you available?",
+    delivery: "Did you send it?",
+    decision: "What would you like to agree to or decline?",
+    details: "What answer should the recipient receive?",
+  };
+  const choices =
+    review.reason === "availability"
+      ? [
+          ["Available", ro ? "Da, pot." : "Yes, I'm available."],
+          ["Unavailable", ro ? "Din păcate, nu pot." : "I'm not available."],
+        ]
+      : review.reason === "delivery"
+        ? [
+            ["Sent", ro ? "Da, am trimis." : "Yes, I sent it."],
+            ["Not sent", ro ? "Încă nu am trimis." : "I haven't sent it yet."],
+          ]
+        : [];
   return [
-    note(caption),
-    edit,
-    btn(
-      "Copy reply",
-      async () => {
-        await navigator.clipboard.writeText(edit.value);
-        toast("Copied");
-      },
-      "copy",
+    el("strong", prompts[review.reason]),
+    ...editor(
+      "",
+      choices.length
+        ? "Choose an answer or write your own. Only the edited reply is copied."
+        : "Write your answer below. It stays on this device until you copy it.",
+      choices,
     ),
   ];
 }
@@ -1918,7 +1978,12 @@ function calendarReply(item, reschedule) {
   );
 }
 async function detail(s, item) {
-  const p = { id: s.id, item: item.id, revision: item.revision };
+  const p = {
+    id: s.id,
+    item: item.id,
+    revision: item.revision,
+    format: "review",
+  };
   Object.assign(state, await api("seen", p));
   update();
   const m = picked("draft"),
@@ -1938,13 +2003,8 @@ async function detail(s, item) {
     try {
       const cached = await api("prepared", p);
       items.push(
-        el("strong", "Suggested reply"),
-        ...editor(
-          cached,
-          "Prepared on host · " +
-            s.writer +
-            ". Review the text before copying.",
-        ),
+        note("Prepared on host · " + s.writer),
+        ...reviewEditor(cached),
       );
     } catch {
       items.push(
@@ -1964,11 +2024,11 @@ async function detail(s, item) {
             : "Suggest a reply",
         () =>
           confirmAction(
-            "Send the address, subject and excerpt to " +
+            "Share the subject and excerpt with " +
               m.name +
               " (" +
               m.provider +
-              ") to draft a reply?",
+              ") to suggest a reply? Any answer you enter stays on this device.",
             async () => {
               show("Drafting", [note("Preparing a suggestion…")], inbox);
               let draft;
@@ -1991,9 +2051,14 @@ async function detail(s, item) {
               if (!sheet.open || $("h2").textContent !== "Drafting") return;
               show(
                 "Suggested reply",
-                editor(draft, "Review the text. HatchAI does not send emails."),
+                [
+                  el("strong", item.subject),
+                  box(item.text || "No excerpt available"),
+                  ...reviewEditor(draft),
+                ],
                 inbox,
               );
+              sheet.dataset.reply = JSON.stringify(p);
             },
           ),
         "spark",
@@ -2015,6 +2080,7 @@ async function detail(s, item) {
     }),
   );
   show(calendar ? "Calendar" : "Email", items, inbox);
+  if (!calendar) sheet.dataset.reply = JSON.stringify(p);
 }
 function theme(dark) {
   document.documentElement.classList.toggle("dark", dark);
@@ -2351,6 +2417,21 @@ async function sync() {
         panel.replaceChildren();
         toast("Tool access changed.");
       }
+    }
+    const ref = sheet.dataset.reply && JSON.parse(sheet.dataset.reply);
+    if (
+      sheet.open &&
+      ref &&
+      !next.sources.some(
+        (s) =>
+          s.id === ref.id &&
+          s.enabled &&
+          s.items.some((i) => i.id === ref.item && i.revision === ref.revision),
+      )
+    ) {
+      close();
+      panel.replaceChildren();
+      toast("Message changed. Reopen the briefing.");
     }
     const withdrawn = previous.sources.some(
       (s) =>

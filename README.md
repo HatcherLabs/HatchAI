@@ -85,7 +85,7 @@ Pair a phone with a running host, switch between model providers, search convers
 
 <img src="docs/android.png" width="270" alt="Android chat screen with daily briefing and planning shortcuts">
 
-The Personal Server can [prepare Gmail reply suggestions](docs/proactive.md#suggested-replies) using a local model. Android supports private background alerts for messages and calendar events. Open the digest to review suggestions and edit them before copying.
+The Personal Server can [prepare Gmail reply suggestions](docs/proactive.md#suggested-replies) using a local model. Android supports private background alerts for messages and calendar events. Open the digest to review and edit suggestions. If an answer depends on your availability, a delivery or a decision, HatchAI can ask you for the missing fact before you copy a reply.
 
 See [Android setup, model selection and connectors](docs/mobile.md). Run `npm run demo:mobile` and `npm run demo:proactive` to check the host and ranking without an account or model.
 

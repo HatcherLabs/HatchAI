@@ -17,13 +17,14 @@ const models = [
     name: "offline",
     endpoint: "http://127.0.0.1:8080/v1",
     async complete() {
-      throw Error("No model needed");
+      return { text: "Sure, I'll review this by tomorrow.\nAlex", calls: [] };
     },
   },
 ];
 const registry = join(root, "access.sqlite");
-const admin = new Registry(registry);
-const directory = new AgentDirectory(root);
+const now = new Date().setHours(12, 0, 0, 0);
+const admin = new Registry(registry, () => now);
+const directory = new AgentDirectory(root, () => now);
 const { id } = directory.create(
   "operator",
   {
@@ -35,12 +36,12 @@ const { id } = directory.create(
   models,
 );
 const original = globalThis.fetch;
-const now = new Date().setHours(12, 0, 0, 0);
 const reads = [];
 globalThis.fetch = providers(now, reads);
 let app, desktop, browser;
 try {
   app = await mobile({
+    now: () => now,
     registry,
     path: join(root, "journal.sqlite"),
     assets: resolve("mobile/web"),
@@ -79,6 +80,41 @@ try {
     await page.fill("#code", admin.invite(page === pc ? "Windows" : "Phone"));
     await page.click("#pair button");
     await page.waitForSelector("#app");
+    if (page === pc) {
+      await nav(pc, "Connections");
+      await tap(pc, "Gmail · Enable");
+      await tap(pc, "Confirm");
+      await tap(pc, "Enable automatic suggestions");
+      await tap(pc, "Confirm");
+      await tap(pc, "View briefing");
+      await pc
+        .locator("#sheet")
+        .getByText(/Your input needed/)
+        .waitFor();
+      await tap(pc, "Sample request");
+      const field = pc.getByLabel("Draft", { exact: true });
+      assert.equal(await field.inputValue(), "");
+      assert.doesNotMatch(await pc.locator("#sheet").innerText(), /tomorrow/);
+      await field.fill("I can read it on Monday.");
+      assert.equal(
+        await pc.getByRole("button", { name: "Copy reply" }).isEnabled(),
+        true,
+      );
+      await pc.click("#close");
+      await nav(pc, "Connections");
+      await tap(pc, "Gmail · Stop");
+      await tap(pc, "Confirm");
+      await pc.getByText("Gmail · Enable", { exact: true }).waitFor();
+      await pc.click("#close");
+      assert.ok(
+        reads.length > 0 &&
+          reads.every((r) => r === "private@example.org gmail.googleapis.com"),
+      );
+      reads.length = 0;
+      console.log(
+        "Opt-in Gmail suggestion asked the Windows owner for a decision without copying an invented promise.",
+      );
+    }
     await nav(page, "My agents");
     const modal = page.locator("#agentWizard");
     const choose = (label) => modal.getByText(label, { exact: true }).click();

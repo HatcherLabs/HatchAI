@@ -66,13 +66,33 @@ try {
   assert.match(await loc("#body").innerText(), /Test-B/);
   await tap("Confirm");
   await loc("#body textarea").waitFor();
-  assert.match(await loc("#body textarea").inputValue(), /Ana/);
+  assert.equal(await loc("#body textarea").inputValue(), "");
+  const copy = page.getByRole("button", { name: "Copy reply", exact: true });
+  assert.equal(await copy.isDisabled(), true);
+  await tap("Available");
+  assert.equal(await loc("#body textarea").inputValue(), "Yes, I'm available.");
+  await loc("#body textarea").fill("   ");
+  assert.equal(await copy.isDisabled(), true);
+  await loc("#body textarea").fill("Only at noon.");
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text) => {
+          window.copied = text;
+        },
+      },
+    }),
+  );
+  await copy.tap();
+  assert.equal(await page.evaluate(() => window.copied), "Only at noon.");
   await click("#back");
   await tap("Presentation materials");
   await tap("Suggest a follow-up");
   await tap("Confirm");
   await loc("#body textarea").waitFor();
-  assert.match(await loc("#body textarea").inputValue(), /Mihai/);
+  const followup = await loc("#body textarea").inputValue();
+  assert.match(followup, /feedback/);
+  assert.doesNotMatch(followup, /Mihai|promise|Friday/);
   await click("#back");
   await tap("Thursday meeting");
   await tap("Snooze for an hour");

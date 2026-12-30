@@ -21,6 +21,7 @@ import { backupHealth } from "../server/backup.ts";
 import { encryptedHealth } from "../server/vault.ts";
 import { evaluateAlerts } from "./evaluation.ts";
 import { Briefing } from "./briefing.ts";
+import { presentReply } from "./replies.ts";
 import { identity, type Source } from "./sources.ts";
 
 type Connections = { sources: Source[]; mcp: Connector[] };
@@ -353,12 +354,15 @@ export async function mobile(config: Config) {
         try {
           const result =
             op === "draft"
-              ? await briefing.draft(
-                  p.id,
-                  p.item,
-                  selected,
-                  p.revision,
-                  controller.signal,
+              ? presentReply(
+                  await briefing.draft(
+                    p.id,
+                    p.item,
+                    selected,
+                    p.revision,
+                    controller.signal,
+                  ),
+                  p.format,
                 )
               : op === "mcpDiscover"
                 ? await host.mcp.discover(p.id, controller.signal)
@@ -371,7 +375,12 @@ export async function mobile(config: Config) {
                       : undefined,
                   );
           const allowed = authorized();
-          record(allowed, typeof result === "object" && !!result.retries);
+          record(
+            allowed,
+            typeof result === "object" &&
+              "retries" in result &&
+              !!result.retries,
+          );
           return allowed ? json(result) : json(null, 401);
         } finally {
           record(false);
@@ -390,7 +399,9 @@ export async function mobile(config: Config) {
         return json(briefing.view());
       }
       if (op === "prepared")
-        return json(briefing.prepared(p.id, p.item, p.revision));
+        return json(
+          presentReply(briefing.prepared(p.id, p.item, p.revision), p.format),
+        );
       if (op === "briefing") return json(briefing.view());
       if (op === "source") {
         briefing.enable(p.id, p.enabled);

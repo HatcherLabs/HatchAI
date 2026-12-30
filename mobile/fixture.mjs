@@ -83,14 +83,12 @@ export async function fixture(port = 0) {
             throw Error("Wrong scope");
           return { text: "Note, message and calendar [1] [2] [3]", calls: [] };
         }
-        if (messages[0].content.includes("polite follow-up"))
+        if (messages[0].content.startsWith("Classify the selected email"))
           return {
-            text: "Hi Mihai, have you had a chance to review the materials?",
-            calls: [],
-          };
-        if (messages[0].content.includes("Draft a short"))
-          return {
-            text: "Hi Ana, I will check my schedule and get back to you.",
+            text:
+              JSON.parse(messages[1].content).direction === "outgoing"
+                ? "I promise to deliver by Friday.\nMihai"
+                : "Yes, I am available at 11.",
             calls: [],
           };
         const prompt = messages.at(-1).content;

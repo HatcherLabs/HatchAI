@@ -425,7 +425,7 @@ test("automatic replies require a managed account and explicit approval for the 
       calls++;
       assert.deepEqual(tools, []);
       assert.match(messages[1].content, /private snippet/);
-      return { text: "temporary suggestion", calls: [] };
+      return { text: "EN UPDATE", calls: [] };
     },
   };
   const open = (writer: Model) =>
@@ -462,17 +462,19 @@ test("automatic replies require a managed account and explicit approval for the 
     await b.prepare(() => true);
     assert.equal(calls, 1);
     const item = b.view().sources[0].items.find((i) => i.prepared)!;
-    assert.equal(
-      b.prepared(feed.id, item.id, item.revision),
-      "temporary suggestion",
-    );
+    const reply = b.prepared(feed.id, item.id, item.revision);
+    assert.deepEqual(reply, {
+      kind: "draft",
+      language: "en",
+      text: "Thanks for the update.",
+    });
     assert.throws(() => b.prepared(feed.id, item.id, "stale"));
-    assert.ok(!JSON.stringify(b.view()).includes("temporary suggestion"));
+    assert.ok(!JSON.stringify(b.view()).includes("Thanks for the update."));
     text = "changed";
     await b.poll();
     assert.throws(() => b.prepared(feed.id, item.id, item.revision));
     b.close();
-    for (const secret of ["private snippet", "temporary suggestion"])
+    for (const secret of ["private snippet", "Thanks for the update."])
       assert.equal(readFileSync(file).includes(Buffer.from(secret)), false);
     b = open({ ...model, name: "new writer" });
     assert.equal(b.view().sources[0].automatic, false);

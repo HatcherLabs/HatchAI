@@ -43,15 +43,33 @@ Thread tracking is optional. Enabling it changes the source identity and require
 
 For MCP mail, return a stable message ID, `direction` of `incoming` or `outgoing`, `from` or `to`, `subject`, `text`, and `receivedAt` or `sentAt`. Times can be Unix milliseconds or ISO 8601 timestamps with a timezone. The optional booleans `important` and `answered` affect ranking. Supply the latest message per thread. MCP calendar items use `start`.
 
-Select **Automatic** in the model menu for role-based routing. The host rejects ambiguous or missing configured names. A manual selection overrides the model for user-initiated actions. Threads retain their original provider boundary. Start a fresh plan when it needs a different endpoint. HatchAI never retries on a different provider automatically. The draft confirmation identifies the model and provider. The draft receives only the reviewed peer, subject and available text. It cannot call tools or send email.
+Select **Automatic** in the model menu for role-based routing. The host rejects ambiguous or missing configured names. A manual selection overrides the model for user-initiated actions. Threads retain their original provider boundary. Start a fresh plan when it needs a different endpoint. HatchAI never retries on a different provider automatically. The draft confirmation identifies the model and provider. The model receives the direction, subject and excerpt. Names and addresses in the excerpt may still be visible to the model. It cannot call tools or send email.
 
 ## Suggested replies
 
 With [Google on the Personal Server](#google-on-the-personal-server), open **Connections → Enable automatic suggestions** under Gmail. The draft model must use a loopback address (`127.0.0.1` or `[::1]`). Use a trusted local inference service. A loopback proxy could forward data elsewhere. Consent is specific to the source, model name and endpoint. Disabling the source clears that preference. Journal backups exclude it.
 
-The host can prepare replies for unseen Gmail alerts with a snippet while idle outside quiet hours. It uses the sender, subject and snippet without any tools. A foreground chat interrupts preparation. Failed generation leaves manual drafting available. Suggestions live in memory and disappear if the item changes or vanishes, on a read failure, pause, opt-out or restart. Once restarted, the host may prepare pending suggestions again.
+The host can prepare replies for unseen Gmail alerts with a snippet while idle outside quiet hours. It uses the same inputs and review rules as a manual request. A foreground chat interrupts preparation. Failed generation leaves manual drafting available. Suggestions live in memory and disappear if the item changes or vanishes, on a read failure, pause, opt-out or restart. Once restarted, the host may prepare pending suggestions again.
 
-Open **Daily briefing** and choose a message marked **Reply ready**. All paired devices can review, edit and copy the suggestion. Check facts, commitments and recipients before using any generated text. Selecting **Generate another version** requests confirmation for the selected model. Calendar entries offer editable English templates for requesting the agenda or proposing a different time. No action sends mail or updates an invitation.
+Open **Daily briefing** and choose a message. **Reply ready** marks an editable suggestion. **Your input needed** means the assistant has a private question for you. On a manual request, first confirm the selected provider. For either path, the following rules apply.
+
+- For “Did you send the file?” the editor starts empty. Choose **Sent** or **Not sent** only if it matches what happened, or write your own answer. Availability works the same way. Other questions may require a free-form answer. The private question sits outside the editor. **Copy reply** stays disabled until you supply text.
+- The model selects a language and intent. HatchAI uses local checks on the subject and excerpt and renders short English or Romanian acknowledgments and follow-ups from fixed wording. Free-form model output and recipient signatures never populate the editor. Only the owner can select a factual answer. Edits stay on the device. Copying transfers the edited text to the clipboard. HatchAI does not send mail, create a Gmail draft or update a calendar invitation.
+- **Generate another version** checks the selected message again and may return the same wording. A missing, changed or revoked source invalidates the prepared suggestion. Reload an older client if a draft requires owner input. Calendar entries still use their own English templates.
+- **Limits.** Language and intent can be misclassified, especially with short excerpts, quoted threads, mixed languages, indirect questions or sarcasm. A generic acknowledgment may miss a request. The model cannot verify your schedule, sent folder or commitments. Read the original before copying. The checks apply to mail suggestions in Daily briefing. General chat and free-form skills do not use this restricted editor.
+
+### Evaluate reply suggestions
+
+Run `node --test test/replies.test.ts` offline. To repeat the synthetic cases with a trusted local Chat Completions server, set `HATCH_REPLY_TEST_URL` to a loopback API base such as `http://127.0.0.1:8080/v1` and `HATCH_REPLY_TEST_MODEL` to its model name. If needed, supply `HATCH_REPLY_TEST_KEY` privately to the test process. Run the same command. Only the fixed examples are sent. Repeat with the same model and compare the results by case.
+
+| Check | Pass condition |
+|---|---|
+| Facts and decisions | An unknown time, delivery, count or commitment asks the owner. Neither answer is preselected. |
+| Language and intent | The language matches the message. A thank-you receives a short acknowledgment. A follow-up asks for an update without claiming a delay or signing as the recipient. |
+| Repetition | Repeated input, an echo, a fabricated response or an unrelated signature cannot become the outgoing text. |
+| Owner control | The manual and opt-in paths agree. Edit the text and verify that only the editor contents reach the clipboard. Confirm that stopping access removes the prepared result. |
+
+Record the model, number of cases and any failures per check. Report classification quality separately from final suggestions. An unsupported claim fails the case even when the language is correct.
 
 ## Android delivery and pairing
 
