@@ -1,3 +1,5 @@
+import { checkTools } from "../tools/index.ts";
+import type { Staged } from "./permissions.ts";
 import { randomUUID } from "node:crypto";
 import { fingerprint } from "../core/index.ts";
 import { project, preferences } from "../memory/index.ts";
@@ -99,7 +101,12 @@ export class Conversations {
     if (!this.db.prepare("DELETE FROM chat_threads WHERE id=?").run(id).changes)
       throw Error("Unknown thread");
   }
-  private prepare(id: string, prompt: string, model: Model) {
+  private prepare(
+    id: string,
+    prompt: string,
+    model: Model,
+    requested: Options["tools"],
+  ) {
     return this.journal.atomic(() => {
       const { repo, endpoint } = this.thread(id);
       if (fingerprint(model.endpoint) !== endpoint)
@@ -112,6 +119,16 @@ export class Conversations {
           .get(id)
       )
         throw Error("Thread busy. Check the active turn before cancelling it.");
+      const policy = this.journal.permissions.policy(id);
+      const tools =
+        requested === "permitted"
+          ? policy.tools
+          : checkTools(requested ?? [], repo);
+      if (
+        tools.some((tool) => !policy.tools.includes(tool)) ||
+        (tools.length && this.journal.paused)
+      )
+        throw Error("Tool permission denied or paused");
       const selected = this.journal.memory.replyEntries(repo);
       const prefs = preferences(selected);
       const turn = randomUUID();
@@ -155,6 +172,9 @@ export class Conversations {
       }
       const system = [
         "You are Hatch, a personal assistant. Answer the user directly. Only use tools provided in this request. Do not claim actions you have not performed.",
+        tools.some((t) => t === "create_file" || t === "queue_message")
+          ? "Actions require owner approval. A pending proposal has not been executed. Never claim a message has been sent or a file written."
+          : "",
         prefs.language === "ro"
           ? "Reply in Romanian."
           : prefs.language === "en"
@@ -166,7 +186,14 @@ export class Conversations {
         .join(" ");
       messages.unshift({ role: "system", content: system });
       messages.push({ role: "user", content: prompt });
-      return { messages, turn, repo, preferences: JSON.stringify(prefs) };
+      return {
+        messages,
+        turn,
+        repo,
+        tools,
+        revision: policy.revision,
+        preferences: JSON.stringify(prefs),
+      };
     });
   }
   async send(id: string, prompt: string, model: Model, options: Options = {}) {
@@ -176,7 +203,8 @@ export class Conversations {
     if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 600000)
       throw Error("Invalid turn timeout");
     options.signal?.throwIfAborted();
-    const pending = this.prepare(id, prompt, model);
+    const pending = this.prepare(id, prompt, model, options.tools);
+    const staged: Staged[] = [];
     const { turn, messages } = pending;
     const cancel = new AbortController();
     const deadline = AbortSignal.timeout(timeout);
@@ -196,9 +224,13 @@ export class Conversations {
       options.onEvent?.(event);
     };
     const valid = () =>
+      (!pending.tools.length ||
+        (!this.journal.paused &&
+          this.journal.permissions.policy(id).revision === pending.revision)) &&
       JSON.stringify(
         preferences(this.journal.memory.replyEntries(pending.repo)),
-      ) === pending.preferences && !!active.get(turn);
+      ) === pending.preferences &&
+      !!active.get(turn);
     const timer = setInterval(() => {
       try {
         if (!valid()) cancel.abort();
@@ -212,15 +244,23 @@ export class Conversations {
       const result = await converse(
         model,
         messages,
-        options.tools ?? [],
+        pending.tools,
         signal,
         emit,
         this.clock,
+        (proposal) => {
+          const id = randomUUID();
+          staged.push({ id, proposal });
+          return id;
+        },
+        () => {
+          if (!valid()) throw Error("Turn cancelled or permissions changed");
+        },
       );
       signal.throwIfAborted();
       const saved = this.journal.atomic(() => {
         if (!valid()) return false;
-        return (
+        const completed =
           this.db
             .prepare(
               "UPDATE chat_turns SET status='done',answer=?,tools=?,usage=? WHERE id=? AND status='running'",
@@ -230,12 +270,22 @@ export class Conversations {
               JSON.stringify(result.tools),
               JSON.stringify(result.usage),
               turn,
-            ).changes === 1
-        );
+            ).changes === 1;
+        if (completed)
+          this.journal.permissions.save(turn, pending.revision, staged);
+        return completed;
       });
       if (!saved) throw Error("Turn cancelled or context changed");
       emit({ type: "done", turn, usage: result.usage });
-      return { thread: id, turn, ...result };
+      return {
+        thread: id,
+        turn,
+        ...result,
+        proposals: staged.map(({ id, proposal }) => ({
+          id,
+          tool: proposal.tool,
+        })),
+      };
     } catch (error) {
       const state = deadline.aborted
         ? "timeout"

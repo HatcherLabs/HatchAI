@@ -14,6 +14,8 @@ The CLI opens a [HatchEngine](../packages/engine/index.ts) per private SQLite jo
 
 The [native conversation loop](../packages/conversation/index.ts) depends on a small Model interface and standard JavaScript APIs. Hatch selects context, checks tool calls, invokes allowed functions, supplies their results to the model and reports streamed events to the host. A [direct HTTP transport](../packages/conversation/http.ts) handles inference. The [thread store](../packages/sqlite/conversations.ts) persists claims and complete turns in SQLite, with no transaction held during inference. See [Native conversations](chat.md).
 
+The [tool catalog](../packages/tools/index.ts) validates structured inputs independently of the model. The [permission store](../packages/sqlite/permissions.ts) binds reviewed actions to a profile and a thread policy revision. A model can propose a local effect. Only a separate owner decision and explicit execution can apply it. See [Native tools and permissions](tools.md).
+
 The [memory policy](../packages/memory/index.ts) uses plain TypeScript data and has no Node, SQLite or provider imports. [SQLite storage](../packages/sqlite/memory.ts) handles identity, transactions, approvals, expiration, deletion and draft dependencies. Model providers have no direct access to either component.
 
 The planned desktop app can host the same Node engine in a local process. A future mobile client can use the portable contracts with a device storage adapter or an authenticated service. Device pairing, account authentication and conflict resolution for synchronization remain open work. A copied database carries its original identity. Do not share a live SQLite file between devices.
@@ -21,7 +23,7 @@ The planned desktop app can host the same Node engine in a local process. A futu
 ## Next milestones
 
 - Private note transfer with explicit consent and full journal recovery
-- Host permissions and user approval for tools with side effects
+- Bounded autonomous execution with recovery and explicit permission checks
 - Desktop client for conversations, memory and activity
 - Cloud SDK, scoped account access, usage attribution and budget checks
 - Event ingestion, scheduling and opt-in notifications

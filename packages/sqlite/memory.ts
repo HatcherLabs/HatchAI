@@ -91,6 +91,7 @@ export class LocalMemory {
     return row as unknown as MemoryEntry;
   }
   private invalidate(id: string) {
+    this.journal.permissions.withdraw(id);
     this.db
       .prepare(
         `UPDATE chat_turns SET status='withdrawn',answer=NULL WHERE status IN ('done','running')

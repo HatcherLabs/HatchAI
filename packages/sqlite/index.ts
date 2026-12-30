@@ -1,3 +1,4 @@
+import { Permissions } from "./permissions.ts";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { LocalMemory } from "./memory.ts";
@@ -13,6 +14,7 @@ import {
 export class Journal implements Store {
   db: DatabaseSync;
   readonly memory: LocalMemory;
+  readonly permissions: Permissions;
   constructor(path: string, clock = () => new Date()) {
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA busy_timeout=5000;
@@ -49,6 +51,7 @@ export class Journal implements Store {
  );`);
     this.memory = new LocalMemory(this, clock);
     this.db.exec(chatSchema);
+    this.permissions = new Permissions(this, path, clock);
     this.migrateExecutors(clock);
   }
   private migrateExecutors(clock: () => Date) {
@@ -107,6 +110,7 @@ export class Journal implements Store {
           )
           .run();
         this.revoke();
+        this.permissions.pause();
       }
       this.db
         .prepare("UPDATE control SET paused=? WHERE id=1")

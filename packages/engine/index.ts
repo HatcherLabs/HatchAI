@@ -14,6 +14,9 @@ export class HatchEngine {
     this.responsibilities = new Responsibilities(this.journal, clock);
     this.chat = new Conversations(this.journal, clock);
   }
+  get permissions() {
+    return this.journal.permissions;
+  }
   get memory() {
     return this.journal.memory;
   }
@@ -50,3 +53,4 @@ export type {
 } from "../conversation/index.ts";
 export { httpModel } from "../conversation/http.ts";
 export { modelDrafts } from "../conversation/drafts.ts";
+export { definitions as toolCatalog, type Proposal } from "../tools/index.ts";

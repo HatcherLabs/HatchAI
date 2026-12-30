@@ -16,6 +16,7 @@ Use **Node.js 24.12 or newer** with npm. The demos run from TypeScript source us
 | `npm run demo` | Group two reports, reopen the journal and skip a duplicate |
 | `npm run demo:responsibility` | Activate a contract and acknowledge a Friday digest in Bucharest |
 | `npm run demo:chat` | Resume a thread, call the calculator and stream an answer with an offline model fixture |
+| `npm run demo:tools` | Review a file and an issue message, deny one and verify one-time execution after restart |
 | `npm test` | Run the offline suite including loopback transport tests |
 
 ## Chat with your own model
@@ -28,9 +29,13 @@ $env:HATCH_MODEL = "local-model"
 npm start -- chat
 ~~~
 
-Type `/exit` to leave. Use `npm start -- threads list` and `npm start -- chat --thread ID` to continue later. Tools are off by default. Add `--tools` to allow arithmetic and the current UTC time. Your prompt and recent conversation go to the configured endpoint. The journal stores plaintext locally.
+Type `/exit` to leave. Use `npm start -- threads list` and `npm start -- chat --thread ID` to continue later. Tools are off by default. Add `--tools` to enable the thread’s permitted tools, initially arithmetic and UTC time. Your prompt and recent conversation go to the configured endpoint. The journal stores plaintext locally.
 
 See [Native conversations](docs/chat.md) for POSIX setup, optional API keys, model-backed drafts, cancellation and the application API.
+
+## Review a proposed action
+
+Hatch can propose a new text file or an issue message for a local outbox. Enable these tools per thread, inspect the exact contents and destination, then decide whether to approve and execute. The model cannot approve its own requests. See [Native tools and permissions](docs/tools.md) for a walkthrough.
 
 ## Remember a preference
 

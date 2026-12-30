@@ -10,6 +10,8 @@ export function configuredModel(name?: string) {
 }
 export function threads(app: HatchEngine, args: string[]) {
   const [action, id, turn] = args;
+  if (action === "create" && args.length <= 2)
+    return app.permissions.policy(app.chat.create(configuredModel(), id));
   if (action === "list" && args.length === 1) return app.chat.list();
   if (action === "show" && args.length === 2) return app.chat.history(id);
   if (action === "cancel" && args.length === 3) {
@@ -20,7 +22,9 @@ export function threads(app: HatchEngine, args: string[]) {
     app.chat.delete(id);
     return { id, deleted: true };
   }
-  throw Error("Use threads list | show ID | cancel ID TURN | delete ID");
+  throw Error(
+    "Use threads create [OWNER/PROJECT] | list | show ID | cancel ID TURN | delete ID",
+  );
 }
 
 type ChatArgs = {
@@ -45,11 +49,12 @@ export async function chat(
   if (!options.json) console.error("Thread", id);
   async function send(text: string) {
     const result = await app.chat.send(id, text, model, {
-      tools: options.tools ? ["current_time", "calculate"] : [],
+      tools: options.tools ? "permitted" : [],
       signal: controller.signal,
       onEvent(event) {
         if (options.json) return;
-        if (event.type === "tool") console.error("[tool " + event.name + "]");
+        if (event.type === "tool")
+          console.error("[tool request " + event.name + "]");
         if (event.type === "text")
           process.stdout.write(
             event.delta.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ""),
@@ -57,7 +62,11 @@ export async function chat(
       },
     });
     if (options.json) console.log(JSON.stringify(result));
-    else console.log();
+    else {
+      console.log();
+      for (const proposal of result.proposals)
+        console.error("[pending approval]", proposal.tool, proposal.id);
+    }
   }
   if (prompt !== undefined) return send(prompt);
   const lines = createInterface({

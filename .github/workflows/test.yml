@@ -19,3 +19,4 @@ jobs:
       - run: npm run build
       - run: node dist/packages/cli/index.js demo
       - run: npm run demo:chat
+      - run: npm run demo:tools

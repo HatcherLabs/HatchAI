@@ -1,10 +1,16 @@
+import {
+  definitions,
+  invoke,
+  type Tool,
+  type Proposal,
+} from "../tools/index.ts";
+export { definitions, type Tool } from "../tools/index.ts";
 // The engine decides which tools can run. A model only proposes calls.
 export type Call = { id: string; name: string; arguments: string };
 export type Message =
   | { role: "system" | "user"; content: string }
   | { role: "assistant"; content: string; calls?: Call[] }
   | { role: "tool"; content: string; callId: string };
-export type Tool = "current_time" | "calculate";
 export type Usage = { input: number; output: number };
 export type ResponsePart = { text: string; calls: Call[]; usage?: Usage };
 export type Model = {
@@ -24,64 +30,10 @@ export type ChatEvent =
   | { type: "done"; turn: string; usage: Usage | null };
 export type Options = {
   signal?: AbortSignal;
-  tools?: Tool[];
+  tools?: Tool[] | "permitted";
   timeoutMs?: number;
   onEvent?: (event: ChatEvent) => void;
 };
-
-export const definitions = {
-  current_time: {
-    description: "Get the current date and time in UTC.",
-    parameters: { type: "object", properties: {}, additionalProperties: false },
-  },
-  calculate: {
-    description: "Calculate a single arithmetic operation.",
-    parameters: {
-      type: "object",
-      properties: {
-        operation: {
-          type: "string",
-          enum: ["add", "subtract", "multiply", "divide"],
-        },
-        a: { type: "number" },
-        b: { type: "number" },
-      },
-      required: ["operation", "a", "b"],
-      additionalProperties: false,
-    },
-  },
-} as const;
-
-function invoke(name: Tool, raw: string, clock: () => Date) {
-  let args;
-  try {
-    args = JSON.parse(raw);
-  } catch {
-    throw Error("Invalid tool arguments");
-  }
-  if (!args || Array.isArray(args) || typeof args !== "object")
-    throw Error("Invalid tool arguments");
-  const keys = Object.keys(args).sort().join(",");
-  if (name === "current_time" && keys === "")
-    return { utc: clock().toISOString() };
-  if (name === "calculate" && keys === "a,b,operation") {
-    const { a, b, operation } = args;
-    if (Number.isFinite(a) && Number.isFinite(b)) {
-      const value =
-        operation === "add"
-          ? a + b
-          : operation === "subtract"
-            ? a - b
-            : operation === "multiply"
-              ? a * b
-              : operation === "divide"
-                ? a / b
-                : NaN;
-      if (Number.isFinite(value)) return { value };
-    }
-  }
-  throw Error("Invalid tool arguments");
-}
 
 export class ModelError extends Error {}
 
@@ -127,6 +79,8 @@ export async function converse(
   signal: AbortSignal,
   emit: (event: ChatEvent) => void,
   clock: () => Date,
+  propose?: (proposal: Proposal) => string,
+  checkAccess?: () => void,
 ) {
   const calls: Tool[] = [];
   const ids = new Set<string>();
@@ -139,6 +93,7 @@ export async function converse(
   // Up to three requests per turn including the final answer.
   for (let round = 0; round < 3; round++) {
     signal.throwIfAborted();
+    checkAccess?.();
     let streamed = "";
     function append(delta: string) {
       signal.throwIfAborted();
@@ -173,7 +128,13 @@ export async function converse(
       if (!name || !call.id || ids.has(call.id) || call.arguments.length > 4096)
         throw Error("Tool call denied");
       ids.add(call.id);
-      const result = invoke(name, call.arguments, clock);
+      checkAccess?.();
+      const action = invoke(name, call.arguments, clock);
+      if ("proposal" in action && !propose) throw Error("Tool call denied");
+      const result =
+        "proposal" in action
+          ? { status: "pending_approval", id: propose!(action.proposal) }
+          : action.result;
       calls.push(name);
       emit({ type: "tool", name });
       messages.push({
