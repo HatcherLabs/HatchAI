@@ -1,0 +1,266 @@
+// Run real clients against the headless CLI and a disposable loopback model.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { createServer, request } from "node:http";
+import { createServer as https } from "node:https";
+import { mkdtempSync, readFileSync, rmSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawn, execFileSync, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { DatabaseSync } from "node:sqlite";
+import { Registry } from "../packages/server/access.ts";
+
+const req = createRequire(new URL("../desktop/package.json", import.meta.url));
+const { chromium, _electron } = req("playwright");
+const root = mkdtempSync(join(tmpdir(), "hatch-service-"));
+const listen = async (s) => {
+  s.listen(0, "127.0.0.1");
+  await once(s, "listening");
+  return "127.0.0.1:" + s.address().port;
+};
+const model = createServer(async (incoming, res) => {
+  let raw = "";
+  for await (const chunk of incoming) raw += chunk;
+  const { messages } = JSON.parse(raw);
+  res.setHeader("content-type", "application/json");
+  res.end(
+    JSON.stringify({
+      choices: [
+        {
+          message: {
+            role: "assistant",
+            content: "OK " + messages.at(-1).content,
+          },
+          finish_reason: "stop",
+        },
+      ],
+    }),
+  );
+});
+let browser, desktop, proc, proxy, origin, upstream;
+const env = {
+  ...process.env,
+  HATCH_MODEL_URL: "http://" + (await listen(model)) + "/v1",
+  HATCH_MODEL: "offline",
+  HATCH_MODEL_KEY: "",
+  HATCH_SERVER_CONFIG: "",
+  HATCH_SERVER_HOME: join(root, "state"),
+  HATCH_SERVER_PORT: "0",
+  HATCH_SERVER_ORIGIN: "",
+};
+const cli = (...args) =>
+  execFileSync(process.execPath, ["server/start.mjs", ...args], {
+    env,
+    encoding: "utf8",
+    windowsHide: true,
+  }).trim();
+async function start() {
+  proc = spawn(process.execPath, ["server/start.mjs"], {
+    env,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const text = await new Promise((ok, fail) => {
+    proc.stdout.once("data", (chunk) => ok(chunk.toString().trim()));
+    proc.once("exit", () => fail(Error("Server stopped before startup")));
+  });
+  assert.match(text, /^HatchAI Personal Server https?:\/\/127.0.0.1:\d+$/);
+  return text.split(" ").at(-1);
+}
+async function stop() {
+  if (proc?.exitCode === null && !proc.signalCode) {
+    const done = once(proc, "exit");
+    proc.kill();
+    await done;
+  }
+}
+const pair = async (page, name) => {
+  page.setDefaultTimeout(10500);
+  await page.fill("#code", cli("pair", name));
+  if (origin.startsWith("https:")) await page.check("#rememberDevice");
+  await page.click("#pair button");
+  await page.waitForSelector("#app");
+};
+const send = async (page, text) => {
+  await page.fill("#prompt", text);
+  await page.click("#send");
+  await page
+    .locator("#chat .answer")
+    .filter({ hasText: "OK " + text })
+    .first()
+    .waitFor();
+};
+const errors = [];
+try {
+  origin = await start();
+  const busy = spawnSync(process.execPath, ["server/start.mjs"], {
+    env,
+    encoding: "utf8",
+    timeout: 5000,
+    windowsHide: true,
+  });
+  assert.match(busy.stderr, /already in use/);
+  const binary = process.argv[2];
+  desktop = await _electron.launch({
+    executablePath: binary ? resolve(binary) : req("electron"),
+    args: [
+      ...(binary ? [] : [resolve("desktop")]),
+      "--user-data-dir=" + join(root, "desktop"),
+    ],
+    env: { ...env, HATCH_DESKTOP_SERVER: origin },
+  });
+  const pc = await desktop.firstWindow();
+  pc.on("pageerror", (e) => errors.push(e.message));
+  await pair(pc, "Windows");
+  assert.equal(await pc.evaluate(() => typeof window.hatch), "undefined");
+  await pc.waitForSelector("#sidebar");
+  await send(pc, "From PC");
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+  });
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 820 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  phone.on("pageerror", (e) => errors.push(e.message));
+  await phone.goto(origin);
+  await pair(phone, "Android");
+  await phone.click("#menu");
+  await phone.locator("#sheet").getByText("From PC", { exact: true }).click();
+  await phone.locator(".answer").waitFor();
+  await pc.fill("#prompt", "Unsent");
+  await send(phone, "From phone");
+  await pc
+    .locator("#chat .answer")
+    .filter({ hasText: "OK From phone" })
+    .waitFor();
+  assert.equal(await pc.inputValue("#prompt"), "Unsent");
+  await send(pc, "Back on desktop");
+  await phone
+    .locator(".answer")
+    .filter({ hasText: "OK Back on desktop" })
+    .waitFor();
+  const dest = join(root, "backup");
+  cli("backup", dest);
+  assert.deepEqual(readdirSync(dest), ["journal.sqlite"]);
+  const db = new DatabaseSync(join(dest, "journal.sqlite"), { readOnly: true });
+  try {
+    assert.equal(
+      db.prepare("SELECT count(*) n FROM chat_turns WHERE status='done'").get()
+        .n,
+      3,
+    );
+    assert.equal(
+      db
+        .prepare(
+          "SELECT count(*) n FROM sqlite_master WHERE name IN ('mobile_grants','devices','sessions','invitation')",
+        )
+        .get().n,
+      0,
+    );
+  } finally {
+    db.close();
+  }
+  const registry = new Registry(join(env.HATCH_SERVER_HOME, "access.sqlite"));
+  const id = registry.list().find((d) => d.label === "Android").id;
+  registry.close();
+  assert.ok(cli("list").includes(id));
+  cli("revoke", id);
+  await phone.waitForSelector("#code");
+  await send(pc, "Still connected");
+  await desktop.close();
+  desktop = null;
+  await stop();
+  console.log(
+    "Desktop and phone synced both ways, preserved input, verified backup and revoked one device.",
+  );
+  // Test a dedicated HTTPS reverse proxy without installing a test CA on the host.
+  const key = join(root, "test.key"),
+    cert = join(root, "test.pem");
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=127.0.0.1",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+    ],
+    { stdio: "pipe", windowsHide: true },
+  );
+  proxy = https(
+    { key: readFileSync(key), cert: readFileSync(cert) },
+    (r, res) => {
+      const back = request(
+        upstream + r.url,
+        { method: r.method, headers: r.headers, agent: false },
+        (out) => {
+          res.writeHead(out.statusCode, out.headers);
+          out.pipe(res);
+        },
+      );
+      back.on("error", () => {
+        res.writeHead(503);
+        res.end();
+      });
+      r.pipe(back);
+    },
+  );
+  origin = env.HATCH_SERVER_ORIGIN = "https://" + (await listen(proxy));
+  const probe = createServer();
+  env.HATCH_SERVER_PORT = (await listen(probe)).split(":")[1];
+  await new Promise((resolve) => probe.close(resolve));
+  upstream = "http://127.0.0.1:" + env.HATCH_SERVER_PORT;
+  env.HATCH_SERVER_HOME = dest;
+  await start();
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const page = await context.newPage();
+  await page.goto(origin);
+  await pair(page, "Remembered");
+  await page.locator("#recent").getByText("From PC").click();
+  await page
+    .locator(".answer")
+    .filter({ hasText: "OK Back on desktop" })
+    .waitFor();
+  await page.close();
+  await stop();
+  await start();
+  const resumed = await context.newPage();
+  await resumed.goto(origin);
+  await resumed
+    .locator("#recent")
+    .getByText("From PC")
+    .waitFor({ timeout: 8000 });
+  await resumed.getByText("Setări", { exact: true }).click();
+  await resumed.getByText("Deconectează dispozitivul", { exact: true }).click();
+  await resumed.waitForSelector("#code");
+  assert.equal((await context.cookies()).length, 0);
+  assert.deepEqual(errors, []);
+  console.log(
+    "Restored journal, HTTPS pairing, remembered device after restart and logout verified.",
+  );
+} finally {
+  await desktop?.close();
+  await browser?.close();
+  proxy?.closeAllConnections();
+  proxy?.close();
+  await stop();
+  model.closeAllConnections();
+  model.close();
+  rmSync(root, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 200,
+  });
+}

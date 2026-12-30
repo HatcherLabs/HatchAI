@@ -1,15 +1,14 @@
-import { readFileSync, mkdirSync } from "node:fs";
+import { configuration, load } from "./config.mjs";
+import { mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { createInterface } from "node:readline";
 import { mobile } from "../packages/mobile/index.ts";
 import { httpModel } from "../packages/engine/index.ts";
 import launcher from "../desktop/local.cjs";
 
-const load = (file) =>
-  JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
-const settings = process.env.HATCH_MOBILE_CONFIG
-  ? load(process.env.HATCH_MOBILE_CONFIG)
-  : {};
+const { models, sources, routing } = await configuration(
+  process.env.HATCH_MOBILE_CONFIG,
+);
 const runtime = process.env.HATCH_MOBILE_RUNTIME
   ? load(process.env.HATCH_MOBILE_RUNTIME)
   : null;
@@ -17,28 +16,7 @@ const path = resolve(
   process.env.HATCH_MOBILE_HOME || runtime?.home || ".hatch/mobile",
 );
 mkdirSync(path, { recursive: true, mode: 0o700 });
-function withKey({ keyEnv, key, ...rest }) {
-  if (key !== undefined || (keyEnv && !process.env[keyEnv]))
-    throw Error("Supply provider keys via environment variables");
-  return { ...rest, key: keyEnv ? process.env[keyEnv] : undefined };
-}
-const sources = await Promise.all(
-  (settings.sources ?? []).map(async (source) =>
-    source.oauthClientEnv
-      ? (await import("./gmail/index.mjs")).googleSource(source)
-      : withKey(source),
-  ),
-);
 const runner = runtime ? launcher.localModel(runtime, () => {}) : null;
-const models = (settings.models ?? []).map((m) => httpModel(withKey(m)));
-if (process.env.HATCH_MODEL)
-  models.push(
-    httpModel({
-      model: process.env.HATCH_MODEL,
-      baseURL: process.env.HATCH_MODEL_URL,
-      key: process.env.HATCH_MODEL_KEY,
-    }),
-  );
 if (runner) models.unshift(httpModel(runner.options));
 try {
   await runner?.ready();
@@ -47,7 +25,7 @@ try {
     assets: join(import.meta.dirname, "web"),
     models,
     sources,
-    routing: settings.routing,
+    routing,
     port: Number(process.env.HATCH_MOBILE_PORT || 58207),
     origin: process.env.HATCH_MOBILE_ORIGIN,
     onCode: (code) => console.log("Cod de asociere (5 minute) ", code),

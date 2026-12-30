@@ -49,7 +49,7 @@ Choose **Setări → Activează notificările Android**, review the host and gra
 
 The notification grant is valid for up to 30 days. It is bound to the origin and can read a count only. The host records claimed alert IDs before responding, favoring no duplicates over retry after a broken connection. The generic notification contains no sender, subject or body. Tap it to open the briefing after authentication. **Oprește notificările Android** removes the job and revokes that grant.
 
-On a dedicated trusted HTTPS origin only, the pairing screen offers to remember the device for 30 days. A secure, HTTP-only, same-site cookie can restore an owner session across restarts. USB uses the short-lived pairing flow. Issuing a new code with **pair** on the host, pairing another device or signing out revokes both grants. Re-enable notifications after pairing again. Keep the host profile private. SQLite stores hashed grants and item IDs, consent, dates and dismissal state. Mail text stays in memory unless explicitly copied or sent for drafting.
+On a dedicated trusted HTTPS origin only, the pairing screen offers to remember the device for 30 days. A secure, HTTP-only, same-site cookie can restore an owner session across restarts. USB uses the short-lived pairing flow. With [Personal Server](server.md), each paired device has independent grants and a separate notification claim. In single-phone mobile mode, issuing a new code with **pair** on the host, pairing another device or signing out revokes both grants. Re-enable notifications after pairing again. Keep the host profile private. SQLite stores hashed grants and item IDs, consent, dates and dismissal state. Mail text stays in memory unless explicitly copied or sent for drafting.
 
 ## Verify
 

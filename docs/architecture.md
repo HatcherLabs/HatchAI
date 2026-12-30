@@ -26,9 +26,11 @@ The [desktop app](desktop.md) hosts the Node engine in the Electron main process
 
 The [Proactive Intelligence Engine](proactive.md) ranks a read round before allocating alert slots. A revocable Android grant can retrieve a count only. HTTPS hosts can optionally remember one owner device. Host-selected chat, plan and draft routes are independent of alert ranking.
 
+[Personal Server](server.md) uses one host-owned journal, a separate per-device registry and an exclusive service lock. Desktop server mode loads the shared UI in a separate sandboxed session. Connected devices observe a change token derived from the running instance, SQLite commits, source refreshes and clock. The regular mobile launcher retains its single-device behavior.
+
 ## Next milestones
 
 - Private note transfer with explicit consent and full journal recovery
-- Offline mobile storage and optional cross-device synchronization
+- Offline mobile storage and conflict resolution
 - Cloud SDK, scoped account access, usage attribution and budget checks
 - Additional event sources and calendar-specific preferences

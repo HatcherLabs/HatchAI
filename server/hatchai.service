@@ -1,0 +1,26 @@
+[Unit]
+Description=HatchAI Personal Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hatchai
+Group=hatchai
+WorkingDirectory=/opt/hatchai
+StateDirectory=hatchai
+StateDirectoryMode=0700
+EnvironmentFile=/etc/hatchai/server.env
+Environment=HATCH_SERVER_HOME=/var/lib/hatchai
+ExecStart=/usr/bin/node server/start.mjs serve
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

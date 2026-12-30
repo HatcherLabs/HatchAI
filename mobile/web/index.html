@@ -18,7 +18,7 @@
     <section id="gate">
       <img src="/icon.png" alt="" width="90" height="90" />
       <h1>HatchAI</h1>
-      <p>Introdu codul afișat pe gazdă pentru a conecta acest telefon.</p>
+      <p>Introdu codul de asociere generat pe gazda ta.</p>
       <form id="pair">
         <label id="rememberLabel" hidden
           ><input type="checkbox" id="rememberDevice" />Ține minte acest
@@ -40,6 +40,13 @@
         personal.</small
       >
     </section>
+    <aside id="sidebar" hidden>
+      <strong>HatchAI</strong>
+      <small id="connection" role="status"></small>
+      <nav aria-label="Acces rapid"></nav>
+      <small>Conversații</small>
+      <div id="recent"></div>
+    </aside>
     <div id="app" hidden>
       <header>
         <button id="menu" aria-label="Meniu"></button

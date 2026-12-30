@@ -1,3 +1,4 @@
+import { Registry } from "../server/access.ts";
 import { Devices } from "./devices.ts";
 import { routing, select, type Role } from "../proactive/index.ts";
 import { createServer, type IncomingMessage } from "node:http";
@@ -18,8 +19,10 @@ type Config = {
   origin?: string;
   port?: number;
   now?: () => number;
-  onCode: (value: string) => void;
-};
+} & (
+  | { registry: string; onCode?: never }
+  | { registry?: never; onCode: (value: string) => void }
+);
 const files = new Map([
   ["/", "text/html"],
   ["/steps.js", "text/javascript"],
@@ -80,19 +83,40 @@ export async function mobile(config: Config) {
   );
   const devices = new Devices(config.path, now);
   const host = new DesktopSession(config.path);
+  // The personal service holds an exclusive profile lease. Interrupted
+  // generation is never replayed automatically after restart.
+  if (config.registry) {
+    const { threads } = (await host.request("snapshot")) as {
+      threads: { id: string; running: string | null }[];
+    };
+    for (const { id, running } of threads)
+      if (running) await host.request("recover", { id, turn: running });
+  }
   const briefing = new Briefing(
     config.path,
     config.sources ?? [],
     () => host.paused,
   );
+  const personal = config.registry
+    ? new Registry(config.registry, now)
+    : undefined;
+  const epoch = randomBytes(12).toString("hex");
+  let polls = 0,
+    closing = false,
+    active: string | undefined;
+  function revision() {
+    return [epoch, devices.version(), polls, Math.floor(now() / 60000)].join(
+      ".",
+    );
+  }
   let origin = "",
     session = "",
     until = 0,
     code = "",
     expires = 0,
-    attempts = 0,
-    streaming = false;
+    attempts = 0;
   function pair(revoke = true) {
+    if (personal) throw Error("Use the local server pair command");
     if (revoke) devices.revoke();
     if (session) {
       void host.request("stop");
@@ -102,9 +126,11 @@ export async function mobile(config: Config) {
     code = randomBytes(6).toString("hex");
     expires = now() + 300000;
     attempts = 0;
-    config.onCode(code);
+    config.onCode!(code);
   }
   function valid(token: string | undefined) {
+    if (closing) return false;
+    if (personal) return !!personal.identify(origin, token);
     return !!session && token === "Bearer " + session && now() < until;
   }
   const server = createServer(
@@ -125,8 +151,18 @@ export async function mobile(config: Config) {
         if (!origin || req.headers.host !== new URL(origin).host)
           return json(null, 403);
         const path = req.url || "";
+        if (personal && req.method === "GET" && path === "/healthz")
+          return json({ ok: true });
         if (req.method === "POST" && path === "/alerts") {
           const auth = req.headers.authorization;
+          if (personal) {
+            const id =
+              auth?.startsWith("Bearer ") &&
+              personal.alertDevice(origin, auth.slice(7));
+            return id
+              ? json({ count: briefing.claimNotifications(id) })
+              : json(null, 401);
+          }
           if (
             !auth?.startsWith("Bearer ") ||
             !devices.accepts("alerts", origin, auth.slice(7))
@@ -171,6 +207,10 @@ export async function mobile(config: Config) {
             ?.split(/;\s*/)
             .find((x) => x.startsWith("__Host-HatchDevice="))
             ?.split("=")[1];
+          if (personal) {
+            const session = personal.resume(origin, key);
+            return session ? json({ session }) : json(null, 401);
+          }
           if (!config.origin || !devices.accepts("owner", origin, key))
             return json(null, 401);
           code = "";
@@ -179,6 +219,12 @@ export async function mobile(config: Config) {
           return json({ session });
         }
         if (op === "pair") {
+          if (personal) {
+            const grant = personal.pair(origin, p.code, p.remember === true);
+            if (!grant) return json(null, 401);
+            if (config.origin) cookie(grant.cookie, grant.cookie ? 2592000 : 0);
+            return json({ session: grant.session });
+          }
           if (!code || now() >= expires || attempts >= 8 || code !== p.code) {
             attempts++;
             return json(null, 401);
@@ -194,19 +240,28 @@ export async function mobile(config: Config) {
           until = now() + 86400000;
           return json({ session });
         }
-        if (!valid(req.headers.authorization)) return json(null, 401);
+        const auth = req.headers.authorization;
+        const device = personal?.identify(origin, auth);
+        if (personal ? !device : !valid(auth)) return json(null, 401);
+        if (op === "sync" && personal) return json({ revision: revision() });
         if (op === "logout") {
-          pair();
+          if (device) personal!.revoke(device.id);
+          else pair();
           if (config.origin) cookie("", 0);
           return json(true);
         }
         if (op === "notifications") {
           if (p.enabled === false) {
-            devices.revoke(true);
+            if (device) personal!.notifications(origin, device.id, false);
+            else devices.revoke(true);
             return json(true);
           }
           if (p.enabled !== true || host.paused) return json(null, 400);
-          return json({ key: devices.issue("alerts", origin) });
+          return json({
+            key: device
+              ? personal!.notifications(origin, device.id, true)
+              : devices.issue("alerts", origin),
+          });
         }
         const role =
           (op === "create" || op === "match") && p.plan === true ? "plan" : op;
@@ -242,7 +297,14 @@ export async function mobile(config: Config) {
           return json({
             ...((await host.request("snapshot")) as object),
             routes,
-            notifications: devices.enabled(),
+            notifications: device ? !!device.notifications : devices.enabled(),
+            server: device
+              ? {
+                  device: device.label,
+                  expires: device.expires,
+                  revision: revision(),
+                }
+              : undefined,
             models: config.models.map((m) => ({
               name: m.name,
               provider: new URL(m.endpoint).host,
@@ -251,9 +313,21 @@ export async function mobile(config: Config) {
           });
         if (!operations.has(op)) return json(null, 400);
         if (op === "pause" && p.paused === true) briefing.pause();
-        if (op !== "send") return json(await host.request(op, p, selected));
-        if (streaming || host.busy) return json(null, 409);
-        streaming = true;
+        if (personal && active && op === "delete") return json(null, 409);
+        if (personal && op === "stop" && active !== auth)
+          return json(null, 409);
+        if (!["send", "run", "plan"].includes(op))
+          return json(await host.request(op, p, selected));
+        if (host.busy || active) return json(null, 409);
+        active = auth;
+        if (op !== "send") {
+          try {
+            const result = await host.request(op, p, selected);
+            return valid(auth) ? json(result) : json(null, 401);
+          } finally {
+            active = undefined;
+          }
+        }
         const cancel = () => {
           if (!res.writableEnded) void host.request("stop");
         };
@@ -264,6 +338,10 @@ export async function mobile(config: Config) {
         });
         try {
           await host.request("send", p, selected, (event) => {
+            if (personal && !valid(auth)) {
+              void host.request("stop");
+              return;
+            }
             res.write(JSON.stringify(event) + "\n");
           });
           res.end('{"type":"complete"}\n');
@@ -271,7 +349,7 @@ export async function mobile(config: Config) {
           res.end('{"type":"error"}\n');
         } finally {
           res.off("close", cancel);
-          streaming = false;
+          active = undefined;
         }
       } catch {
         if (!res.headersSent) json(null, 400);
@@ -283,6 +361,7 @@ export async function mobile(config: Config) {
     server.once("error", reject);
     server.listen(config.port ?? 0, "127.0.0.1", resolve);
   }).catch(async (e) => {
+    personal?.close();
     devices.close();
     briefing.close();
     await host.close();
@@ -292,9 +371,19 @@ export async function mobile(config: Config) {
   if (!address || typeof address === "string") throw Error("Missing address");
   const url = "http://127.0.0.1:" + address.port;
   origin = config.origin ?? url;
-  pair(false);
+  if (!personal) pair(false);
+  const monitor = personal
+    ? setInterval(() => {
+        if (active && !valid(active)) void host.request("stop");
+      }, 1000)
+    : undefined;
   const check = () =>
-    briefing.poll().catch(() => console.warn("Briefing unavailable"));
+    briefing
+      .poll()
+      .then(() => {
+        polls++;
+      })
+      .catch(() => console.warn("Briefing unavailable"));
   void check();
   const timer = setInterval(check, 300000);
   return {
@@ -302,6 +391,8 @@ export async function mobile(config: Config) {
     origin,
     pair,
     async close() {
+      closing = true;
+      clearInterval(monitor);
       clearInterval(timer);
       session = "";
       code = "";
@@ -309,6 +400,7 @@ export async function mobile(config: Config) {
         server.close(() => resolve()),
       );
       server.closeAllConnections();
+      personal?.close();
       devices.close();
       briefing.close();
       await host.close();

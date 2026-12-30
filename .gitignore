@@ -6,3 +6,6 @@ dist/
 *.db*
 snapshot.json
 *.hatch-memory.json
+server.env
+*.pem
+*.key

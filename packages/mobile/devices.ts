@@ -31,6 +31,10 @@ export class Devices {
         .get(kind, fingerprint([origin, kind, key]), this.now())
     );
   }
+  // This connection observes commits from the engine and briefing connections.
+  version() {
+    return this.db.prepare("PRAGMA data_version").get()!.data_version;
+  }
   enabled() {
     return !!this.db
       .prepare("SELECT 1 FROM mobile_grants WHERE kind='alerts' AND expires>?")

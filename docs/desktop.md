@@ -4,6 +4,8 @@ The first desktop release targets Windows x64 and has a Romanian interface. It r
 
 ![HatchAI Desktop with the local model active](desktop.png)
 
+Version 0.2.0 also connects to [HatchAI Personal Server](server.md#connect-clients) via `HATCH_DESKTOP_SERVER`. Server mode uses the shared web interface. The local profile, file attachments and local model settings below belong to standalone mode.
+
 ## Start from a checkout
 
 Install Node.js 24.12 or later and npm, then run these commands from the repository root.

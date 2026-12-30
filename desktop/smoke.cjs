@@ -50,6 +50,7 @@ async function run() {
       args: [...(packaged ? [] : [__dirname]), "--user-data-dir=" + profile],
       env: {
         ...process.env,
+        HATCH_DESKTOP_SERVER: "",
         HATCH_MODEL_URL: "http://127.0.0.1:" + server.address().port + "/v1",
         HATCH_MODEL: "fixture",
         HATCH_MODEL_KEY: "",

@@ -160,7 +160,7 @@ export class Briefing {
     for (const row of all) insert.run(row.id, Number(this.quiet()), day, day);
   }
   // Narrow, at-most-once notification channel. No mail content leaves through it.
-  claimNotifications() {
+  claimNotifications(device?: string) {
     if (this.paused() || this.quiet()) return 0;
     const items = this.view()
       .sources.flatMap((s) => s.items)
@@ -171,7 +171,8 @@ export class Briefing {
       count += Number(
         this.db
           .prepare("INSERT OR IGNORE INTO proactive_sent(id,day) VALUES(?,?)")
-          .run(item.id, this.date()).changes,
+          .run(device ? fingerprint([device, item.id]) : item.id, this.date())
+          .changes,
       );
     }
     return count;

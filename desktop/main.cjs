@@ -98,7 +98,55 @@ async function request(method, p = {}) {
   const model = needsModel && options.model ? httpModel(options) : undefined;
   return host.request(method, p, model, emit);
 }
+async function launchRemote(origin) {
+  const target = new URL(origin);
+  if (
+    target.origin !== origin ||
+    !(
+      target.protocol === "https:" ||
+      (target.protocol === "http:" && target.hostname === "127.0.0.1")
+    )
+  )
+    throw Error(
+      "Set HATCH_DESKTOP_SERVER to a dedicated HTTPS origin or loopback address",
+    );
+  // No local engine, IPC handler or privileged preload in the remote window.
+  const isolated = session.fromPartition("persist:hatch-personal");
+  isolated.setPermissionRequestHandler((web, permission, done) => done(false));
+  isolated.setPermissionCheckHandler(() => false);
+  isolated.on("will-download", (event) => event.preventDefault());
+  isolated.webRequest.onBeforeRequest((details, done) =>
+    done({ cancel: new URL(details.url).origin !== origin }),
+  );
+  win = new BrowserWindow({
+    width: 1220,
+    height: 824,
+    minWidth: 720,
+    minHeight: 560,
+    show: false,
+    webPreferences: {
+      session: isolated,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      webSecurity: true,
+    },
+  });
+  win.removeMenu();
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  for (const event of ["will-navigate", "will-redirect", "will-attach-webview"])
+    win.webContents.on(event, (e) => e.preventDefault());
+  win.on("closed", () => {
+    win = null;
+    app.quit();
+  });
+  await win.loadURL(origin);
+  win.show();
+}
 async function launch() {
+  if (process.env.HATCH_DESKTOP_SERVER)
+    return launchRemote(process.env.HATCH_DESKTOP_SERVER);
   const cfg = read("runtime.json") || {};
   const home =
     process.env.HATCH_DESKTOP_HOME || cfg.home || join(root, "profile");

@@ -207,7 +207,40 @@ function ranked() {
         a.item.id.localeCompare(b.item.id),
     );
 }
+function sidebar() {
+  if (!state.server) return;
+  const side = $("#sidebar");
+  if (side.hidden) {
+    side.hidden = false;
+    side.querySelector("nav").append(
+      btn("Conversație nouă", () => openChat(), "new"),
+      btn("Istoric și căutare", menu, "chat"),
+      btn("Rezumatul zilei", inbox, "mail"),
+      btn("Sarcini", tasks, "plan"),
+      btn("Aprobări", approvals, "shield"),
+      btn("Memorie", memory, "spark"),
+      btn("Conexiuni", sources, "link"),
+      btn("Setări", settings, "more"),
+    );
+  }
+  $("#connection").textContent = offline
+    ? "Se reia conexiunea…"
+    : "Server personal · " + state.server.device;
+  $("#recent").replaceChildren(
+    ...state.threads.map((t) =>
+      btn(
+        t.title || "Conversație nouă",
+        () => openChat(t.id),
+        null,
+        t.id === thread ? "current" : "",
+      ),
+    ),
+  );
+  for (const b of side.querySelectorAll("button"))
+    b.disabled = busy || requesting;
+}
 function update() {
+  sidebar();
   const m = picked(mode === "plan" ? "plan" : "chat");
   $("#model").replaceChildren(
     el(
@@ -338,13 +371,17 @@ function compose(text) {
 }
 async function openChat(id) {
   const turns = id ? (await api("history", { id })).turns : [];
+  if (busy && id !== thread) return;
   close();
   thread = id;
   mode = "";
-  chat.replaceChildren();
   prompt.value = "";
   resize();
   update();
+  renderTurns(turns);
+}
+function renderTurns(turns) {
+  chat.replaceChildren();
   if (!turns.length) {
     const area = el("div", null, "welcome"),
       logo = el("img"),
@@ -483,6 +520,7 @@ async function menu() {
   await refresh();
   const search = el("input"),
     list = el("div", null, "list");
+  search.id = "historySearch";
   search.placeholder = "Caută în conversații";
   search.ariaLabel = search.placeholder;
   const draw = (s = "", ids = []) => {
@@ -998,6 +1036,15 @@ function settings() {
     row = el("div", null, "row");
   row.append(start, "–", end);
   show("Setări", [
+    state.server &&
+      box(
+        "Server personal · " +
+          state.server.device +
+          "\n" +
+          location.host +
+          "\nAcces până la " +
+          new Date(state.server.expires).toLocaleString("ro-RO"),
+      ),
     notificationButton(),
     btn(
       "Schimbă tema",
@@ -1032,7 +1079,7 @@ function settings() {
       "shield",
     ),
     btn(
-      "Deconectează telefonul",
+      state.server ? "Deconectează dispozitivul" : "Deconectează telefonul",
       async () => {
         await api("logout");
         android?.postMessage("disable");
@@ -1062,6 +1109,67 @@ theme(
     : matchMedia("(prefers-color-scheme: dark)").matches,
 );
 $("#rememberLabel").hidden = location.protocol !== "https:";
+let syncing = false,
+  offline = false,
+  lastRevision;
+async function sync() {
+  if (
+    !state?.server ||
+    !token ||
+    document.hidden ||
+    syncing ||
+    busy ||
+    requesting
+  )
+    return;
+  syncing = true;
+  const previous = state,
+    id = thread;
+  const changed = () =>
+    previous !== state || id !== thread || busy || requesting;
+  try {
+    const { revision } = await api("sync");
+    if (offline) {
+      offline = false;
+      sidebar();
+      toast("Conexiune restabilită");
+    }
+    if (changed() || revision === lastRevision) return;
+    const next = await api("snapshot");
+    if (changed()) return;
+    const exists = id && next.threads.some((t) => t.id === id);
+    const turns = exists ? (await api("history", { id })).turns : [];
+    if (changed()) return;
+    if (id) {
+      if (!exists) {
+        thread = undefined;
+        mode = "";
+        close();
+        toast("Conversația a fost ștearsă pe alt dispozitiv.");
+      }
+      const top = chat.scrollTop,
+        follow = chat.scrollHeight - top - chat.clientHeight < 90;
+      renderTurns(turns);
+      if (!follow) chat.scrollTop = top;
+    }
+    state = next;
+    if (!picked(mode === "plan" ? "plan" : "chat")) model = "auto";
+    update();
+    if (sheet.open) $("#historySearch")?.dispatchEvent(new Event("input"));
+    lastRevision = revision;
+  } catch {
+    if (!offline && token) {
+      offline = true;
+      sidebar();
+      toast("Server indisponibil. Reîncerc automat.");
+    }
+  } finally {
+    syncing = false;
+  }
+}
+setInterval(sync, 3000);
+document.addEventListener("visibilitychange", sync);
+window.addEventListener("online", sync);
 if (token) guard(boot)();
 else if (location.protocol === "https:")
   api("resume")
@@ -1071,7 +1179,7 @@ else if (location.protocol === "https:")
     })
     .catch(() => {});
 setInterval(async () => {
-  if (token && state && !document.hidden && !busy)
+  if (token && state && !state.server && !document.hidden && !busy)
     try {
       Object.assign(state, await api("briefing"));
       update();

@@ -8,6 +8,10 @@ Hatch is an open-source local assistant engine from HatcherLabs. It remembers yo
 
 **Forks are welcome.** You can modify, redistribute and use Hatch commercially under [Apache-2.0](LICENSE). See [contributing](CONTRIBUTING.md) for a clean start.
 
+## HatchAI Personal Server
+
+Run the assistant on an always-on host and connect Windows, Android and browser clients to one profile. Pair devices individually, continue a conversation across screens and back up the journal. [Set up the personal server](docs/server.md) or try `npm run demo:server` without a model or account.
+
 ## HatchAI Desktop
 
 Chat, search previous conversations, inspect plans and approve actions in a Windows desktop app. The first release uses Romanian labels. Configure an existing local model or a Chat Completions service.
