@@ -82,6 +82,37 @@ async function run() {
     assert.equal(await w.locator("html").getAttribute("lang"), "en");
     if (process.env.HATCH_DOCS_SHOTS)
       await w.screenshot({ path: "../docs/desktop.png" });
+    await action("agents");
+    const aw = w.locator("#agentWizard");
+    const pick = (label) => aw.getByText(label, { exact: true }).click();
+    await pick("Create agent");
+    await pick("Media Creator");
+    await aw.getByLabel("Agent name").fill("Nova");
+    const tasks = aw.getByLabel("Task execution", { exact: true });
+    const tools = aw.getByLabel("Native tools", { exact: true });
+    await tasks.check();
+    assert.ok((await tools.isChecked()) && (await tools.isDisabled()));
+    await tasks.uncheck();
+    await tools.uncheck();
+    await pick("Review agent");
+    await aw.getByLabel("Back", { exact: true }).click();
+    assert.equal(await aw.getByLabel("Agent name").inputValue(), "Nova");
+    await pick("Review agent");
+    await pick("Create agent");
+    await w.locator("#start h1").filter({ hasText: "Nova" }).waitFor();
+    assert.equal(await w.locator('[data-act="plan"]').isVisible(), false);
+    await send("Nova only");
+    await w.locator(".answer strong").first().waitFor();
+    await action("agents");
+    await pick("Personal Assistant");
+    await w
+      .locator("#start h1")
+      .filter({ hasText: "How can I help?" })
+      .waitFor();
+    assert.equal(await w.locator("#threads .thread").count(), 0);
+    console.log(
+      "Local wizard created a private media agent and switched back.",
+    );
     await send("First message");
     await w.locator(".answer strong").first().waitFor();
     assert.equal(await w.locator(".answer img, .answer script").count(), 0);

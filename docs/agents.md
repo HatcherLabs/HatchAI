@@ -2,6 +2,25 @@
 
 Choose a template when creating an agent. The template supplies a starting set of optional modules. Chat, memory, reviewed custom skills and the local journal are always available. Each agent has its own identity, history, notes, approvals, tasks and connector grants.
 
+## Create and switch agents
+
+Open **My agents** in the Windows sidebar or the Android menu. Use the default Personal Server for cross-device access. Windows 0.5.0 also offers this menu offline with a configured model. Local Windows agents stay in that Windows profile. The single-session mobile preview and dedicated named servers keep their single profile.
+
+1. Choose **Create agent** and pick a specialty. Custom starts with the core features.
+2. Enter a unique name of up to 40 characters and select a configured model. Adjust modules as needed. Task execution selects Native tools automatically.
+3. Check **Review agent**, then choose **Create agent**. Messages will use the selected model and endpoint. If that model becomes unavailable, restore its configuration on the host. HatchAI does not silently substitute another provider.
+4. Open **My agents** to switch back. Finish or stop generation first. Save unsent text or attachments before confirming a switch. Each window selects its own agent.
+
+The original Personal Assistant keeps its connected accounts, notifications, permissions and history. New agents start empty. The Personal briefing and MCP modules do not copy Gmail, Calendar, server tools or account grants. The wizard supports up to 32 agents per home. CLI-created profiles stay outside this menu.
+
+### Link another device
+
+Pair both devices with the same default Personal Server first. **Pairing gives access to the default profile.** Only pair devices you trust with that profile.
+
+On the device that already has the agent open, choose **My agents → Link this agent to another device**. On the second device, select **My agents → Enter an agent code**. Enter the code, choose **Link agent**, then open the agent. This grants access to the full agent, including its conversations and memory. Codes expire in five minutes. Each works once and a new code replaces the previous one.
+
+Links belong to a device enrollment. After logout, expiry or revocation, pair again and request a new link. If no linked device remains, the host operator can find the ID with `node packages/cli/index.ts agent list --home PATH` using the server home. Run `node server/start.mjs agent-code ID` with that same `HATCH_SERVER_HOME` and no `HATCH_AGENT`. Share the temporary code privately. Revoking a device blocks access to all its agents and invalidates codes it issued.
+
 ## Try two agents offline
 
 Use Node.js 24.12 or later from the repository root. No account or model is needed for these steps.
@@ -49,7 +68,7 @@ The CLI uses the model environment for the current invocation. To run a skill, f
 
 ## Connect a named agent to Windows or Android
 
-The Personal Server serves one profile per process. For Nova from the example, place this example in `.hatch/agents/nova/config.json`, replacing the model and URL with your own local endpoint.
+A dedicated named server serves one profile per process. For Nova from the CLI example, place this example in `.hatch/agents/nova/config.json`, replacing the model and URL with your own local endpoint.
 
 ~~~json
 {"models":[{"model":"your-model","baseURL":"http://127.0.0.1:8080/v1"}]}
@@ -62,12 +81,14 @@ $env:HATCH_SERVER_PORT = "58217"
 node server/start.mjs
 ~~~
 
-Use the same home and agent environment when running `node server/start.mjs pair Studio` in another shell. Connect to the matching origin following [server setup](server.md). Check **Settings → Agent profile**. The welcome screen and menus follow active modules. Profile creation and module changes are host CLI operations. A device cannot select an unrelated agent by changing a request parameter.
+Use the same home and agent environment when running `node server/start.mjs pair Studio` in another shell. Connect to the matching origin following [server setup](server.md). Check **Settings → Agent profile**. The welcome screen and menus follow active modules. Use the host CLI for subsequent module changes. A device cannot select an unrelated agent by changing a request parameter.
 
 For a second instance use a distinct port, private origin and device enrollment. Keep Google grants in the corresponding agent directory as `google-grant.json` and model credentials in the host environment referenced by `keyEnv`. Named servers ignore the default model, account and connector settings. An MCP feed requires both personal and MCP. Enabling a module still requires the appropriate source or tool approvals.
 
 The existing default server continues to use its original profile and settings. Profile isolation is an application boundary for one owner. Use separate OS accounts and directories for mutually untrusted operators. Secure each profile directory, including its configuration and lock files.
 
 ## Backup and recovery
+
+The default journal backup excludes wizard agents. Protect each agent directory separately. The private file `agent-directory.sqlite` in the parent directory maps wizard names, model choices, journal identities and device links. Keep it separate from portable journal exports. A restored journal alone does not recreate a wizard entry or grant device access.
 
 The agent manifest travels with the journal. [Backup and restore checks](reliability.md) preserve it and pause the recovered agent. Use a separate backup root for each profile. The default server timer covers its own journal only. When using the vault CLI for a named profile, set its `HATCH_SERVER_HOME` to the actual profile directory containing the journal. Pairing data, model credentials and provider configuration are separate. Reconnect trusted devices and review permissions before resuming.

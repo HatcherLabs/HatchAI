@@ -238,6 +238,52 @@ try {
   console.log(
     "Memory confirmed across devices and withdrawn from the open context.",
   );
+  const wizard = (page) => page.locator("#agentWizard");
+  const choose = (page, label) =>
+    wizard(page).getByText(label, { exact: true }).click();
+  const openAgents = async (page) => {
+    if (page === phone) {
+      await phone.click("#menu");
+      await tap(phone, "My agents");
+    } else
+      await pc
+        .locator("#sidebar")
+        .getByText("My agents", { exact: true })
+        .click();
+    await wizard(page).waitFor();
+  };
+  await openAgents(pc);
+  await choose(pc, "Create agent");
+  await choose(pc, "Media Creator");
+  await wizard(pc).getByLabel("Agent name").fill("Reel room");
+  await choose(pc, "Review agent");
+  await choose(pc, "Create agent");
+  await pc.locator(".welcome h1").filter({ hasText: "Reel room" }).waitFor();
+  assert.equal(await pc.locator("#recent button").count(), 0);
+  await send(pc, "Storyboard");
+  await openAgents(phone);
+  assert.doesNotMatch(await wizard(phone).innerText(), /Reel room/);
+  await openAgents(pc);
+  await choose(pc, "Link this agent to another device");
+  const joinCode = await wizard(pc).locator(".aw-code").innerText();
+  await choose(pc, "Done");
+  await choose(phone, "Enter an agent code");
+  await wizard(phone).getByLabel("Agent code").fill(joinCode);
+  await choose(phone, "Link agent");
+  await choose(phone, "Reel room");
+  await phone.locator(".welcome h1").filter({ hasText: "Reel room" }).waitFor();
+  await phone.click("#menu");
+  await tap(phone, "Storyboard");
+  await phone.locator(".answer").filter({ hasText: "OK Storyboard" }).waitFor();
+  await choose(pc, "Personal Assistant");
+  await pc
+    .locator(".welcome h1")
+    .filter({ hasText: "How can I help?" })
+    .waitFor();
+  assert.doesNotMatch(await pc.locator("#recent").innerText(), /Storyboard/);
+  console.log(
+    "Wizard linked an isolated agent to a second device and switched independently.",
+  );
   const registry = new Registry(join(env.HATCH_SERVER_HOME, "access.sqlite"));
   const id = registry.list().find((d) => d.label === "Android").id;
   registry.close();

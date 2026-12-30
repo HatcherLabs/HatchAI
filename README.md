@@ -6,7 +6,9 @@ HatchAI is a local-first personal AI assistant for Windows, Android and the CLI.
 
 ## Create a specialized agent
 
-Start with Personal Assistant, Solana Analyst, Media Creator, Developer or Custom. Each named agent has a separate journal, skills and permissions. Try a media profile offline with Node.js 24.12 or later.
+On Windows or Android, open **My agents → Create agent**. Pick Personal Assistant, Solana Analyst, Media Creator, Developer or Custom. Choose a name, a configured model and the modules you need. Each agent starts with its own journal, memory and permissions.
+
+Use the [Personal Server](docs/agents.md#create-and-switch-agents) to link an agent to another paired device. Windows also supports local agents. To try a media profile offline from the CLI, use Node.js 24.12 or later.
 
 ~~~sh
 node packages/cli/index.ts agent create nova media
@@ -33,7 +35,7 @@ The simulated read should recover in **two attempts**. The interrupted action sh
 
 ## HatchAI Personal Server
 
-Run the assistant on an always-on host and connect Windows, Android and browser clients to one profile. Pair devices individually, continue a conversation across screens and back up the journal. [Set up the personal server](docs/server.md) or try `npm run demo:server` without a model or account.
+Run the assistant on an always-on host and connect Windows, Android and browser clients. Pair devices individually, link selected agents, continue conversations across screens and back up each journal. [Set up the personal server](docs/server.md) or try `npm run demo:server` without a model or account.
 
 For always-on CPU inference and Windows and Android clients with mutual TLS, see [private server installation](docs/private-server.md).
 

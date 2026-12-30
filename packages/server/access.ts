@@ -128,6 +128,11 @@ export class Registry {
   revoke(id: string) {
     return !!this.db.prepare("DELETE FROM devices WHERE id=?").run(id).changes;
   }
+  active(id: string) {
+    return !!this.db
+      .prepare("SELECT 1 FROM devices WHERE id=? AND expires>?")
+      .get(id, this.now());
+  }
   close() {
     this.db.close();
   }

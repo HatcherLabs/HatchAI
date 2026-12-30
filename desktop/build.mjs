@@ -5,6 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import pngToIco from "png-to-ico";
 
 mkdirSync("ui", { recursive: true });
+copyFileSync("../packages/ui/agents.css", "ui/agents.css");
 for (const f of ["index.html", "style.css", "mark.svg"])
   copyFileSync("src/" + f, "ui/" + f);
 for (const subset of ["latin", "latin-ext"])

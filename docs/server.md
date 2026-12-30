@@ -1,6 +1,6 @@
 # HatchAI Personal Server
 
-The original profile remains the default. To serve a separate agent with its own device registry and model settings, follow [Connect a named agent](agents.md#connect-a-named-agent-to-windows-or-android).
+The original profile remains the default. Use [My agents](agents.md#create-and-switch-agents) to create and link additional agents on paired Windows and Android devices. Each device starts with access to the default profile. Additional journals need their own backups. To serve a separate agent with its own device registry and model settings, follow [Connect a named agent](agents.md#connect-a-named-agent-to-windows-or-android).
 
 Run one server per owner on a machine that stays online. Windows, Android and browsers can use the same conversations, memory, tasks, approvals and briefing. The service runs the native HatchEngine, keeps model keys on the host and polls enabled sources every five minutes even when clients close. Model requests still need a working inference endpoint. For use with the laptop off, put the model on the always-on host or configure a provider reachable from there.
 

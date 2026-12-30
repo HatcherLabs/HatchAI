@@ -7,6 +7,7 @@ import {
   type Tool,
 } from "../engine/index.ts";
 import { fingerprint } from "../core/index.ts";
+export { AgentDirectory } from "../agents/directory.ts";
 
 type Fields = Record<string, unknown>;
 function text(value: unknown) {
@@ -42,6 +43,9 @@ export class DesktopSession {
   }
   get profile() {
     return this.app.profile;
+  }
+  get identity() {
+    return this.app.memory.identity.agent;
   }
   get busy() {
     return !!this.active;

@@ -1,7 +1,11 @@
 import { skillEditor } from "../../packages/ui/skill-editor.js";
+import { agents as openAgents } from "../../packages/ui/agents.js";
+let activeAgent = sessionStorage.getItem("hatchAgent") || null,
+  agentEpoch = 0;
 import { describeStep, outcome } from "../../packages/ui/steps.js";
 import {
   createElement,
+  Users,
   PanelLeft,
   SquarePen,
   Search,
@@ -57,6 +61,7 @@ import {
 import { marked } from "marked";
 import purify from "dompurify";
 const icons = {
+  Users,
   PanelLeft,
   SquarePen,
   Search,
@@ -212,7 +217,7 @@ function dialog(title, ...nodes) {
       el("h2", "", title),
       ib("Close", () => modal.close(), "X"),
     ),
-    ...nodes,
+    ...nodes.filter(Boolean),
   );
   modal.setAttribute("aria-label", title);
   if (!modal.open) modal.showModal();
@@ -252,8 +257,10 @@ function confirmDo(title, message, fn, label = "Confirm") {
     ),
   );
 }
-async function call(method, args = {}) {
-  const res = await window.hatch.request(method, args);
+async function call(method, args = {}, agent = activeAgent) {
+  const epoch = agentEpoch;
+  const res = await window.hatch.request(method, args, agent);
+  if (epoch !== agentEpoch) throw Error("Agent changed");
   if (res.error) throw Error(res.error);
   return res.data;
 }
@@ -345,7 +352,47 @@ function theme(dark) {
   act("theme").replaceChildren(icon(dark ? "Sun" : "Moon"));
   call("theme", { dark }).catch(report);
 }
+const hasModule = (id) => state?.agent.modules.some((m) => m.id === id);
+function myAgents() {
+  ensureFree();
+  modal.close();
+  return openAgents({
+    api: call,
+    current: activeAgent || "default",
+    local: true,
+    dirty: !!(
+      input.value.trim() ||
+      attachment ||
+      [...drafts.values()].some((s) => s.trim())
+    ),
+    activate: async (id) => {
+      const next = id === "default" ? null : id;
+      const snapshot = await call("snapshot", {}, next);
+      const settings = await call("settings", {}, next);
+      ensureFree();
+      agentEpoch++;
+      activeAgent = next;
+      state = snapshot;
+      config = settings;
+      searchGeneration++;
+      thread = null;
+      drafts.clear();
+      input.value = "";
+      page.replaceChildren();
+      modal.replaceChildren();
+      runtime();
+      if (next) sessionStorage.setItem("hatchAgent", next);
+      else sessionStorage.removeItem("hatchAgent");
+      await openChat();
+    },
+  });
+}
 function sidebar() {
+  act("approvals").hidden = !hasModule("tools");
+  act("tasks").hidden = act("plan").hidden = !hasModule("tasks");
+  $("#start h1").textContent = state.agentLabel || "How can I help?";
+  act("settings").children[1].firstChild.textContent =
+    state.agentLabel || "Local profile";
   const list = $("#threads");
   list.replaceChildren();
   for (const t of state.threads) {
@@ -394,7 +441,9 @@ function update() {
   act("tools").setAttribute("aria-pressed", tools || memoryChat);
   act("tools").querySelector("span").textContent = memoryChat
     ? "Memory on"
-    : "Tools";
+    : hasModule("tools")
+      ? "Tools"
+      : "Memory";
   act("plan").setAttribute("aria-pressed", mode === "plan");
   act("tools").disabled = busy || mode === "plan";
   act("plan").disabled = busy;
@@ -719,7 +768,8 @@ function options(t = current()) {
         },
         "Pencil",
       ),
-      item("Permissions", t.repo, () => policy(t.id), "SlidersHorizontal"),
+      hasModule("tools") &&
+        item("Permissions", t.repo, () => policy(t.id), "SlidersHorizontal"),
       item(
         "Delete chat",
         "This includes related tasks and approvals.",
@@ -798,6 +848,14 @@ async function search() {
   await find();
 }
 function settings() {
+  if (activeAgent)
+    return dialog(
+      "Agent settings",
+      p(state.agentLabel + " · " + state.agent.name),
+      p("Model · " + config.model),
+      p(state.agent.modules.map((m) => m.name).join(", ") || "Core only"),
+      button("My agents", myAgents),
+    );
   const url = field(
       "API endpoint",
       config.managed ? "http://127.0.0.1:8080/v1" : config.baseURL,
@@ -891,10 +949,11 @@ async function policy(id) {
 function toolMenu() {
   if (mode === "plan") return;
   dialog(
-    "Tools",
-    p(
-      "Chat permissions apply when tools are enabled. Plans use the permitted list directly.",
-    ),
+    hasModule("tools") ? "Tools" : "Memory",
+    hasModule("tools") &&
+      p(
+        "Chat permissions apply when tools are enabled. Plans use the permitted list directly.",
+      ),
     item(
       memoryChat ? "Turn off memory" : "Chat with memory",
       "The local model receives up to 3 relevant notes and a summary of long chats. You confirm each suggestion.",
@@ -913,24 +972,26 @@ function toolMenu() {
       },
       "Brain",
     ),
-    item(
-      tools ? "Disable tools" : "Enable tools",
-      "UTC time and the calculator are allowed by default.",
-      () => {
-        memoryChat = false;
-        tools = !tools;
-        update();
-        modal.close();
-        input.focus();
-      },
-      "SlidersHorizontal",
-    ),
-    item(
-      "Edit permissions",
-      "For this chat",
-      async () => policy(await ensureThread()),
-      "ShieldCheck",
-    ),
+    hasModule("tools") &&
+      item(
+        tools ? "Disable tools" : "Enable tools",
+        "UTC time and the calculator are allowed by default.",
+        () => {
+          memoryChat = false;
+          tools = !tools;
+          update();
+          modal.close();
+          input.focus();
+        },
+        "SlidersHorizontal",
+      ),
+    hasModule("tools") &&
+      item(
+        "Edit permissions",
+        "For this chat",
+        async () => policy(await ensureThread()),
+        "ShieldCheck",
+      ),
   );
 }
 const memoryName = (m) => nameOf(m.key).replace(/^note\./, "");
@@ -1481,6 +1542,7 @@ async function init() {
     if (n.title) n.setAttribute("aria-label", n.title);
   });
   const handlers = {
+    agents: myAgents,
     new: () => openChat(),
     collapse: () => {
       document.body.classList.toggle("collapsed");
@@ -1548,7 +1610,7 @@ async function init() {
   document.addEventListener(
     "keydown",
     safe(async (e) => {
-      if (modal.open) return;
+      if (modal.open || document.getElementById("agentWizard")) return;
       if (e.ctrlKey && ["n", "k"].includes(e.key.toLowerCase())) {
         e.preventDefault();
         return e.key.toLowerCase() === "n" ? openChat() : search();
@@ -1568,7 +1630,14 @@ async function init() {
   if (localStorage.collapsed === "yes")
     document.body.classList.add("collapsed");
   theme(localStorage.theme === "dark");
-  config = await call("settings");
+  try {
+    config = await call("settings");
+  } catch (e) {
+    if (!activeAgent) throw e;
+    sessionStorage.removeItem("hatchAgent");
+    activeAgent = null;
+    config = await call("settings");
+  }
   runtime();
   await refresh();
   await openChat();

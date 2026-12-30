@@ -13,6 +13,7 @@ import { mobile } from "../packages/mobile/index.ts";
 import { Registry } from "../packages/server/access.ts";
 import { configuration } from "../mobile/config.mjs";
 import { Profiles } from "../packages/agents/profiles.ts";
+import { AgentDirectory } from "../packages/agents/directory.ts";
 
 process.umask(0o077);
 const [command = "serve", ...args] = process.argv.slice(2);
@@ -76,6 +77,18 @@ if (command === "serve") {
     lock.close();
   }
   for (const evt of ["SIGINT", "SIGTERM"]) process.on(evt, close);
+} else if (
+  command === "agent-code" &&
+  args.length === 1 &&
+  !profile &&
+  existsSync(join(home, "agent-directory.sqlite"))
+) {
+  const directory = new AgentDirectory(home);
+  try {
+    console.log(directory.operatorInvite(args[0]).code);
+  } finally {
+    directory.close();
+  }
 } else if (command === "backup" && args.length === 1) {
   await snapshot(home, args[0]);
   console.log("Journal verified", resolve(args[0], "journal.sqlite"));
@@ -113,7 +126,7 @@ if (command === "serve") {
   }
 } else {
   console.error(
-    "node server/start.mjs [serve | pair NAME | list | revoke ID | backup NEW_DIRECTORY | verify-backup DIRECTORY | maintain PRIVATE_ROOT | status | evaluate]",
+    "node server/start.mjs [serve | pair NAME | list | revoke ID | agent-code ID | backup NEW_DIRECTORY | verify-backup DIRECTORY | maintain PRIVATE_ROOT | status | evaluate]",
   );
   process.exitCode = 1;
 }

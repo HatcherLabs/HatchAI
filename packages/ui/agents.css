@@ -1,0 +1,323 @@
+#agentWizard {
+  --paper: var(--bg, var(--surface));
+  --copy: var(--fg, var(--ink));
+  --sub: var(--muted, var(--dim));
+  --active: var(--mint, var(--accent));
+  --wash: var(--hint, var(--tint));
+  --panel: var(--soft, var(--side));
+  color: var(--copy);
+  background: var(--paper);
+  width: min(500px, 94vw);
+  max-width: 100%;
+  max-height: min(86dvh, 790px);
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  margin: auto;
+  overflow: hidden;
+  font: inherit;
+  line-height: 1.42;
+  box-shadow: 0 24px 80px #09152a30;
+}
+#agentWizard[open] {
+  display: flex;
+  flex-direction: column;
+}
+#agentWizard::backdrop {
+  background: #12142170;
+}
+#agentWizard * {
+  box-sizing: border-box;
+}
+#agentWizard button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  min-height: 44px;
+  background: transparent;
+  color: inherit;
+  line-height: 1.35;
+  font-size: 15px;
+  cursor: pointer;
+  border: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 13px;
+  font-weight: 550;
+  white-space: normal;
+  width: 100%;
+}
+#agentWizard svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+#agentWizard .aw-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 14px 8px;
+  flex: none;
+}
+#agentWizard h2 {
+  flex: 1;
+  margin: 0;
+  padding: 0 0 0 10px;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.032em;
+  font-size: 22px;
+  line-height: 1.24;
+  font-weight: 660;
+  outline: none;
+}
+#agentWizard h3 {
+  margin: 18px 0 2px;
+  font-size: 16px;
+  letter-spacing: -0.015em;
+}
+#agentWizard .aw-icon {
+  width: 44px;
+  min-width: 44px;
+  justify-content: center;
+  border-radius: 50%;
+}
+#agentWizard .aw-icon + h2 {
+  padding: 0;
+}
+#agentWizard .aw-content {
+  padding: 2px 24px 14px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#agentWizard .aw-footer {
+  flex: none;
+  padding: 14px 24px 22px;
+  border-top: 1px solid var(--line);
+}
+#agentWizard .aw-footer:has(.aw-error:only-child:empty) {
+  display: none;
+}
+#agentWizard .aw-progress {
+  display: flex;
+  gap: 5px;
+  margin: 0 0 16px;
+}
+#agentWizard .aw-progress span {
+  height: 4px;
+  background: var(--line);
+  border-radius: 8px;
+  flex: 1;
+}
+#agentWizard .aw-progress span.filled {
+  background: var(--active);
+}
+#agentWizard .aw-choice,
+#agentWizard .aw-identity {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  min-height: 72px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 12px 8px;
+}
+#agentWizard .aw-choice[aria-current] {
+  background: var(--wash);
+  color: var(--active);
+}
+#agentWizard .aw-choice > svg {
+  width: 17px;
+  color: var(--sub);
+}
+#agentWizard .aw-choice[aria-current] > svg {
+  color: inherit;
+}
+#agentWizard .aw-symbol {
+  width: 44px;
+  height: 44px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: #d6f5eb;
+  color: #096a54;
+}
+#agentWizard .aw-symbol[data-kind="media"] {
+  background: #ffeadc;
+  color: #b24718;
+}
+#agentWizard .aw-symbol[data-kind="crypto.solana"] {
+  background: #eee7ff;
+  color: #7043c0;
+}
+#agentWizard .aw-symbol[data-kind="developer"] {
+  background: #dcecff;
+  color: #2658a3;
+}
+#agentWizard .aw-symbol[data-kind="custom"] {
+  background: var(--panel);
+  color: var(--copy);
+}
+#agentWizard .aw-symbol svg {
+  width: 24px;
+  height: 24px;
+}
+#agentWizard .aw-words {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#agentWizard strong {
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+#agentWizard .aw-identity strong {
+  font-size: 19px;
+}
+#agentWizard .aw-text,
+#agentWizard small {
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 420;
+  line-height: 1.42;
+  padding: 0;
+  margin: 0;
+}
+#agentWizard .aw-text {
+  font-size: 14px;
+  margin: 0 0 12px;
+}
+#agentWizard .aw-link {
+  color: var(--active);
+  justify-content: flex-start;
+  padding: 8px;
+  margin-top: 8px;
+}
+#agentWizard .aw-action {
+  background: var(--copy);
+  color: var(--paper);
+  padding: 13px 15px;
+  justify-content: center;
+  border-radius: 16px;
+  min-height: 48px;
+}
+#agentWizard .aw-error:not(:empty) {
+  font-size: 14px;
+  margin-bottom: 10px;
+  color: var(--danger, var(--red));
+}
+#agentWizard .aw-field {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  height: 48px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 8px 12px;
+  color: var(--copy);
+  margin: 7px 0 14px;
+  font-weight: 450;
+  text-overflow: ellipsis;
+}
+#agentWizard .aw-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 580;
+  margin: 0;
+}
+#agentWizard .aw-toggle {
+  display: flex;
+  align-items: center;
+  padding: 11px 0;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  cursor: pointer;
+}
+#agentWizard input[type="checkbox"] {
+  width: 21px;
+  height: 21px;
+  flex: none;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--active);
+}
+#agentWizard .aw-summary {
+  display: grid;
+  grid-template-columns: minmax(64px, 25%) 1fr;
+  gap: 14px 16px;
+  margin: 12px 0 20px;
+  border-block: 1px solid var(--line);
+  padding: 18px 0;
+  font-size: 14px;
+}
+#agentWizard dt {
+  color: var(--sub);
+}
+#agentWizard dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+#agentWizard .aw-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-align: center;
+  padding: 18px 8px;
+  margin: 18px 0;
+  border-radius: 16px;
+  color: var(--active);
+  background: var(--wash);
+  font-size: clamp(17px, 4vw, 23px);
+  user-select: text;
+  cursor: text;
+}
+#agentWizard :is(button, input, select):focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 2px;
+}
+#agentWizard[aria-busy="true"] button {
+  opacity: 0.6;
+  cursor: progress;
+}
+@media (hover: hover) {
+  #agentWizard button:not(.aw-action):hover {
+    background: var(--panel);
+  }
+  #agentWizard .aw-action:hover {
+    opacity: 0.9;
+  }
+}
+@media (max-width: 600px) {
+  #agentWizard {
+    width: 100%;
+    margin: auto 0 0;
+    border-radius: 24px 24px 0 0;
+    max-height: 92dvh;
+  }
+  #agentWizard .aw-content {
+    padding-inline: 20px;
+  }
+  #agentWizard .aw-footer {
+    padding: 12px 20px max(16px, env(safe-area-inset-bottom));
+  }
+  #agentWizard .aw-header {
+    padding: 10px 10px 6px;
+  }
+  #agentWizard .aw-choice {
+    gap: 12px;
+  }
+}

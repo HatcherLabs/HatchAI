@@ -10,8 +10,10 @@ import {
 import type { IncomingMessage } from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { DesktopSession } from "../desktop/index.ts";
+import { join, dirname } from "node:path";
+import type { ServerResponse } from "node:http";
+
+import { AgentDirectory, DesktopSession } from "../desktop/index.ts";
 import type { Model } from "../engine/index.ts";
 import { Metrics } from "../server/metrics.ts";
 import { backupHealth } from "../server/backup.ts";
@@ -40,6 +42,8 @@ const files = new Map([
   ["/", "text/html"],
   ["/skill-editor.js", "text/javascript"],
   ["/steps.js", "text/javascript"],
+  ["/agents.js", "text/javascript"],
+  ["/agents.css", "text/css"],
   ["/app.js", "text/javascript"],
   ["/app.css", "text/css"],
   ["/icon.png", "image/png"],
@@ -99,205 +103,120 @@ export async function mobile(config: Config) {
   )
     throw Error("Expected an HTTPS origin");
   const now = config.now ?? Date.now;
-  const routes = routing(
-    config.models.map((m) => m.name),
-    config.routing,
-  );
-  const host: DesktopSession = new DesktopSession(
-    config.path,
-    () => briefing.view().sources,
-    config.agentId,
-  );
-  const devices = new Devices(config.path, now);
-  const scoped = !host.profile || host.profile.id === config.agentId;
-  const personalFeeds = host.has("personal");
-  try {
-    if (scoped && host.has("mcp"))
-      for (const connector of config.mcp ?? []) host.mcp.register(connector);
-  } catch (error) {
-    devices.close();
-    await host.close();
-    throw error;
-  }
-  // The personal service holds an exclusive profile lease. Interrupted
-  // generation is never replayed automatically after restart.
-  if (config.registry) {
-    const { threads } = (await host.request("snapshot")) as {
-      threads: { id: string; running: string | null }[];
-    };
-    for (const { id, running } of threads)
-      if (running) await host.request("recover", { id, turn: running });
-  }
-  const metrics = new Metrics();
-  let evaluation:
-    Awaited<ReturnType<typeof evaluateAlerts>>["summary"] | undefined;
-  const briefing = new Briefing(
-    config.path,
-    scoped && personalFeeds
-      ? (config.sources ?? []).filter(
-          (s) => s.google || s.kind === "gmail" || host.has("mcp"),
-        )
-      : [],
-    () => host.paused,
-    () => new Date(now()),
-    undefined,
-    config.registry ? config.models[routes.draft] : undefined,
-    host.has("mcp") ? host.mcp.reads : undefined,
-    metrics,
-  );
+  let closing = false;
   const personal = config.registry
     ? new Registry(config.registry, now)
     : undefined;
-  const epoch = randomBytes(12).toString("hex");
-  let polls = 0,
-    closing = false,
-    active: string | undefined,
-    externalStop: AbortController | undefined,
-    activeScope = "";
-  const prepare = () =>
-    void briefing
-      .prepare(() => !host.busy && !active)
-      .then(() => {
-        polls++;
-      })
-      .catch(() => console.warn("Local suggestions unavailable"));
-  function revision() {
-    return [epoch, devices.version(), polls, Math.floor(now() / 60000)].join(
-      ".",
+
+  type Child = ReturnType<AgentDirectory["open"]>;
+  type Request = {
+    req: IncomingMessage;
+    res: ServerResponse;
+    json: (value: unknown, status?: number) => void;
+    auth: string;
+    scope: string;
+    device: ReturnType<Registry["identify"]>;
+    op: string;
+    p: Record<string, any>;
+    model: unknown;
+  };
+  async function runtime(config: Config, child?: Child) {
+    const routes = routing(
+      config.models.map((m) => m.name),
+      config.routing,
     );
-  }
-  let origin = "",
-    session = "",
-    until = 0,
-    code = "",
-    expires = 0,
-    attempts = 0;
-  function pair(revoke = true) {
-    if (personal) throw Error("Use the local server pair command");
-    if (revoke) devices.revoke();
-    if (session) {
-      void host.request("stop");
-      briefing.cancelDrafts();
-      if (host.has("mcp")) host.mcp.interrupt();
-    }
-    session = "";
-    code = randomBytes(6).toString("hex");
-    expires = now() + 300000;
-    attempts = 0;
-    config.onCode!(code);
-  }
-  function valid(token: string | undefined, scope: string) {
-    if (closing) return false;
-    if (personal) return !!personal.identify(scope, token);
-    return !!session && token === "Bearer " + session && now() < until;
-  }
-  const server = listener(config.tls, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader(
-      "Content-Security-Policy",
-      "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'",
+    const host: DesktopSession = new DesktopSession(
+      config.path,
+      () => briefing.view().sources,
+      config.agentId,
     );
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    function json(value: unknown, status = 200) {
-      res.writeHead(status, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(value ?? null));
+    if (child && host.identity !== child.identity) {
+      await host.close();
+      throw Error("Agent identity changed");
     }
+    const devices = new Devices(config.path, now);
+    const scoped = !host.profile || host.profile.id === config.agentId;
+    const personalFeeds = host.has("personal");
     try {
-      if (!origin || req.headers.host !== new URL(origin).host)
-        return json(null, 403);
-      const scope = deviceScope(origin, req.socket, config.tls);
-      const path = req.url || "";
-      if (personal && req.method === "GET" && path === "/healthz")
-        return json({ ok: true });
-      if (req.method === "POST" && path === "/alerts") {
-        if (!personalFeeds) return json(null, 403);
-        const auth = req.headers.authorization;
-        if (personal) {
-          const id =
-            auth?.startsWith("Bearer ") &&
-            personal.alertDevice(scope, auth.slice(7));
-          return id
-            ? json({ count: briefing.claimNotifications(id) })
-            : json(null, 401);
-        }
-        if (
-          !auth?.startsWith("Bearer ") ||
-          !devices.accepts("alerts", origin, auth.slice(7))
-        )
-          return json(null, 401);
-        return json({ count: briefing.claimNotifications() });
-      }
-      if (req.method === "GET" && files.has(path)) {
-        const data = readFileSync(
-          path === "/steps.js" || path === "/skill-editor.js"
-            ? join(config.assets, "../../packages/ui", path.slice(1))
-            : join(config.assets, path === "/" ? "index.html" : path.slice(1)),
-        );
-        res.writeHead(200, {
-          "Content-Type": files.get(path) + "; charset=utf-8",
-        });
-        res.end(data);
-        return;
-      }
-      if (
-        req.method !== "POST" ||
-        path !== "/api" ||
-        req.headers.origin !== origin ||
-        req.headers["content-type"] !== "application/json"
-      )
-        return json(null, 403);
-      const { op, p = {}, model = 0 } = await body(req);
-      const cookie = (key: string, age: number) =>
-        res.setHeader(
-          "Set-Cookie",
-          "__Host-HatchDevice=" +
-            key +
-            "; Path=/; Max-Age=" +
-            age +
-            "; SameSite=Strict; Secure; HttpOnly",
-        );
-      if (op === "resume") {
-        const key = req.headers.cookie
-          ?.split(/;\s*/)
-          .find((x) => x.startsWith("__Host-HatchDevice="))
-          ?.split("=")[1];
-        if (personal) {
-          const session = personal.resume(scope, key);
-          return session ? json({ session }) : json(null, 401);
-        }
-        if (!config.origin || !devices.accepts("owner", origin, key))
-          return json(null, 401);
-        code = "";
-        session = randomBytes(32).toString("base64url");
-        until = now() + 86400000;
-        return json({ session });
-      }
-      if (op === "pair") {
-        if (personal) {
-          const grant = personal.pair(scope, p.code, p.remember === true);
-          if (!grant) return json(null, 401);
-          if (config.origin) cookie(grant.cookie, grant.cookie ? 2592000 : 0);
-          return json({ session: grant.session });
-        }
-        if (!code || now() >= expires || attempts >= 8 || code !== p.code) {
-          attempts++;
-          return json(null, 401);
-        }
-        devices.revoke();
-        if (config.origin) {
-          if (p.remember === true)
-            cookie(devices.issue("owner", origin), 2592000);
-          else cookie("", 0);
-        }
-        code = "";
-        session = randomBytes(32).toString("base64url");
-        until = now() + 86400000;
-        return json({ session });
-      }
-      const auth = req.headers.authorization;
-      const device = personal?.identify(scope, auth);
-      if (personal ? !device : !valid(auth, scope)) return json(null, 401);
+      if (scoped && host.has("mcp"))
+        for (const connector of config.mcp ?? []) host.mcp.register(connector);
+    } catch (error) {
+      devices.close();
+      await host.close();
+      throw error;
+    }
+    // The personal service holds an exclusive profile lease. Interrupted
+    // generation is never replayed automatically after restart.
+    if (config.registry) {
+      const { threads } = (await host.request("snapshot")) as {
+        threads: { id: string; running: string | null }[];
+      };
+      for (const { id, running } of threads)
+        if (running) await host.request("recover", { id, turn: running });
+    }
+    const metrics = new Metrics();
+    let evaluation:
+      Awaited<ReturnType<typeof evaluateAlerts>>["summary"] | undefined;
+    const briefing = new Briefing(
+      config.path,
+      scoped && personalFeeds
+        ? (config.sources ?? []).filter(
+            (s) => s.google || s.kind === "gmail" || host.has("mcp"),
+          )
+        : [],
+      () => host.paused,
+      () => new Date(now()),
+      undefined,
+      config.registry ? config.models[routes.draft] : undefined,
+      host.has("mcp") ? host.mcp.reads : undefined,
+      metrics,
+    );
+
+    const epoch = randomBytes(12).toString("hex");
+    let polls = 0,
+      active: string | undefined,
+      externalStop: AbortController | undefined,
+      activeScope = "";
+    const prepare = () =>
+      void briefing
+        .prepare(() => !host.busy && !active)
+        .then(() => {
+          polls++;
+        })
+        .catch(() => console.warn("Local suggestions unavailable"));
+    function revision() {
+      return [epoch, devices.version(), polls, Math.floor(now() / 60000)].join(
+        ".",
+      );
+    }
+
+    const monitor = personal
+      ? setInterval(() => {
+          if (active && !valid(active, activeScope)) void host.request("stop");
+        }, 1000)
+      : undefined;
+    const check = () =>
+      briefing
+        .poll()
+        .then(() => {
+          polls++;
+          prepare();
+        })
+        .catch(() => console.warn("Briefing unavailable"));
+    if (personalFeeds) void check();
+    const timer = personalFeeds ? setInterval(check, 300000) : undefined;
+
+    async function handle({
+      req,
+      res,
+      json,
+      auth,
+      scope,
+      device,
+      op,
+      p,
+      model,
+    }: Request) {
       if (typeof op !== "string") return json(null, 400);
       if (
         (op.startsWith("mcp") && !host.has("mcp")) ||
@@ -339,13 +258,9 @@ export async function mobile(config: Config) {
         });
       }
       if (op === "sync" && personal) return json({ revision: revision() });
-      if (op === "logout") {
-        if (device) personal!.revoke(device.id);
-        else pair();
-        if (config.origin) cookie("", 0);
-        return json(true);
-      }
+
       if (op === "notifications") {
+        if (child) return json(null, 403);
         if (p.enabled === false) {
           if (device) personal!.notifications(scope, device.id, false);
           else devices.revoke(true);
@@ -463,7 +378,13 @@ export async function mobile(config: Config) {
         return json({
           ...((await host.request("snapshot")) as object),
           routes,
-          notifications: device ? !!device.notifications : devices.enabled(),
+          workspace: !!directory,
+          agentLabel: child?.label,
+          notifications: child
+            ? false
+            : device
+              ? !!device.notifications
+              : devices.enabled(),
           server: device
             ? {
                 device: device.label,
@@ -537,6 +458,237 @@ export async function mobile(config: Config) {
         res.off("close", cancel);
         active = undefined;
       }
+    }
+    return {
+      handle,
+      host,
+      devices,
+      briefing,
+      personalFeeds,
+      async close() {
+        clearInterval(monitor);
+        clearInterval(timer);
+        devices.close();
+        briefing.close();
+        await host.close();
+      },
+    };
+  }
+  const root = await runtime(config);
+  const { host, devices, briefing, personalFeeds } = root;
+  const directory =
+    personal && !host.profile && config.path !== ":memory:"
+      ? new AgentDirectory(dirname(config.path), now)
+      : undefined;
+  const children = new Map<string, ReturnType<typeof runtime>>();
+  async function cleanup() {
+    await Promise.allSettled([
+      root.close(),
+      ...[...children.values()].map(async (r) => (await r).close()),
+    ]);
+    directory?.close();
+    personal?.close();
+  }
+  let origin = "",
+    session = "",
+    until = 0,
+    code = "",
+    expires = 0,
+    attempts = 0;
+  function pair(revoke = true) {
+    if (personal) throw Error("Use the local server pair command");
+    if (revoke) devices.revoke();
+    if (session) {
+      void host.request("stop");
+      for (const child of children.values())
+        void child.then((r) => r.host.request("stop"));
+      briefing.cancelDrafts();
+      if (host.has("mcp")) host.mcp.interrupt();
+    }
+    session = "";
+    code = randomBytes(6).toString("hex");
+    expires = now() + 300000;
+    attempts = 0;
+    config.onCode!(code);
+  }
+  function valid(token: string | undefined, scope: string) {
+    if (closing) return false;
+    if (personal) return !!personal.identify(scope, token);
+    return !!session && token === "Bearer " + session && now() < until;
+  }
+  const server = listener(config.tls, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'",
+    );
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    function json(value: unknown, status = 200) {
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(value ?? null));
+    }
+    try {
+      if (!origin || req.headers.host !== new URL(origin).host)
+        return json(null, 403);
+      const scope = deviceScope(origin, req.socket, config.tls);
+      const path = req.url || "";
+      if (personal && req.method === "GET" && path === "/healthz")
+        return json({ ok: true });
+      if (req.method === "POST" && path === "/alerts") {
+        if (!personalFeeds) return json(null, 403);
+        const auth = req.headers.authorization;
+        if (personal) {
+          const id =
+            auth?.startsWith("Bearer ") &&
+            personal.alertDevice(scope, auth.slice(7));
+          return id
+            ? json({ count: briefing.claimNotifications(id) })
+            : json(null, 401);
+        }
+        if (
+          !auth?.startsWith("Bearer ") ||
+          !devices.accepts("alerts", origin, auth.slice(7))
+        )
+          return json(null, 401);
+        return json({ count: briefing.claimNotifications() });
+      }
+      if (req.method === "GET" && files.has(path)) {
+        const data = readFileSync(
+          [
+            "/steps.js",
+            "/skill-editor.js",
+            "/agents.js",
+            "/agents.css",
+          ].includes(path)
+            ? join(config.assets, "../../packages/ui", path.slice(1))
+            : join(config.assets, path === "/" ? "index.html" : path.slice(1)),
+        );
+        res.writeHead(200, {
+          "Content-Type": files.get(path) + "; charset=utf-8",
+        });
+        res.end(data);
+        return;
+      }
+      if (
+        req.method !== "POST" ||
+        path !== "/api" ||
+        req.headers.origin !== origin ||
+        req.headers["content-type"] !== "application/json"
+      )
+        return json(null, 403);
+      const { op, p = {}, model = 0, agent = null } = await body(req);
+      const cookie = (key: string, age: number) =>
+        res.setHeader(
+          "Set-Cookie",
+          "__Host-HatchDevice=" +
+            key +
+            "; Path=/; Max-Age=" +
+            age +
+            "; SameSite=Strict; Secure; HttpOnly",
+        );
+      if (op === "resume") {
+        const key = req.headers.cookie
+          ?.split(/;\s*/)
+          .find((x) => x.startsWith("__Host-HatchDevice="))
+          ?.split("=")[1];
+        if (personal) {
+          const session = personal.resume(scope, key);
+          return session ? json({ session }) : json(null, 401);
+        }
+        if (!config.origin || !devices.accepts("owner", origin, key))
+          return json(null, 401);
+        code = "";
+        session = randomBytes(32).toString("base64url");
+        until = now() + 86400000;
+        return json({ session });
+      }
+      if (op === "pair") {
+        if (personal) {
+          const grant = personal.pair(scope, p.code, p.remember === true);
+          if (!grant) return json(null, 401);
+          if (config.origin) cookie(grant.cookie, grant.cookie ? 2592000 : 0);
+          return json({ session: grant.session });
+        }
+        if (!code || now() >= expires || attempts >= 8 || code !== p.code) {
+          attempts++;
+          return json(null, 401);
+        }
+        devices.revoke();
+        if (config.origin) {
+          if (p.remember === true)
+            cookie(devices.issue("owner", origin), 2592000);
+          else cookie("", 0);
+        }
+        code = "";
+        session = randomBytes(32).toString("base64url");
+        until = now() + 86400000;
+        return json({ session });
+      }
+      const auth = req.headers.authorization;
+      const device = personal?.identify(scope, auth);
+      if (personal ? !device : !valid(auth, scope)) return json(null, 401);
+
+      if (typeof op !== "string" || !auth) return json(null, 400);
+      if (op === "logout") {
+        if (device) personal!.revoke(device.id);
+        else pair();
+        if (config.origin) cookie("", 0);
+        return json(true);
+      }
+
+      const owner = device?.id;
+      if (directory && owner && personal) {
+        if (op === "agentList")
+          return json(directory.list(owner, config.models, true));
+        if (op === "agentCreate")
+          return json(directory.create(owner, p, config.models));
+        if (op === "agentInvite") return json(directory.invite(owner, p.id));
+        if (op === "agentLink")
+          return json(
+            directory.link(owner, p.code, (id) => personal.active(id)),
+          );
+      }
+      let target = root;
+      if (agent !== null) {
+        if (!directory || !owner) return json(null, 403);
+        try {
+          const child = directory.open(owner, agent, config.models);
+          let pending = children.get(child.id);
+          if (!pending) {
+            pending = runtime(
+              {
+                ...config,
+                path: child.path,
+                agentId: child.id,
+                models: [config.models[child.model]],
+                mcp: [],
+                sources: [],
+                routing: undefined,
+                backupHome: dirname(child.path),
+              },
+              child,
+            );
+            children.set(child.id, pending);
+            pending.catch(() => children.delete(child.id));
+          }
+          target = await pending;
+        } catch {
+          return json(null, 403);
+        }
+        if (!valid(auth, scope)) return json(null, 401);
+      }
+      return await target.handle({
+        req,
+        res,
+        json,
+        auth,
+        scope,
+        device,
+        op,
+        p,
+        model,
+      });
     } catch {
       if (!res.headersSent) json(null, 400);
       else res.end();
@@ -550,10 +702,7 @@ export async function mobile(config: Config) {
       resolve,
     );
   }).catch(async (e) => {
-    personal?.close();
-    devices.close();
-    briefing.close();
-    await host.close();
+    await cleanup();
     throw e;
   });
   const address = server.address();
@@ -563,39 +712,20 @@ export async function mobile(config: Config) {
     : "http://127.0.0.1:" + address.port;
   origin = config.origin ?? url;
   if (!personal) pair(false);
-  const monitor = personal
-    ? setInterval(() => {
-        if (active && !valid(active, activeScope)) void host.request("stop");
-      }, 1000)
-    : undefined;
-  const check = () =>
-    briefing
-      .poll()
-      .then(() => {
-        polls++;
-        prepare();
-      })
-      .catch(() => console.warn("Briefing unavailable"));
-  if (personalFeeds) void check();
-  const timer = personalFeeds ? setInterval(check, 300000) : undefined;
+
   return {
     url,
     origin,
     pair,
     async close() {
       closing = true;
-      clearInterval(monitor);
-      clearInterval(timer);
       session = "";
       code = "";
       const closed = new Promise<void>((resolve) =>
         server.close(() => resolve()),
       );
       server.closeAllConnections();
-      personal?.close();
-      devices.close();
-      briefing.close();
-      await host.close();
+      await cleanup();
       await closed;
     },
   };

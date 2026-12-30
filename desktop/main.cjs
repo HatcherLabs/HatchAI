@@ -14,7 +14,9 @@ const {
   mkdirSync,
 } = require("node:fs");
 const { pathToFileURL } = require("node:url");
-const { DesktopSession, httpModel } = require("./engine.cjs");
+const { DesktopSession, httpModel, AgentDirectory } = require("./engine.cjs");
+const agents = new Map();
+let directory;
 const { localModel } = require("./local.cjs");
 
 app.setName("HatchAI");
@@ -36,14 +38,14 @@ let win,
 function emit(event) {
   if (win && !win.isDestroyed()) win.webContents.send("hatch:event", event);
 }
-function settings() {
+function settings(choice = options) {
   return {
-    baseURL: options.baseURL,
-    model: options.model,
-    hasKey: !!options.key,
+    baseURL: choice.baseURL,
+    model: choice.model,
+    hasKey: !!choice.key,
     local: !!runner,
-    managed: options === runner?.options,
-    status: options === runner?.options ? status : "external",
+    managed: choice === runner?.options,
+    status: choice === runner?.options ? status : "external",
   };
 }
 function setModel(input) {
@@ -67,8 +69,37 @@ function setModel(input) {
   if (local) runner.ready().catch(() => {});
   return settings();
 }
-async function request(method, p = {}) {
-  if (method === "settings") return settings();
+async function request(method, p = {}, active = null) {
+  const choices = [
+    options,
+    ...(runner && options !== runner.options ? [runner.options] : []),
+  ].filter((c) => c.model);
+  const targets = choices.map((c) => ({ name: c.model, endpoint: c.baseURL }));
+  if (method === "agentList") return directory.list("local", targets, false);
+  if (method === "agentCreate") return directory.create("local", p, targets);
+  const id = active;
+  if (id === null) {
+    return dispatch(method, p, host, options);
+  }
+  const agent = directory.open("local", id, targets);
+  let selected = agents.get(id);
+  if (!selected) {
+    selected = new DesktopSession(agent.path, undefined, agent.id);
+    if (selected.identity !== agent.identity) {
+      await selected.close();
+      throw Error("Agent identity changed");
+    }
+    agents.set(id, selected);
+  }
+
+  if (method === "configure")
+    throw Error("Change the model from the default profile");
+  return dispatch(method, p, selected, choices[agent.model], agent.label);
+}
+async function dispatch(method, p, host, options, label) {
+  if (method === "settings") return settings(options);
+  if (method === "snapshot")
+    return { ...(await host.request("snapshot")), agentLabel: label };
   if (method === "configure") return setModel(p);
   if (method === "theme") {
     if (process.platform === "win32")
@@ -172,6 +203,7 @@ async function launch() {
     process.env.HATCH_DESKTOP_HOME || cfg.home || join(root, "profile");
   mkdirSync(home, { recursive: true, mode: 0o700 });
   host = new DesktopSession(join(home, "journal.sqlite"));
+  directory = new AgentDirectory(home);
   if (cfg.executable && cfg.weights)
     runner = localModel(cfg, (value) => {
       status = value;
@@ -192,7 +224,7 @@ async function launch() {
     (web, permission, respond) => respond(false),
   );
   session.defaultSession.setPermissionCheckHandler(() => false);
-  ipcMain.handle("hatch:request", async (event, method, p) => {
+  ipcMain.handle("hatch:request", async (event, method, p, active) => {
     if (
       !win ||
       event.senderFrame !== win.webContents.mainFrame ||
@@ -200,7 +232,7 @@ async function launch() {
     )
       throw Error("Invalid window");
     try {
-      return { data: await request(method, p) };
+      return { data: await request(method, p, active) };
     } catch (e) {
       return { error: e.message || "HatchAI error" };
     }
@@ -279,7 +311,11 @@ else {
     quitting = true;
     event.preventDefault();
     runner?.close();
-    Promise.resolve(host?.close()).finally(() => app.quit());
+    directory?.close();
+    Promise.allSettled([
+      host?.close(),
+      ...[...agents.values()].map((a) => a.close()),
+    ]).finally(() => app.quit());
   });
   app
     .whenReady()

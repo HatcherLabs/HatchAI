@@ -63,8 +63,9 @@ export class Profiles {
       .map((x) => this.show(x.name))
       .sort((a, b) => a.id.localeCompare(b.id));
   }
-  create(id: string, preset: string) {
-    const active = resolveModules(template(preset).modules);
+  create(id: string, preset: string, selected?: readonly string[]) {
+    const defaults = template(preset);
+    const active = resolveModules(selected ?? defaults.modules);
     agentId(id);
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     const dir = this.folder(id);

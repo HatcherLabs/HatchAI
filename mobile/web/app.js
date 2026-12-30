@@ -1,4 +1,7 @@
 import { skillEditor } from "./skill-editor.js";
+import { agents } from "./agents.js";
+let activeAgent = sessionStorage.getItem("hatchAgent") || null,
+  agentEpoch = 0;
 import { describeStep, outcome } from "./steps.js";
 const $ = (q) => document.querySelector(q),
   chat = $("#chat"),
@@ -7,6 +10,8 @@ const $ = (q) => document.querySelector(q),
   panel = $("#body"),
   send = $("#send");
 const paths = {
+  agents:
+    "M12 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2M3 4v5M.5 6.5h5",
   menu: "M3 7h18M3 16h12",
   new: "M14 4H5q-2 0-2 2v13q0 2 2 2h13q2 0 2-2v-8M9 15l1-4L19 2l3 3-9 9Z",
   down: "M6 9l6 6 6-6",
@@ -64,6 +69,9 @@ let android,
   openDigest = false;
 function onAndroid(message) {
   if (message === "open") {
+    if (activeAgent) {
+      return toast("Open the default agent to view this briefing.");
+    }
     openDigest = true;
     if (state && token && !busy) {
       openDigest = false;
@@ -166,24 +174,48 @@ const close = () => sheet.close();
 function reset() {
   token = "";
   sessionStorage.removeItem("hatch");
+  sessionStorage.removeItem("hatchAgent");
   location.reload();
 }
-async function api(op, p = {}, stream, signal) {
+async function api(op, p = {}, stream, signal, agent = activeAgent) {
+  const epoch = agentEpoch;
   const res = await fetch("/api", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: "Bearer " + token,
     },
-    body: JSON.stringify({ op, p, model }),
+    body: JSON.stringify({
+      op,
+      p,
+      model: agent !== activeAgent ? "auto" : model,
+      agent,
+    }),
     signal,
   });
   if (res.status === 401 && op !== "pair" && op !== "resume") {
     reset();
     throw Error();
   }
+  if (epoch !== agentEpoch) throw Error("Agent changed");
+  if (
+    res.status === 403 &&
+    op === "snapshot" &&
+    agent === activeAgent &&
+    activeAgent &&
+    !state
+  ) {
+    sessionStorage.removeItem("hatchAgent");
+    activeAgent = null;
+    toast("Agent unavailable. Opened the default profile.");
+    return api("snapshot");
+  }
   if (!res.ok) throw Error();
-  if (!stream) return res.json();
+  if (!stream) {
+    const result = await res.json();
+    if (epoch !== agentEpoch) throw Error("Agent changed");
+    return result;
+  }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let partial = "",
     done = false;
@@ -215,8 +247,39 @@ function ranked() {
     );
 }
 const hasModule = (id) => state.agent.modules.some((m) => m.id === id);
+function myAgents() {
+  if (busy || requesting) return;
+  close();
+  return agents({
+    api,
+    current: activeAgent || "default",
+    dirty: !!prompt.value.trim(),
+    activate: async (id) => {
+      const next = id === "default" ? null : id;
+      const snapshot = await api("snapshot", {}, undefined, undefined, next);
+      if (busy || requesting) throw Error("Busy");
+      agentEpoch++;
+      activeAgent = next;
+      state = snapshot;
+      model = "auto";
+      thread = undefined;
+      mode = "";
+      lastRevision = undefined;
+      offline = false;
+      $("#sidebar").hidden = true;
+      $("#sidebar nav").replaceChildren();
+      $("#recent").replaceChildren();
+      panel.replaceChildren();
+      $("#toast").hidden = true;
+      if (next) sessionStorage.setItem("hatchAgent", next);
+      else sessionStorage.removeItem("hatchAgent");
+      await openChat();
+    },
+  });
+}
 function navigation() {
   return [
+    state.workspace && btn("My agents", myAgents, "agents"),
     hasModule("personal") && btn("Daily briefing", inbox, "mail"),
     btn("Skills", skillMenu, "spark"),
     hasModule("tasks") && btn("Tasks", tasks, "plan"),
@@ -240,7 +303,7 @@ function sidebar() {
   }
   $("#connection").textContent = offline
     ? "Reconnecting…"
-    : "Personal Server · " + state.server.device;
+    : (state.agentLabel || "Personal Server") + " · " + state.server.device;
   $("#recent").replaceChildren(
     ...state.threads.map((t) =>
       btn(
@@ -260,7 +323,8 @@ function update() {
   $("#model").replaceChildren(
     el(
       "span",
-      (model === "auto" && state.models.length > 1 ? "Auto · " : "") + m.name,
+      state.agentLabel ||
+        (model === "auto" && state.models.length > 1 ? "Auto · " : "") + m.name,
     ),
     icon("down"),
   );
@@ -321,7 +385,8 @@ async function boot() {
   $("#gate").hidden = true;
   $("#app").hidden = false;
   await openChat();
-  if (!state.notifications && nativeEnabled) android?.postMessage("disable");
+  if (!activeAgent && !state.notifications && nativeEnabled)
+    android?.postMessage("disable");
   if (openDigest) {
     openDigest = false;
     await inbox();
@@ -554,10 +619,19 @@ function renderTurns(turns) {
       );
     area.append(
       logo,
-      el("h1", state.agent.revision ? state.agent.name : "How can I help?"),
+      el(
+        "h1",
+        state.agentLabel ||
+          (state.agent.revision ? state.agent.name : "How can I help?"),
+      ),
     );
     if (state.agent.revision)
-      area.append(el("small", "Agent · " + state.agent.id));
+      area.append(
+        el(
+          "small",
+          state.agentLabel ? state.agent.name : "Agent · " + state.agent.id,
+        ),
+      );
     area.append(actions);
     chat.append(area);
   }
@@ -1992,7 +2066,7 @@ function agentDetails() {
       ),
       ...agent.modules.map((m) => box(m.name + "\n" + m.description)),
       note(
-        "Enabling a module does not grant account access. Manage named profiles from the host CLI.",
+        "Enabling a module does not grant account access. Manage modules on the host.",
       ),
     ],
     settings,
@@ -2023,7 +2097,7 @@ function settings() {
           "\nAccess until " +
           new Date(state.server.expires).toLocaleString("en-US"),
       ),
-    hasModule("personal") && notificationButton(),
+    !activeAgent && hasModule("personal") && notificationButton(),
     hasModule("personal") &&
       android &&
       nativeEnabled &&
@@ -2177,6 +2251,7 @@ async function sync() {
     if (sheet.open) $("#historySearch")?.dispatchEvent(new Event("input"));
     lastRevision = revision;
   } catch {
+    if (changed()) return;
     if (!offline && token) {
       offline = true;
       sidebar();
