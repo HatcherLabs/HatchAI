@@ -83,7 +83,7 @@ On a dedicated trusted HTTPS origin only, the pairing screen offers to remember 
 
 ## Verify
 
-Run `npm run demo:proactive`, `node --test test/proactive.test.ts` and the [mobile tests](mobile.md#tests). These use synthetic data. For Android, enable notifications on a paired test profile, enable a fixture source outside quiet hours, leave the app and verify a single generic alert. Disable notifications and confirm the scheduled jobs are removed.
+Run `npm run demo:proactive`, `node --test test/proactive.test.ts` and the [mobile tests](mobile.md#tests). These use synthetic data. Use the [Android alert checklist](android-alerts.md) for screen-off delivery, reconnects, quiet hours, snoozing, duplicate checks and logout.
 
 ## Google on the Personal Server
 

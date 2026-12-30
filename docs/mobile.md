@@ -88,3 +88,5 @@ Open **Skills → My skills** to [create a skill, compare versions and activate 
 ## Tests
 
 Run `npm test` and `npm run demo:mobile` for offline host checks. Use `node mobile/gmail/check.mjs` after installing the optional adapter for a simulated OAuth callback. Run `npm ci --prefix desktop --ignore-scripts`, install Playwright Chromium with `npm exec --prefix desktop -- playwright install chromium` or set `CHROMIUM_PATH` to a compatible executable, then run `npm run test:mobile`. The mobile UI test uses an isolated fixture with a local MCP server. Android compilation and emulator tests are separate from the Node CI job.
+
+Use the [Android alert checklist](android-alerts.md) to record background delivery and reconnect behavior on a disposable phone profile.
