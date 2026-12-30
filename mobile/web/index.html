@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ro">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -18,40 +18,36 @@
     <section id="gate">
       <img src="/icon.png" alt="" width="90" height="90" />
       <h1>HatchAI</h1>
-      <p>Introdu codul de asociere generat pe gazda ta.</p>
+      <p>Enter the pairing code from your host.</p>
       <form id="pair">
         <label id="rememberLabel" hidden
-          ><input type="checkbox" id="rememberDevice" />Ține minte acest
-          dispozitiv 30 de zile</label
+          ><input type="checkbox" id="rememberDevice" />Remember this device for
+          30 days</label
         >
         <input
           id="code"
-          aria-label="Cod de asociere"
+          aria-label="Pairing code"
           autocomplete="one-time-code"
-          placeholder="Cod de asociere"
+          placeholder="Pairing code"
           autocapitalize="off"
           spellcheck="false"
           maxlength="16"
           required
-        /><button class="primary">Conectează</button>
+        /><button class="primary">Connect</button>
       </form>
-      <small
-        >Codul este valabil 5 minute. Asociază doar un dispozitiv
-        personal.</small
-      >
+      <small>The code expires in 5 minutes. Only pair your own device.</small>
     </section>
     <aside id="sidebar" hidden>
       <strong>HatchAI</strong>
       <small id="connection" role="status"></small>
-      <nav aria-label="Acces rapid"></nav>
-      <small>Conversații</small>
+      <nav aria-label="Quick access"></nav>
+      <small>Chats</small>
       <div id="recent"></div>
     </aside>
     <div id="app" hidden>
       <header>
-        <button id="menu" aria-label="Meniu"></button
-        ><button id="model"></button
-        ><button id="new" aria-label="Conversație nouă"></button>
+        <button id="menu" aria-label="Menu"></button><button id="model"></button
+        ><button id="new" aria-label="New chat"></button>
       </header>
       <main id="chat"></main>
       <footer>
@@ -59,24 +55,24 @@
         <form id="composer">
           <textarea
             id="prompt"
-            aria-label="Mesaj"
-            placeholder="Întreabă HatchAI"
+            aria-label="Message"
+            placeholder="Ask HatchAI"
             rows="1"
             maxlength="12000"
           ></textarea>
           <div class="row">
-            <button id="plus" type="button" aria-label="Opțiuni"></button
+            <button id="plus" type="button" aria-label="Options"></button
             ><button id="mode" type="button"></button
-            ><button class="circle" aria-label="Trimite" id="send"></button>
+            ><button class="circle" aria-label="Send" id="send"></button>
           </div>
         </form>
       </footer>
     </div>
     <dialog id="sheet" aria-labelledby="heading">
       <div class="row">
-        <button id="back" aria-label="Înapoi"></button>
+        <button id="back" aria-label="Back"></button>
         <h2 id="heading"></h2>
-        <button id="close" aria-label="Închide"></button>
+        <button id="close" aria-label="Close"></button>
       </div>
       <div id="body"></div>
     </dialog>

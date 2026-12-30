@@ -18,8 +18,8 @@ npm.cmd run demo:memory
 
 ## What to look for
 
-1. Under `First draft`, the reply to sample issue 42 starts with “Mulțumesc”. The demo remembered Romanian as the reply language.
-2. Under `After restart and approval`, the demo has reopened the same database and approved a rule to ignore issue 42. Look for `"status": "ignored"` followed by `"status": "done"`. Issue 43 still gets a Romanian draft.
-3. Under `After forgetting the language preference`, the next draft starts with “Thanks”.
+1. Under `First draft`, the reply to sample issue 42 starts with “Could you”. The demo remembered a preference for brief replies.
+2. Under `After restart and approval`, the demo has reopened the same database and approved a rule to ignore issue 42. Look for `"status": "ignored"` followed by `"status": "done"`. Issue 43 still gets a brief draft.
+3. Under `After forgetting the style preference`, the next draft starts with “Thanks”.
 
 The restart happens inside the demo. It removes its temporary database at the end, so you can run the command again from the same checkout.

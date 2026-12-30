@@ -28,11 +28,11 @@ Only confirmed entries are eligible. Explicit owner choices and confirmed owner 
 
 ## Memory Intelligence
 
-On Android or Windows connected to a host, choose **+ → Chat cu memorie** or send `/memorie` as a separate message. In the standalone Windows app built from this source, open **Instrumente → Chat cu memorie**. The mode stays visible in the composer. Opening a new chat resets it. Choose **Chat simplu** or turn memory off to exclude memory-mode exchanges from new requests. A plain chat can still use confirmed language and style settings.
+On Android or Windows connected to a host, choose **+ → Chat with memory** or send `/memory` as a separate message. In the standalone Windows app built from this source, open **Tools → Chat with memory**. The mode stays visible in the composer. Opening a new chat resets it. Choose **Standard chat** or turn memory off to exclude memory-mode exchanges from new requests. A plain chat can still use confirmed language and style settings.
 
-1. Try “Ține minte că ședința Atlas este marți.” Open **Verifică propunerea** to review the suggested note. Confirm or reject it. Pending suggestions are stored for review and do not enter cross-chat retrieval. A prompt remains part of its own conversation.
+1. Try “Remember that the Atlas meeting is on Tuesday.” Open **Review suggestion** to review the suggested note. Confirm or reject it. Pending suggestions are stored for review and do not enter cross-chat retrieval. A prompt remains part of its own conversation.
 2. Open a new conversation in memory mode. Ask “When is the Atlas meeting?” Open **Context** under the reply to inspect the supplied notes, versions and any earlier excerpts. This describes model input, not a guarantee of factual accuracy.
-3. Open **Memorie** to forget a note. This withdraws dependent replies, including those based on summaries. Prompts stay visible in history until you delete the thread. Deleting the original thread removes its pending suggestions. Confirmed notes survive until you explicitly forget them or they expire.
+3. Open **Memory** to forget a note. This withdraws dependent replies, including those based on summaries. Prompts stay visible in history until you delete the thread. Deleting the original thread removes its pending suggestions. Confirmed notes survive until you explicitly forget them or they expire.
 
 For the CLI configure a [local model](chat.md) and use the same private home throughout. Use the actual ID and version printed by the first commands.
 
@@ -40,7 +40,7 @@ For the CLI configure a [local model](chat.md) and use the same private home thr
 npm start -- chat --memory --repo example/atlas --json "Remember that the Atlas meeting is Tuesday."
 npm start -- memory why ID
 npm start -- memory confirm ID 1
-npm start -- chat --memory --repo example/atlas --json "Când este ședința Atlas?"
+npm start -- chat --memory --repo example/atlas --json "When is the Atlas meeting?"
 npm start -- threads show THREAD_ID
 ~~~
 
@@ -50,7 +50,7 @@ Memory mode releases the answer after checking that its sources are still valid.
 
 - Memory mode accepts HTTP(S) inference on 127.0.0.1 or [::1] with tools disabled. Use a trusted local service. A proxy can relay requests elsewhere. Use [Skills](skills.md) to review exact records before inference instead of automatic selection.
 - The host resolves confirmed notes in the current profile and project. It ranks up to three notes using accent folding, matching words, phrase overlap and a small shared Romanian and English concept vocabulary. Names, topics and paraphrases outside this vocabulary can be missed. No embedding service or persistent vector index is involved.
-- Only short, single-line user statements such as “Prefer …”, “I prefer …”, “Ține minte …” or “Remember …” can create suggestions after a successful turn. The host skips some obvious sensitive patterns. This filter cannot identify every secret. Avoid typing private credentials in chat.
+- Only short, single-line user statements such as “I prefer …” or “Remember …” can create suggestions after a successful turn. The host skips some obvious sensitive patterns. This filter cannot identify every secret. Avoid typing private credentials in chat.
 - Up to 20 recent complete exchanges fit alongside the question and notes within the 24,000 character budget. For longer conversations, the engine selects up to four pairs of short excerpts from the latest 84 completed exchanges and the first four, favoring relevant decisions. It cannot recover every detail. Source IDs and versions are stored with each reply. Extracts are rebuilt on demand from active turns. No extra inference call runs.
 - The host records the original prompt and answer, plus links to the notes and turns they depend on. A rejection can withdraw the answer to the original suggestion. Revoking a note stops dependent generation and excludes withdrawn replies from new summaries. External copies, old backups and data already seen by the model are outside this mechanism.
 
@@ -114,7 +114,7 @@ import { HatchEngine } from "./packages/engine/index.ts";
 
 const app = new HatchEngine(":memory:"); // Pass a private file path for persistence.
 try {
-  app.memory.remember({ key: "reply.language", value: "ro" });
+  app.memory.remember({ key: "reply.language", value: "en" });
   const result = await app.run([
     { repo: "example/atlas", number: 42, title: "CSV export freezes", blocker: true },
   ]);

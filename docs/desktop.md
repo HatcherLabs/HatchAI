@@ -1,8 +1,8 @@
 # HatchAI Desktop
 
-The first desktop release targets Windows x64 and has a Romanian interface. It runs HatchEngine and SQLite locally in an Electron main process. It works with a local inference server or a remote Chat Completions endpoint. Model weights, provider keys and user data are separate from the application.
+The first desktop release targets Windows x64 and has an English interface. It runs HatchEngine and SQLite locally in an Electron main process. It works with a local inference server or a remote Chat Completions endpoint. Model weights, provider keys and user data are separate from the application.
 
-![HatchAI Desktop with the local model active](desktop.png)
+![HatchAI Desktop with the demo model](desktop.png)
 
 Version 0.2.0 also connects to [HatchAI Personal Server](server.md#connect-clients) via `HATCH_DESKTOP_SERVER`. Server mode uses the shared web interface. The local profile, file attachments and local model settings below belong to standalone mode.
 
@@ -21,7 +21,7 @@ Choose the model name in the top bar or the profile at the bottom of the sidebar
 
 ## Connect to a personal server
 
-Version 0.3.0 can open the same profile as Android on startup. Follow the [Windows enrollment guide](private-server.md#windows-enrollment). This opens the server interface in an isolated window without the local engine, IPC bridge or local model. Local history stays separate. Close the app and start `HatchAI.exe --local` for the standalone profile. An explicit `HATCH_DESKTOP_SERVER` environment variable takes priority over both modes. Remove it before using private enrollment.
+Version 0.4.0 can open the same profile as Android on startup. Follow the [Windows enrollment guide](private-server.md#windows-enrollment). This opens the server interface in an isolated window without the local engine, IPC bridge or local model. Local history stays separate. Close the app and start `HatchAI.exe --local` for the standalone profile. An explicit `HATCH_DESKTOP_SERVER` environment variable takes priority over both modes. Remove it before using private enrollment.
 
 ## Local startup on Windows
 
@@ -43,9 +43,10 @@ The default journal directory is `%APPDATA%\HatchAI\profile`. The optional `home
 
 - **Ctrl+N** opens a conversation. **Ctrl+K** searches titles and messages. **Enter** sends, **Shift+Enter** inserts a line and **Escape** stops generation or closes a dialog. Use the thread menu to rename, delete, choose permissions or start a project-specific conversation.
 - The plus button adds one small text file. Its contents are appended to the prompt, stored locally and sent to the configured model. The combined message limit is 12,000 UTF-16 code units. Images, voice and PDF parsing are outside this release.
-- **Instrumente** enables the thread's permitted [tools](tools.md). **Plan** requests a bounded [task](tasks.md). Review the generated steps in **Sarcini** and run one step or all eligible steps. To continue after a write, review, approve and execute the action separately in **Aprobări**, then run the task again.
-- **Instrumente → Chat cu memorie** turns on [local recall, summaries and suggestions](memory.md#memory-intelligence). In Personal Server mode use **+ → Chat cu memorie** or `/memorie`.
-- **Memorie** manages [preferences and private notes](memory.md). Corrected values require confirmation. **Activitate** shows recent conversations, tasks, actions and saved responsibilities. Global pause affects the entire profile and revokes outstanding authorizations.
+- **Tools** enables the thread's permitted [tools](tools.md). **Plan** requests a bounded [task](tasks.md). Review the generated steps in **Tasks** and run one step or all eligible steps. To continue after a write, review, approve and execute the action separately in **Approvals**, then run the task again.
+- **Tools → Chat with memory** turns on [local recall, summaries and suggestions](memory.md#memory-intelligence). In Personal Server mode use **+ → Chat with memory** or `/memory`.
+- **Skills → My skills** lets you [create and compare versions](skills.md#create-your-own-skill). Standalone runs use confirmed notes with a local model.
+- **Memory** manages [preferences and private notes](memory.md). Corrected values require confirmation. **Activity** shows recent conversations, tasks, actions and saved responsibilities. Global pause affects the entire profile and revokes outstanding authorizations.
 - The app includes light and dark themes. Closing it stops its live generation. It does not install a scheduler or a background service.
 
 ## Verify and package

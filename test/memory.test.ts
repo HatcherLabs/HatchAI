@@ -391,7 +391,7 @@ test("native app and CLI run without installed dependencies", (t) => {
   const result = JSON.parse(
     run("packages/cli/index.ts", "run", "examples/issues.json"),
   );
-  assert.match(result.results[0].draft, /Mulțumesc/);
+  assert.match(result.results[0].draft, /Thanks/);
   const refs = JSON.parse(
     run("packages/cli/index.ts", "memory", "explain", result.results[0].id),
   );
@@ -429,7 +429,7 @@ test("CLI persists approvals across independent processes and excludes private t
   );
   assert.deepEqual(JSON.parse(cli("memory", "recall").stdout), []);
   assert.equal(cli("memory", "confirm", entry.id, "1").status, 0);
-  assert.match(cli("run", "examples/issues.json").stdout, /Mulțumesc/);
+  assert.match(cli("run", "examples/issues.json").stdout, /Thanks/);
   assert.equal(cli("memory", "forget", entry.id, "1").status, 1);
   assert.equal(cli("memory", "forget", entry.id, "2").status, 0);
   assert.equal(

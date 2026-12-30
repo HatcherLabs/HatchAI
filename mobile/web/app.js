@@ -1,3 +1,4 @@
+import { skillEditor } from "./skill-editor.js";
 import { describeStep, outcome } from "./steps.js";
 const $ = (q) => document.querySelector(q),
   chat = $("#chat"),
@@ -78,11 +79,11 @@ function onAndroid(message) {
   }
   if (message === "denied") {
     nativeEnabled = false;
-    return toast("Permite notificările în setările Android.");
+    return toast("Allow notifications in Android settings.");
   }
   if (message === "off" || message === "on") {
     nativeEnabled = message === "on";
-    if (sheet.open && $("h2").textContent === "Setări" && state) settings();
+    if (sheet.open && $("h2").textContent === "Settings" && state) settings();
   }
 }
 window.addEventListener("message", (e) => {
@@ -94,10 +95,11 @@ function notificationButton() {
   if (!android) return null;
   const enabled = nativeEnabled && state.notifications;
   return btn(
-    enabled ? "Oprește notificările Android" : "Activează notificările Android",
+    enabled ? "Turn off Android notifications" : "Enable Android notifications",
     async () => {
       if (!enabled) {
-        if (state.paused) return toast("Reia activitatea înainte de activare.");
+        if (state.paused)
+          return toast("Resume activity before enabling notifications.");
         android.postMessage("request");
         return;
       }
@@ -126,7 +128,7 @@ function guard(fn) {
     try {
       await fn(e);
     } catch {
-      toast("Operația nu a reușit. Verifică gazda, permisiunile și modelul.");
+      toast("Something went wrong. Check the host, permissions and model.");
     }
   };
 }
@@ -218,24 +220,24 @@ function sidebar() {
   if (side.hidden) {
     side.hidden = false;
     side.querySelector("nav").append(
-      btn("Conversație nouă", () => openChat(), "new"),
-      btn("Istoric și căutare", menu, "chat"),
-      btn("Rezumatul zilei", inbox, "mail"),
+      btn("New chat", () => openChat(), "new"),
+      btn("History and search", menu, "chat"),
+      btn("Daily briefing", inbox, "mail"),
       btn("Skills", skillMenu, "spark"),
-      btn("Sarcini", tasks, "plan"),
-      btn("Aprobări", approvals, "shield"),
-      btn("Memorie", memory, "spark"),
-      btn("Conexiuni", sources, "link"),
-      btn("Setări", settings, "more"),
+      btn("Tasks", tasks, "plan"),
+      btn("Approvals", approvals, "shield"),
+      btn("Memory", memory, "spark"),
+      btn("Connections", sources, "link"),
+      btn("Settings", settings, "more"),
     );
   }
   $("#connection").textContent = offline
-    ? "Se reia conexiunea…"
-    : "Server personal · " + state.server.device;
+    ? "Reconnecting…"
+    : "Personal Server · " + state.server.device;
   $("#recent").replaceChildren(
     ...state.threads.map((t) =>
       btn(
-        t.title || "Conversație nouă",
+        t.title || "New chat",
         () => openChat(t.id),
         null,
         t.id === thread ? "current" : "",
@@ -257,15 +259,15 @@ function update() {
   );
   $("#mode").textContent =
     mode === "plan"
-      ? "Plan activ"
+      ? "Plan mode"
       : mode === "tools"
-        ? "Instrumente active"
+        ? "Tools enabled"
         : mode === "memory"
-          ? "Memorie activă"
-          : "Instrumente";
+          ? "Memory on"
+          : "Tools";
   $("#mode").classList.toggle("on", !!mode);
   send.replaceChildren(icon(busy ? "stop" : "up"));
-  send.ariaLabel = busy ? "Oprește" : "Trimite";
+  send.ariaLabel = busy ? "Stop" : "Send";
   for (const e of [$("#model"), $("#menu"), $("#new"), $("#plus"), $("#mode")])
     e.disabled = busy || requesting;
   const pending = state.actions.filter((a) => a.state === "pending").length,
@@ -273,19 +275,21 @@ function update() {
   $("#notice").replaceChildren();
   if (!busy) {
     if (state.paused)
-      $("#notice").append(btn("Activitate suspendată", settings, "shield"));
+      $("#notice").append(btn("Activity paused", settings, "shield"));
     else if (pending)
-      $("#notice").append(btn("De aprobat · " + pending, approvals, "shield"));
+      $("#notice").append(
+        btn("Pending approval · " + pending, approvals, "shield"),
+      );
     else if (n) {
       const { source, item } = alerts()[0];
       const message =
         source.kind === "calendar"
           ? item.reason
           : item.kind === "followup"
-            ? "Revino asupra mesajului"
+            ? "Follow up"
             : item.prepared
-              ? "Răspuns pregătit"
-              : "Pregătește un răspuns";
+              ? "Reply ready"
+              : "Draft a reply";
       $("#notice").append(
         btn(
           message +
@@ -325,16 +329,16 @@ $("#pair").onsubmit = guard(async () => {
     sessionStorage.hatch = token;
     $("#code").value = "";
   } catch {
-    return toast("Verifică adresa și codul de asociere.");
+    return toast("Check the address and pairing code.");
   }
   await boot();
 });
 function copy(text) {
   return btn(
-    "Copiază",
+    "Copy",
     async () => {
       await navigator.clipboard.writeText(text);
-      toast("Copiat");
+      toast("Copied");
     },
     "copy",
   );
@@ -366,9 +370,9 @@ function answer(t) {
   chat.append(formatted(t), copy(t));
 }
 function memoryChat() {
-  if (state.paused) return toast("Reia activitatea pentru a folosi memoria.");
+  if (state.paused) return toast("Resume activity to use memory.");
   if (!/^(127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(picked("chat").provider))
-    return toast("Alege un model local pe gazdă pentru chat cu memorie.");
+    return toast("Choose a local model on the host to chat with memory.");
   mode = "memory";
   close();
   update();
@@ -385,7 +389,7 @@ function memoryInfo(turn) {
   if (suggestion?.state === "pending") {
     chat.append(
       btn(
-        "Verifică propunerea",
+        "Review suggestion",
         async () => {
           await refresh();
           const m = state.memory.find(
@@ -400,19 +404,19 @@ function memoryInfo(turn) {
             close();
             await reloadTurns();
             toast(
-              action === "confirm" ? "Notiță confirmată" : "Propunere respinsă",
+              action === "confirm" ? "Note confirmed" : "Suggestion dismissed",
             );
           };
           show(
-            "Propunere de memorare",
+            "Suggested memory",
             [
-              note("Din mesajul tău · " + (m.repo || "Personal")),
+              note("From your message · " + (m.repo || "Personal")),
               box(m.value),
               note(
-                "După confirmare, notița devine disponibilă și în alte conversații din acest profil sau proiect.",
+                "Once confirmed, this note will be available in other chats in this profile or project.",
               ),
-              btn("Confirmă notița", () => decide("confirm"), null, "primary"),
-              btn("Respinge", () => decide("reject")),
+              btn("Confirm note", () => decide("confirm"), null, "primary"),
+              btn("Dismiss", () => decide("reject")),
             ],
             null,
           );
@@ -428,8 +432,8 @@ function memoryInfo(turn) {
       "Context · " +
         c.sources.length +
         " " +
-        (c.sources.length === 1 ? "notiță" : "notițe") +
-        (c.summary.length ? " · rezumat" : ""),
+        (c.sources.length === 1 ? "note" : "notes") +
+        (c.summary.length ? " · summary" : ""),
       async () => {
         await refresh();
         const turns = (await api("history", { id: thread })).turns;
@@ -437,9 +441,9 @@ function memoryInfo(turn) {
         if (!current) return renderTurns(turns);
         const items = [
           note(
-            "Modelul a primit " +
+            "The model received " +
               current.recent.length +
-              " schimburi recente din această conversație.",
+              " recent exchanges from this chat.",
           ),
         ];
         for (const ref of [...current.preferences, ...current.sources]) {
@@ -454,7 +458,7 @@ function memoryInfo(turn) {
               note(
                 (m.repo || "Personal") +
                   " · " +
-                  (m.key.startsWith("note.") ? "Notiță" : m.key) +
+                  (m.key.startsWith("note.") ? "Note" : m.key) +
                   " · v" +
                   m.version,
               ),
@@ -462,7 +466,7 @@ function memoryInfo(turn) {
             );
         }
         if (current.summary.length)
-          items.push(note("Mesaje folosite în rezumat"));
+          items.push(note("Messages used in the summary"));
         for (const id of current.summary) {
           const pair = turns.find((p) => p.id === id && p.status === "done");
           if (pair)
@@ -471,8 +475,8 @@ function memoryInfo(turn) {
             );
         }
         show(
-          "Contextul răspunsului",
-          [...items, btn("Gestionează memoria", memory, "spark")],
+          "Answer context",
+          [...items, btn("Manage memory", memory, "spark")],
           null,
         );
         sheet.dataset.contextTurn = turn.id;
@@ -517,9 +521,9 @@ function renderTurns(turns) {
     logo.width = 68;
     logo.alt = "";
     actions.append(
-      btn("Vezi rezumatul zilei", inbox, "mail"),
+      btn("View daily briefing", inbox, "mail"),
       btn(
-        "Organizează o sarcină",
+        "Plan a task",
         () => {
           mode = "plan";
           update();
@@ -527,9 +531,9 @@ function renderTurns(turns) {
         },
         "plan",
       ),
-      btn("Ajută-mă să scriu", () => compose("Ajută-mă să scriu "), "spark"),
+      btn("Help me write", () => compose("Help me write "), "spark"),
     );
-    area.append(logo, el("h1", "Cum te pot ajuta?"), actions);
+    area.append(logo, el("h1", "How can I help?"), actions);
     chat.append(area);
   }
   for (const t of turns) {
@@ -541,10 +545,10 @@ function renderTurns(turns) {
       chat.append(
         note(
           {
-            cancelled: "Generare oprită",
-            withdrawn: "Răspuns retras",
-            running: "În curs",
-          }[t.status] || "Răspuns indisponibil",
+            cancelled: "Generation stopped",
+            withdrawn: "Answer withdrawn",
+            running: "In progress",
+          }[t.status] || "Answer unavailable",
         ),
       );
   }
@@ -558,7 +562,7 @@ $("#composer").onsubmit = guard(async () => {
   if (busy) return api("stop");
   const text = prompt.value.trim();
   if (!text || requesting) return;
-  if (text === "/memorie") {
+  if (text === "/memory" || text === "/memorie") {
     prompt.value = "";
     resize();
     return memoryChat();
@@ -579,7 +583,7 @@ $("#composer").onsubmit = guard(async () => {
   try {
     const id = await ensure();
     if (!(await api("match", { id, plan: mode === "plan" })))
-      return toast("Pentru acest furnizor, începe o conversație nouă.");
+      return toast("Start a new chat for this provider.");
     busy = true;
     update();
     prompt.value = "";
@@ -612,8 +616,8 @@ $("#composer").onsubmit = guard(async () => {
     }
   } catch {
     if (mode === "plan") {
-      toast("Plan respins. Verifică permisiunile și modelul.");
-    } else toast("Generarea s-a oprit. Poți încerca din nou.");
+      toast("Plan rejected. Check permissions and the model.");
+    } else toast("Generation stopped. You can try again.");
     const retryMode = mode;
     await openChat(thread);
     mode = retryMode;
@@ -636,11 +640,11 @@ function models() {
     close();
   };
   const auto = entry(
-    "Automat",
+    "Automatic",
     ["chat", "plan", "draft"]
       .map(
         (role, i) =>
-          ["Chat", "Plan", "Ciorne"][i] +
+          ["Chat", "Plan", "Drafts"][i] +
           " · " +
           state.models[state.routes[role]].name +
           " (" +
@@ -652,9 +656,9 @@ function models() {
   );
   if (model === "auto") auto.classList.add("selected");
   show(
-    "Alege modelul",
+    "Choose a model",
     [
-      note("Conversațiile rămân legate de furnizorul inițial."),
+      note("Chats stay with their original provider."),
       auto,
       ...state.models.map((m, i) => {
         const b = entry(m.name, m.provider, () => choose(i));
@@ -670,7 +674,7 @@ async function menu() {
   const search = el("input"),
     list = el("div", null, "list");
   search.id = "historySearch";
-  search.placeholder = "Caută în conversații";
+  search.placeholder = "Search chats";
   search.ariaLabel = search.placeholder;
   const draw = (s = "", ids = []) => {
     list.replaceChildren(
@@ -678,9 +682,7 @@ async function menu() {
         .filter(
           (t) => !s || ids.includes(t.id) || t.title?.toLowerCase().includes(s),
         )
-        .map((t) =>
-          btn(t.title || "Conversație nouă", () => openChat(t.id), "chat"),
-        ),
+        .map((t) => btn(t.title || "New chat", () => openChat(t.id), "chat")),
     );
   };
   search.oninput = guard(async () => {
@@ -692,30 +694,46 @@ async function menu() {
   show(
     "HatchAI",
     [
-      btn("Conversație nouă", () => openChat(), "new"),
-      btn("Rezumatul zilei", inbox, "mail"),
+      btn("New chat", () => openChat(), "new"),
+      btn("Daily briefing", inbox, "mail"),
       btn("Skills", skillMenu, "spark"),
-      btn("Sarcini", tasks, "plan"),
-      btn("Aprobări", approvals, "shield"),
-      btn("Memorie", memory, "spark"),
-      btn("Conexiuni", sources, "link"),
-      btn("Setări", settings, "more"),
+      btn("Tasks", tasks, "plan"),
+      btn("Approvals", approvals, "shield"),
+      btn("Memory", memory, "spark"),
+      btn("Connections", sources, "link"),
+      btn("Settings", settings, "more"),
       search,
       list,
     ],
     null,
   );
 }
+function manageSkillsPaused() {
+  show(
+    "Skills",
+    [note("Resume activity to run skills."), btn("My skills", manageSkills)],
+    menu,
+  );
+}
+const manageSkills = skillEditor({
+  api,
+  show,
+  action: (label, fn, primary) =>
+    btn(label, fn, null, primary ? "primary" : ""),
+  entry,
+  back: skillMenu,
+});
 async function skillMenu() {
   await refresh();
-  if (state.paused) return toast("Reia activitatea pentru a folosi skills.");
+  if (state.paused) return manageSkillsPaused();
   const m = picked("chat");
   if (!/^(127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(m.provider)) {
     return show(
       "Skills",
       [
-        note("Alege un model local pe gazdă pentru a folosi surse private."),
-        btn("Alege modelul", models, "spark"),
+        note("Choose a local model on the host to use private sources."),
+        btn("My skills", manageSkills),
+        btn("Choose a model", models, "spark"),
       ],
       menu,
     );
@@ -724,10 +742,15 @@ async function skillMenu() {
     "Skills",
     [
       note(
-        "Alege ce vrei să faci. Verifici datele înainte să ajungă la modelul de pe gazdă.",
+        "Choose a skill. Review the data before sending it to the model on the host.",
       ),
+      btn("My skills", manageSkills, "plus"),
       ...state.skills.map((s) =>
-        entry(s.name, s.description, () => chooseSkill(s)),
+        entry(
+          s.name,
+          (s.version ? "Custom · v" + s.version + " · " : "") + s.description,
+          () => chooseSkill(s),
+        ),
       ),
     ],
     menu,
@@ -736,10 +759,10 @@ async function skillMenu() {
 function chooseSkill(s) {
   const repo = state.threads.find((t) => t.id === thread)?.repo || undefined;
   const question = el("textarea");
-  question.ariaLabel = "Întrebare pentru skill";
-  question.value = prompt.value.trim().slice(0, 2000);
+  question.ariaLabel = "Skill question";
+  question.value = prompt.value.trim().slice(0, 2000) || s.example || "";
   question.maxLength = 2000;
-  question.placeholder = "Ce vrei să afli?";
+  question.placeholder = "What would you like to know?";
   question.rows = 3;
   const choices = [];
   const add = (id, label, description) => {
@@ -772,7 +795,7 @@ function chooseSkill(s) {
       !src.checked ||
       Date.now() - Date.parse(src.checked) > 600000
     ) {
-      warnings.push(note(src.name + " · Date indisponibile"));
+      warnings.push(note(src.name + " · Data unavailable"));
       continue;
     }
     for (const i of src.items)
@@ -783,14 +806,15 @@ function chooseSkill(s) {
       s.name,
       [
         ...warnings,
-        note("Nicio înregistrare disponibilă pentru acest skill."),
-        s.kinds.includes("note") && btn("Memorie", memory, "spark"),
-        s.kinds.some((k) => k !== "note") && btn("Conexiuni", sources, "link"),
+        note("No records available for this skill."),
+        s.kinds.includes("note") && btn("Memory", memory, "spark"),
+        s.kinds.some((k) => k !== "note") &&
+          btn("Connections", sources, "link"),
       ],
       skillMenu,
     );
   const search = el("input");
-  search.placeholder = "Filtrează sursele";
+  search.placeholder = "Filter sources";
   search.ariaLabel = search.placeholder;
   const list = el("div", null, "skill-list");
   list.append(...choices.map((c) => c.row));
@@ -801,11 +825,11 @@ function chooseSkill(s) {
         .includes(search.value.trim().toLowerCase());
   };
   const review = btn(
-    "Verifică selecția",
+    "Review selection",
     async () => {
       const selection = choices.filter((c) => c.check.checked).map((c) => c.id);
       if (!selection.length || selection.length > 6 || !question.value.trim())
-        return toast("Scrie întrebarea și alege între 1 și 6 înregistrări.");
+        return toast("Enter a question and select 1 to 6 records.");
       const request = {
         skill: s.id,
         question: question.value.trim(),
@@ -816,21 +840,21 @@ function chooseSkill(s) {
       try {
         preview = await api("skillPreview", { request });
       } catch {
-        return toast("Sursa nu mai este disponibilă. Redeschide Skills.");
+        return toast("This source is no longer available. Reopen Skills.");
       }
       const button = btn(
-        "Rulează skill-ul",
+        "Run skill",
         () => runSkill(s, request, preview.digest),
         "spark",
         "primary",
       );
       if (!sheet.open || !question.isConnected) return;
       show(
-        "Verifică datele",
+        "Review data",
         [
-          note(
-            preview.model + " · " + preview.provider + " · fără instrumente",
-          ),
+          note(preview.model + " · " + preview.provider + " · no tools"),
+          preview.version &&
+            box("v" + preview.version + " · " + preview.instruction),
           box(preview.question),
           ...preview.records.map((r) =>
             box(
@@ -838,7 +862,7 @@ function chooseSkill(s) {
             ),
           ),
           note(
-            "Întrebarea și răspunsul rămân în această fereastră. Nu se salvează în conversație.",
+            "The question and answer stay in this window. They are not saved to chat.",
           ),
           button,
         ],
@@ -854,7 +878,7 @@ function chooseSkill(s) {
       [
         question,
         search,
-        note("Selectează până la 6 înregistrări."),
+        note("Select up to 6 records."),
         ...warnings,
         list,
         review,
@@ -864,9 +888,9 @@ function chooseSkill(s) {
   draw();
 }
 async function runSkill(s, request, digest) {
-  const progress = note("Analizez înregistrările selectate…");
+  const progress = note("Analyzing selected records…");
   const controller = new AbortController();
-  const cancel = btn("Oprește", () => controller.abort(), "stop");
+  const cancel = btn("Stop", () => controller.abort(), "stop");
   show(s.name, [progress, cancel], null);
   const stop = () => {
     controller.abort();
@@ -885,7 +909,7 @@ async function runSkill(s, request, digest) {
       [
         formatted(result.text),
         copy(result.text),
-        el("strong", "Surse selectate"),
+        el("strong", "Selected sources"),
         ...result.references.map((r) =>
           note("[" + r.ref + "] " + r.source + " · " + r.title),
         ),
@@ -897,10 +921,8 @@ async function runSkill(s, request, digest) {
       show(
         s.name,
         [
-          note(
-            "Rulare întreruptă. Verifică sursele și modelul înainte de a reîncerca.",
-          ),
-          btn("Revino la skills", skillMenu),
+          note("Run interrupted. Check the sources and model before retrying."),
+          btn("Back to skills", skillMenu),
         ],
         skillMenu,
       );
@@ -910,15 +932,15 @@ async function runSkill(s, request, digest) {
 }
 function options() {
   show(
-    "Conversație",
+    "Chat",
     [
       entry(
-        "Chat cu memorie",
-        "Modelul local folosește până la 3 notițe relevante și rezumă conversația. Tu confirmi propunerile.",
+        "Chat with memory",
+        "The local model uses up to 3 relevant notes and summarizes the chat. You confirm each suggestion.",
         memoryChat,
       ),
       btn(
-        "Chat simplu",
+        "Standard chat",
         () => {
           mode = "";
           close();
@@ -927,7 +949,7 @@ function options() {
         "chat",
       ),
       btn(
-        "Instrumente",
+        "Tools",
         () => {
           mode = "tools";
           close();
@@ -936,7 +958,7 @@ function options() {
         "spark",
       ),
       btn(
-        "Planifică o sarcină",
+        "Plan a task",
         () => {
           mode = "plan";
           close();
@@ -945,18 +967,18 @@ function options() {
         "plan",
       ),
       btn("Skills", skillMenu, "spark"),
-      btn("Instrumente MCP", mcpMenu, "link"),
-      btn("Permisiuni", policy, "shield"),
+      btn("MCP tools", mcpMenu, "link"),
+      btn("Permissions", policy, "shield"),
       thread &&
-        btn("Redenumește", () => {
+        btn("Rename", () => {
           const input = el("input");
-          input.placeholder = "Titlu";
+          input.placeholder = "Title";
           input.maxLength = 100;
           show(
-            "Titlu",
+            "Title",
             [
               input,
-              btn("Salvează", async () => {
+              btn("Save", async () => {
                 await api("rename", { id: thread, title: input.value });
                 close();
               }),
@@ -966,15 +988,12 @@ function options() {
         }),
       thread &&
         btn(
-          "Șterge conversația",
+          "Delete chat",
           () =>
-            confirmAction(
-              "Ștergi această conversație și istoricul ei?",
-              async () => {
-                await api("delete", { id: thread });
-                await openChat();
-              },
-            ),
+            confirmAction("Delete this chat and its history?", async () => {
+              await api("delete", { id: thread });
+              await openChat();
+            }),
           null,
           "danger",
         ),
@@ -984,30 +1003,26 @@ function options() {
 }
 function confirmAction(message, fn) {
   show(
-    "Confirmare",
-    [
-      box(message),
-      btn("Confirmă", fn, null, "primary"),
-      btn("Anulează", close),
-    ],
+    "Confirm action",
+    [box(message), btn("Confirm", fn, null, "primary"), btn("Cancel", close)],
     null,
   );
 }
 const names = {
-  create_file: "Fișier local",
-  queue_message: "Mesaj în coada locală",
-  current_time: "Ora UTC",
+  create_file: "Local file",
+  queue_message: "Message in local outbox",
+  current_time: "UTC time",
   calculate: "Calculator",
-  done: "Finalizat",
-  pending: "În așteptare",
-  approved: "Aprobat",
-  paused: "Suspendat",
-  cancelled: "Anulat",
-  ready: "Pregătit",
-  expired: "Expirat",
-  denied: "Refuzat",
-  confirmed: "Confirmat",
-  revoked: "Revocat",
+  done: "Completed",
+  pending: "Pending",
+  approved: "Approved",
+  paused: "Paused",
+  cancelled: "Canceled",
+  ready: "Ready",
+  expired: "Expired",
+  denied: "Denied",
+  confirmed: "Confirmed",
+  revoked: "Revoked",
 };
 const name = (s) => names[s] || s;
 async function policy() {
@@ -1030,14 +1045,14 @@ async function policy() {
     return l;
   });
   show(
-    "Permisiuni",
+    "Permissions",
     [
       note(
-        "Modificările revocă aprobările deschise și planurile vechi. Scrierile necesită aprobare.",
+        "Changes revoke pending approvals and invalidate existing plans. Writes require approval.",
       ),
       ...choices,
       btn(
-        "Salvează",
+        "Save",
         async () => {
           await api("permissions", {
             id,
@@ -1057,12 +1072,12 @@ async function policy() {
 }
 async function approvals() {
   await refresh();
-  show("Aprobări", [
-    note("Verifică întâi conținutul. Execuția este un pas separat."),
+  show("Approvals", [
+    note("Review the content first. Execution is a separate step."),
     ...state.actions.map((a) =>
       entry(a.destination, name(a.state), () => review(a.id)),
     ),
-    !state.actions.length && note("Nu ai acțiuni de verificat."),
+    !state.actions.length && note("No actions to review."),
   ]);
 }
 async function review(id) {
@@ -1074,27 +1089,27 @@ async function review(id) {
     await review(id);
   };
   show(
-    "Revizuire",
+    "Review",
     [
       note(name(a.tool) + " · " + name(a.state)),
       box(a.destination),
-      box(a.args?.content ?? a.args?.text ?? "Retras"),
-      note("Expiră la " + new Date(a.expires).toLocaleString("ro")),
-      a.state === "pending" && btn("Refuză", () => decision("deny")),
+      box(a.args?.content ?? a.args?.text ?? "Withdrawn"),
+      note("Expires at " + new Date(a.expires).toLocaleString("en-US")),
+      a.state === "pending" && btn("Deny", () => decision("deny")),
       a.state === "pending" &&
-        btn("Aprobă", () => decision("approve"), null, "primary"),
-      a.state === "approved" && btn("Revocă", () => decision("revoke")),
+        btn("Approve", () => decision("approve"), null, "primary"),
+      a.state === "approved" && btn("Revoke", () => decision("revoke")),
       a.state === "approved" &&
-        btn("Execută local", () => decision("execute"), null, "primary"),
+        btn("Run locally", () => decision("execute"), null, "primary"),
     ],
     approvals,
   );
 }
 async function tasks() {
   await refresh();
-  show("Sarcini", [
+  show("Tasks", [
     btn(
-      "Plan nou",
+      "New plan",
       async () => {
         await openChat();
         mode = "plan";
@@ -1121,7 +1136,7 @@ async function task(id) {
       ),
     );
     if (step.action)
-      items.push(btn("Vezi acțiunea", () => review(step.action), "shield"));
+      items.push(btn("View action", () => review(step.action), "shield"));
   }
   const run = async (action, single = false) => {
     if (action === "run") await api("run", { id, single });
@@ -1129,30 +1144,30 @@ async function task(id) {
     await task(id);
   };
   if (!["done", "cancelled", "unknown", "expired"].includes(t.state)) {
-    if (t.state === "paused") items.push(btn("Reia", () => run("resume")));
+    if (t.state === "paused") items.push(btn("Resume", () => run("resume")));
     else
       items.push(
-        btn("Rulează un pas", () => run("run", true)),
-        btn("Rulează planul", () => run("run"), null, "primary"),
-        btn("Suspendă", () => run("pause")),
+        btn("Run one step", () => run("run", true)),
+        btn("Run plan", () => run("run"), null, "primary"),
+        btn("Pause", () => run("pause")),
       );
-    items.push(btn("Anulează sarcina", () => run("cancel"), null, "danger"));
+    items.push(btn("Cancel task", () => run("cancel"), null, "danger"));
   }
   show("Plan", items, tasks);
 }
 async function memory() {
   await refresh();
   const input = el("input");
-  input.placeholder = "Notiță privată";
+  input.placeholder = "Private note";
   input.maxLength = 1000;
   const items = [
     note(
-      "Chatul simplu folosește doar preferințele de limbă și stil. Cu memoria activă, modelul local primește automat până la 3 notițe relevante.",
+      "Standard chat uses your language and style preferences. With memory on, the local model also receives up to 3 relevant notes.",
     ),
-    btn("Chat cu memorie", memoryChat, "spark"),
+    btn("Chat with memory", memoryChat, "spark"),
     input,
     btn(
-      "Salvează notița",
+      "Save note",
       async () => {
         await api("remember", {
           key: "note.m" + Date.now(),
@@ -1172,22 +1187,22 @@ async function memory() {
     items.push(
       entry(m.value, (m.repo || "Personal") + " · " + name(m.state), () =>
         show(
-          "Memorie",
+          "Memory",
           [
             box(m.value),
             note(
               m.origin === "suggestion" && m.reference
-                ? "Propusă din conversație"
+                ? "Suggested in chat"
                 : m.key,
             ),
-            m.state === "pending" && btn("Respinge", () => change("reject")),
+            m.state === "pending" && btn("Dismiss", () => change("reject")),
             ["pending", "contested"].includes(m.state) &&
-              btn("Confirmă", () => change("confirm")),
+              btn("Confirm", () => change("confirm")),
             btn(
-              "Uită",
+              "Forget",
               () =>
                 confirmAction(
-                  "Ștergi această notiță și retragi rezultatele dependente?",
+                  "Delete this note and withdraw results that depend on it?",
                   () => change("forget"),
                 ),
               null,
@@ -1199,28 +1214,28 @@ async function memory() {
       ),
     );
   }
-  show("Memorie", items);
+  show("Memory", items);
 }
 const mcpState = {
-  new: "Neverificat",
-  ready: "Disponibil",
-  offline: "Indisponibil",
+  new: "Unchecked",
+  ready: "Available",
+  offline: "Unavailable",
 };
 const connectorLine = (c) => [c.account, c.host, c.transport].join(" · ");
 async function mcpMenu() {
   const connectors = await api("mcpList");
   show(
-    "Instrumente MCP",
+    "MCP tools",
     [
       note(
         connectors.length
-          ? "Fiecare instrument cere permisiune. Rulează doar la cererea ta, fără acces la conversații."
-          : "Nu există conectori MCP. Configurează lista mcp pe gazdă, apoi repornește serviciul.",
+          ? "Each tool needs permission and runs only on request. Tools cannot see your chats."
+          : "No MCP connectors. Configure the mcp list on the host and restart the service.",
       ),
       ...connectors.map((c) =>
         entry(
           c.name,
-          [mcpState[c.status], c.enabled + " permise", connectorLine(c)].join(
+          [mcpState[c.status], c.enabled + " allowed", connectorLine(c)].join(
             " · ",
           ),
           async () => catalog(await api("mcpView", { id: c.id })),
@@ -1233,13 +1248,11 @@ async function mcpMenu() {
 
 async function remoteMCP(title, op, data, next, back) {
   const progress = note(
-    op === "mcpDiscover"
-      ? "Citesc lista de instrumente…"
-      : "Verific permisiunea și schema înainte de rulare…",
+    op === "mcpDiscover" ? "Loading tools…" : "Checking permission and schema…",
   );
   const controller = new AbortController(),
     stop = () => controller.abort();
-  show(title, [progress, btn("Oprește", stop, "stop")], null);
+  show(title, [progress, btn("Stop", stop, "stop")], null);
   sheet.addEventListener("close", stop, { once: true });
   try {
     const result = await api(op, data, undefined, controller.signal);
@@ -1251,10 +1264,10 @@ async function remoteMCP(title, op, data, next, back) {
         [
           note(
             controller.signal.aborted
-              ? "Operație oprită."
-              : "Nu am putut finaliza operația. Verifică disponibilitatea, schema și permisiunile înainte de o nouă încercare.",
+              ? "Operation stopped."
+              : "Could not finish. Check availability, schema and permissions before retrying.",
           ),
-          btn("Vezi conectorul", back),
+          btn("View connector", back),
         ],
         mcpMenu,
       );
@@ -1270,31 +1283,31 @@ function catalog(c) {
       [
         mcpState[c.status],
         c.protocol,
-        c.retries ? "Catalog recuperat după o reîncercare" : null,
+        c.retries ? "Catalog recovered after one retry" : null,
         c.checked &&
-          "Ultima verificare · " + new Date(c.checked).toLocaleString("ro-RO"),
+          "Last checked · " + new Date(c.checked).toLocaleString("en-US"),
       ]
         .filter(Boolean)
         .join(" · "),
     ),
     btn(
-      c.checked ? "Actualizează instrumentele" : "Descoperă instrumentele",
+      c.checked ? "Refresh tools" : "Discover tools",
       () => remoteMCP(c.name, "mcpDiscover", { id: c.id }, catalog, back),
       "link",
       c.status === "ready" ? "" : "primary",
     ),
   ];
   if (c.status === "ready" && !c.tools.length)
-    items.push(note("Conectorul nu oferă instrumente."));
+    items.push(note("This connector has no tools."));
   const labels = {
-    write: "Blocat · fără garanție de citire",
-    schema: "Schemă incompatibilă",
+    write: "Blocked · read-only status unknown",
+    schema: "Unsupported schema",
   };
   for (const t of c.tools)
     items.push(
       entry(
         t.name,
-        (labels[t.blocked] || (t.allowed ? "Permis" : "Necesită acord")) +
+        (labels[t.blocked] || (t.allowed ? "Allowed" : "Needs permission")) +
           (t.description ? "\n" + t.description : ""),
         () => toolPanel(c, t, back),
       ),
@@ -1302,10 +1315,10 @@ function catalog(c) {
   if (c.enabled)
     items.push(
       btn(
-        "Revocă toate permisiunile",
+        "Revoke all permissions",
         () =>
           confirmAction(
-            "Oprești accesul la toate instrumentele din " + c.name + "?",
+            "Revoke access to all tools from " + c.name + "?",
             async () => catalog(await api("mcpRevoke", { id: c.id })),
           ),
         null,
@@ -1328,15 +1341,15 @@ function toolPanel(c, t, back) {
         ...info,
         note(
           t.blocked === "schema"
-            ? "Schema nu este acceptată de gazdă."
-            : "Sunt permise doar instrumentele declarate pentru citire.",
+            ? "The host does not support this schema."
+            : "Only tools marked as read-only are allowed.",
         ),
       ],
       back,
     );
   const schema = el("details");
   schema.append(
-    el("summary", "Schema instrumentului"),
+    el("summary", "Tool schema"),
     box(JSON.stringify({ input: t.input, output: t.output }, null, 2)),
   );
   const permission = async (allow) => {
@@ -1355,19 +1368,19 @@ function toolPanel(c, t, back) {
         ...info,
         schema,
         note(
-          "Permisiunea se aplică acestui profil, inclusiv dispozitivelor asociate. Verifică furnizorul. Declarația de citire vine de la conector.",
+          "This permission applies to all paired devices in this profile. Check the provider. The connector declares whether a tool is read-only.",
         ),
         btn(
-          "Permite citirea",
+          "Allow read access",
           () =>
             confirmAction(
-              "Permiți " +
+              "Allow " +
                 t.name +
-                " din " +
+                " from " +
                 c.name +
-                " pentru " +
+                " for " +
                 c.account +
-                "? Schimbările de schemă vor cere un nou acord.",
+                "? Schema changes will require new permission.",
               () => permission(true),
             ),
           null,
@@ -1393,7 +1406,7 @@ function toolPanel(c, t, back) {
     );
     field.ariaLabel = name;
     if (values) {
-      field.append(new Option("Alege…", ""));
+      field.append(new Option("Choose…", ""));
       values.forEach((value, i) =>
         field.append(new Option(String(value), String(i))),
       );
@@ -1410,8 +1423,8 @@ function toolPanel(c, t, back) {
   const question = el("textarea"),
     m = picked("chat");
   const canAsk = /^(127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(m.provider);
-  question.placeholder = "Întrebare opțională pentru modelul local";
-  question.ariaLabel = "Întrebare despre rezultat";
+  question.placeholder = "Optional question for the local model";
+  question.ariaLabel = "Question about the result";
   question.rows = 2;
   question.maxLength = 2000;
   const draw = () =>
@@ -1423,13 +1436,13 @@ function toolPanel(c, t, back) {
         ...fields.map((f) => f.label),
         canAsk && question,
         btn(
-          "Verifică cererea",
+          "Review request",
           () => {
             const args = Object.create(null);
             for (const { name, s, field, required, values } of fields) {
               if (!field.value && !required) continue;
               if (!field.value)
-                return toast("Completează câmpul " + name + ".");
+                return toast("Complete the field " + name + ".");
               try {
                 args[name] = values
                   ? values[Number(field.value)]
@@ -1437,13 +1450,13 @@ function toolPanel(c, t, back) {
                     ? field.value
                     : JSON.parse(field.value);
               } catch {
-                return toast("Verifică valoarea pentru " + name + ".");
+                return toast("Check the value for " + name + ".");
               }
             }
             const ask = canAsk && question.value.trim();
             const request = { ...ref, args, ...(ask ? { question: ask } : {}) };
             show(
-              "Verifică cererea",
+              "Review request",
               [
                 note(
                   c.name + " · " + t.name + " · " + c.account + " · " + c.host,
@@ -1451,16 +1464,16 @@ function toolPanel(c, t, back) {
                 box(JSON.stringify(args, null, 2)),
                 ask
                   ? note(
-                      "Rezultatul va fi analizat de " +
+                      "The result will be analyzed by " +
                         m.name +
-                        " pe gazdă, fără instrumente.",
+                        " on the host without tools.",
                     )
                   : note(
-                      "Rezultatul rămâne în această fereastră. Nu ajunge la model.",
+                      "The result stays in this window. It will not be sent to the model.",
                     ),
                 ask && box(ask),
                 btn(
-                  "Rulează instrumentul",
+                  "Run tool",
                   () =>
                     remoteMCP(
                       t.name,
@@ -1468,7 +1481,7 @@ function toolPanel(c, t, back) {
                       request,
                       (result) => {
                         show(
-                          "Rezultat MCP",
+                          "MCP result",
                           [
                             note(
                               c.name +
@@ -1476,16 +1489,16 @@ function toolPanel(c, t, back) {
                                 result.tool +
                                 " · " +
                                 new Date(result.checked).toLocaleString(
-                                  "ro-RO",
+                                  "en-US",
                                 ),
                             ),
                             result.retries &&
-                              note("Catalog recuperat după o reîncercare"),
+                              note("Catalog recovered after one retry"),
                             result.answer && formatted(result.answer),
-                            result.answer && note("Date primite"),
+                            result.answer && note("Data received"),
                             box(result.text),
                             copy(result.text),
-                            btn("Revino la instrumente", back),
+                            btn("Back to tools", back),
                           ],
                           back,
                         );
@@ -1503,7 +1516,7 @@ function toolPanel(c, t, back) {
           null,
           "primary",
         ),
-        btn("Revocă permisiunea", () => permission(false), null, "danger"),
+        btn("Revoke permission", () => permission(false), null, "danger"),
       ],
       back,
     );
@@ -1514,14 +1527,14 @@ async function sources() {
   await refresh();
   const items = [
     note(
-      "Activarea permite citirea automată la fiecare 5 minute, cât timp gazda rulează. Două respingeri suspendă sursa.",
+      "When enabled, the host checks every 5 minutes while running. Two dismissals pause the source.",
     ),
   ];
-  items.push(btn("Instrumente MCP", mcpMenu, "link"));
+  items.push(btn("MCP tools", mcpMenu, "link"));
   for (const s of state.sources) {
     items.push(
       entry(
-        s.name + " · " + (s.enabled ? "Oprește" : "Activează"),
+        s.name + " · " + (s.enabled ? "Stop" : "Enable"),
         s.account +
           " · " +
           (s.kind === "gmail"
@@ -1531,24 +1544,22 @@ async function sources() {
               : "MCP") +
           (s.signingIn
             ? s.google
-              ? " · Se verifică…"
-              : " · Verifică gazda"
+              ? " · Checking…"
+              : " · Check host"
             : s.failed
-              ? " · Citire eșuată"
+              ? " · Read failed"
               : s.enabled && s.checked
-                ? " · Verificat " +
-                  new Date(s.checked).toLocaleString("ro-RO") +
-                  (s.retries ? " · Recuperat după o reîncercare" : "")
+                ? " · Checked " +
+                  new Date(s.checked).toLocaleString("en-US") +
+                  (s.retries ? " · Recovered after one retry" : "")
                 : ""),
         () =>
           confirmAction(
-            (s.enabled
-              ? "Oprești accesul la "
-              : "Permiți citirea periodică pentru ") +
+            (s.enabled ? "Stop access to " : "Allow periodic reads for ") +
               s.account +
               "?" +
               (!s.enabled && s.followUps
-                ? " Include firele primite și trimise în ultimele 7 zile."
+                ? " Includes incoming and sent threads from the last 7 days."
                 : ""),
             async () => {
               if (!s.enabled && !s.google && s.kind === "gmail")
@@ -1556,7 +1567,7 @@ async function sources() {
                   "Gmail",
                   [
                     note(
-                      "Verifică terminalul gazdei pentru autorizarea Google. Dacă ai configurat deja un token, citirea începe automat.",
+                      "Check the host terminal to authorize Google. If a token is already configured, reading starts automatically.",
                     ),
                   ],
                   sources,
@@ -1571,15 +1582,15 @@ async function sources() {
       items.push(
         btn(
           s.automatic
-            ? "Oprește sugestiile automate"
-            : "Activează sugestiile automate",
+            ? "Turn off automatic suggestions"
+            : "Enable automatic suggestions",
           () =>
             confirmAction(
               s.automatic
-                ? "Ștergi sugestiile pregătite pentru acest cont?"
-                : "Pregătesc răspunsuri pentru alertele Gmail folosind " +
+                ? "Delete prepared suggestions for this account?"
+                : "Prepare replies to Gmail alerts using " +
                     s.writer +
-                    " pe gazdă. Modelul primește expeditorul, subiectul și fragmentul mesajului. Sugestiile sunt temporare și vizibile pe dispozitivele asociate. Nu trimit emailuri.",
+                    " on the host? The model receives the sender, subject and message excerpt. Suggestions are temporary and visible on paired devices. No email will be sent.",
               async () => {
                 await api("automatic", { id: s.id, enabled: !s.automatic });
                 await sources();
@@ -1592,37 +1603,37 @@ async function sources() {
   if (!state.sources.length)
     items.push(
       box(
-        "Adaugă Gmail, Google Calendar sau un server MCP în configurația gazdei. Cheile rămân pe gazdă.",
+        "Add Gmail, Google Calendar or an MCP server in the host settings. Keys stay on the host.",
       ),
     );
-  items.push(btn("Vezi rezumatul", inbox, "mail"));
-  show("Conexiuni", items);
+  items.push(btn("View briefing", inbox, "mail"));
+  show("Connections", items);
 }
 function senderOrTime(s, item) {
   if (s.google && s.kind === "calendar" && item.at !== undefined)
-    return new Date(item.at).toLocaleString("ro-RO", {
+    return new Date(item.at).toLocaleString("en-US", {
       dateStyle: "medium",
       timeStyle: "short",
     });
-  return (item.direction === "outgoing" ? "Către " : "") + item.from;
+  return (item.direction === "outgoing" ? "To " : "") + item.from;
 }
 async function inbox() {
   await refresh();
   const items = [
     note(
-      "Surse conectate · " +
-        (state.quiet ? "Ore de liniște" : "Cel mult două alerte pe zi"),
+      "Connected sources · " +
+        (state.quiet ? "Quiet hours" : "Up to two alerts per day"),
     ),
   ];
   for (const s of state.sources.filter((s) => s.enabled && s.failed))
-    items.push(note(s.name + " · Conexiune indisponibilă"));
+    items.push(note(s.name + " · Connection unavailable"));
   let section = "";
   for (const { source: s, item } of ranked()) {
     const title = item.alert
-      ? "Alerte"
+      ? "Alerts"
       : item.eligible
-        ? "Merită atenție"
-        : "În rezumat";
+        ? "Worth a look"
+        : "In your briefing";
     if (section !== title) {
       items.push(el("strong", title, "digest-title"));
       section = title;
@@ -1633,7 +1644,7 @@ async function inbox() {
     b.append(
       el(
         "small",
-        item.reason + (item.prepared ? " · Răspuns pregătit" : ""),
+        item.reason + (item.prepared ? " · Reply ready" : ""),
         "reason",
       ),
     );
@@ -1643,25 +1654,25 @@ async function inbox() {
   if (!state.sources.some((s) => s.items.length))
     items.push(
       box(
-        "Nu ai noutăți. Verifică sursele conectate pentru mesaje necitite sau evenimente.",
+        "Nothing new. Check connected sources for unread messages or events.",
       ),
     );
-  items.push(btn("Conexiuni", sources, "link"));
-  show("Rezumatul zilei", items);
+  items.push(btn("Connections", sources, "link"));
+  show("Daily briefing", items);
 }
 function editor(text, caption) {
   const edit = el("textarea");
   edit.rows = 6;
   edit.value = text;
-  edit.ariaLabel = "Ciornă";
+  edit.ariaLabel = "Draft";
   return [
     note(caption),
     edit,
     btn(
-      "Copiază răspunsul",
+      "Copy reply",
       async () => {
         await navigator.clipboard.writeText(edit.value);
-        toast("Copiat");
+        toast("Copied");
       },
       "copy",
     ),
@@ -1670,17 +1681,17 @@ function editor(text, caption) {
 function calendarReply(item, reschedule) {
   const subject = "„" + item.subject + "”";
   const text = reschedule
-    ? "Bună! Putem găsi o altă oră pentru " +
+    ? "Hi! Could we find another time for " +
       subject +
-      "? Ce variante ți-ar conveni?"
-    : "Bună! Îmi poți trimite, te rog, agenda pentru " +
+      "? What times would work for you?"
+    : "Hi! Could you please send me the agenda for " +
       subject +
-      " și ce ar trebui să pregătesc? Mulțumesc!";
+      " and let me know what to prepare? Thanks!";
   show(
-    "Mesaj pentru organizator",
+    "Message to organizer",
     editor(
       text,
-      "Text editabil. Nu trimite un mesaj și nu modifică evenimentul.",
+      "Edit this draft. No message will be sent and the event will stay unchanged.",
     ),
     inbox,
   );
@@ -1695,28 +1706,30 @@ async function detail(s, item) {
     note(s.name + " · " + item.reason),
     el("strong", item.subject),
     note(senderOrTime(s, item)),
-    box(item.text || "Fără fragment disponibil"),
+    box(item.text || "No excerpt available"),
   ];
   if (calendar) {
     items.push(
-      btn("Cere agenda", () => calendarReply(item, false), "mail"),
-      btn("Propune reprogramarea", () => calendarReply(item, true), "plan"),
+      btn("Request agenda", () => calendarReply(item, false), "mail"),
+      btn("Suggest a new time", () => calendarReply(item, true), "plan"),
     );
   } else if (item.prepared) {
     try {
       const cached = await api("prepared", p);
       items.push(
-        el("strong", "Răspuns sugerat"),
+        el("strong", "Suggested reply"),
         ...editor(
           cached,
-          "Pregătit pe gazdă · " +
+          "Prepared on host · " +
             s.writer +
-            ". Verifică textul înainte de copiere.",
+            ". Review the text before copying.",
         ),
       );
     } catch {
       items.push(
-        note("Sugestia a expirat. Redeschide mesajul pentru datele actuale."),
+        note(
+          "This suggestion expired. Reopen the message for the latest information.",
+        ),
       );
     }
   }
@@ -1724,43 +1737,40 @@ async function detail(s, item) {
     items.push(
       btn(
         item.prepared
-          ? "Generează altă variantă"
+          ? "Generate another version"
           : item.direction === "outgoing"
-            ? "Sugerează o revenire"
-            : "Sugerează un răspuns",
+            ? "Suggest a follow-up"
+            : "Suggest a reply",
         () =>
           confirmAction(
-            "Trimiți adresa, subiectul și fragmentul către " +
+            "Send the address, subject and excerpt to " +
               m.name +
               " (" +
               m.provider +
-              ") pentru redactare?",
+              ") to draft a reply?",
             async () => {
-              show("Redactare", [note("Pregătesc o sugestie…")], inbox);
+              show("Drafting", [note("Preparing a suggestion…")], inbox);
               let draft;
               try {
                 draft = await api("draft", p);
               } catch {
-                if (sheet.open && $("h2").textContent === "Redactare")
+                if (sheet.open && $("h2").textContent === "Drafting")
                   show(
-                    "Ciornă indisponibilă",
+                    "Draft unavailable",
                     [
                       note(
-                        "Verifică modelul și redeschide mesajul. Conținutul se poate schimba între verificări.",
+                        "Check the model and reopen the message. Content can change between checks.",
                       ),
-                      btn("Revino la rezumat", inbox),
+                      btn("Back to briefing", inbox),
                     ],
                     inbox,
                   );
                 return;
               }
-              if (!sheet.open || $("h2").textContent !== "Redactare") return;
+              if (!sheet.open || $("h2").textContent !== "Drafting") return;
               show(
-                "Răspuns sugerat",
-                editor(
-                  draft,
-                  "Revizuiește textul. HatchAI nu trimite emailuri.",
-                ),
+                "Suggested reply",
+                editor(draft, "Review the text. HatchAI does not send emails."),
                 inbox,
               );
             },
@@ -1771,14 +1781,14 @@ async function detail(s, item) {
     );
   items.push(
     btn(
-      "Amână o oră",
+      "Snooze for an hour",
       async () => {
         await api("later", p);
         await inbox();
       },
       "sync",
     ),
-    btn("Nu mă interesează", async () => {
+    btn("Not interested", async () => {
       await api("seen", { ...p, dismiss: true });
       await inbox();
     }),
@@ -1800,29 +1810,29 @@ function settings() {
     s.value = state.hours[key];
     return s;
   };
-  const start = hour("start", "Început"),
-    end = hour("end", "Sfârșit"),
+  const start = hour("start", "Start"),
+    end = hour("end", "End"),
     row = el("div", null, "row");
   row.append(start, "–", end);
-  show("Setări", [
+  show("Settings", [
     state.server &&
       box(
-        "Server personal · " +
+        "Personal Server · " +
           state.server.device +
           "\n" +
           location.host +
-          "\nAcces până la " +
-          new Date(state.server.expires).toLocaleString("ro-RO"),
+          "\nAccess until " +
+          new Date(state.server.expires).toLocaleString("en-US"),
       ),
     notificationButton(),
     android &&
       nativeEnabled &&
       state.notifications &&
       note(
-        "Alerte active · Android verifică periodic rezumatul. Doar numărul de noutăți apare în notificare.",
+        "Alerts on · Android checks the briefing periodically. Notifications show only the number of updates.",
       ),
     btn(
-      "Schimbă tema",
+      "Switch theme",
       () => {
         const dark = !document.documentElement.classList.contains("dark");
         localStorage.theme = dark ? "dark" : "light";
@@ -1830,21 +1840,21 @@ function settings() {
       },
       "moon",
     ),
-    note("Ore de liniște pe gazdă. Orele identice dezactivează intervalul."),
+    note("Quiet hours on the host. Set identical times to turn them off."),
     row,
-    btn("Salvează intervalul", async () => {
+    btn("Save quiet hours", async () => {
       Object.assign(
         state,
         await api("hours", { start: +start.value, end: +end.value }),
       );
       update();
-      toast("Salvat");
+      toast("Saved");
     }),
     btn(
-      state.paused ? "Reia activitatea" : "Suspendă activitatea",
+      state.paused ? "Resume activity" : "Pause activity",
       () =>
         confirmAction(
-          "Modifici starea întregului profil. Pauza revocă aprobările deschise.",
+          "This affects the whole profile. Pausing revokes pending approvals.",
           async () => {
             await api("pause", { paused: !state.paused });
             await refresh();
@@ -1854,7 +1864,7 @@ function settings() {
       "shield",
     ),
     btn(
-      state.server ? "Deconectează dispozitivul" : "Deconectează telefonul",
+      state.server ? "Disconnect device" : "Disconnect phone",
       async () => {
         await api("logout");
         android?.postMessage("disable");
@@ -1907,7 +1917,7 @@ async function sync() {
     if (offline) {
       offline = false;
       sidebar();
-      toast("Conexiune restabilită");
+      toast("Reconnected");
     }
     if (changed() || revision === lastRevision) return;
     const next = await api("snapshot");
@@ -1929,7 +1939,7 @@ async function sync() {
       ) {
         close();
         panel.replaceChildren();
-        toast("Accesul la instrument s-a schimbat.");
+        toast("Tool access changed.");
       }
     }
     state = next;
@@ -1946,14 +1956,14 @@ async function sync() {
     ) {
       close();
       panel.replaceChildren();
-      toast("Memoria a fost actualizată.");
+      toast("Memory updated.");
     }
     if (id) {
       if (!exists) {
         thread = undefined;
         mode = "";
         close();
-        toast("Conversația a fost ștearsă pe alt dispozitiv.");
+        toast("This chat was deleted on another device.");
       }
       const top = chat.scrollTop,
         follow = chat.scrollHeight - top - chat.clientHeight < 90;
@@ -1968,7 +1978,7 @@ async function sync() {
     if (!offline && token) {
       offline = true;
       sidebar();
-      toast("Server indisponibil. Reîncerc automat.");
+      toast("Server unavailable. Retrying automatically.");
     }
   } finally {
     syncing = false;

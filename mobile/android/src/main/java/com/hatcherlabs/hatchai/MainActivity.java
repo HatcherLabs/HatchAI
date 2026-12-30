@@ -111,7 +111,7 @@ public final class MainActivity extends Activity {
                 catch (Exception unavailable) { alertFingerprint = null; }
                 connect(getString(R.string.private_origin));
             } catch (Exception problem) {
-                setup("Certificatul dispozitivului nu este disponibil.");
+                setup("Device certificate unavailable.");
             }
         } else connect(getPreferences(0).getString("host", USB));
     }
@@ -144,12 +144,12 @@ public final class MainActivity extends Activity {
             }
             @Override public void onReceivedError(WebView w, WebResourceRequest req, WebResourceError error) {
                 if (w == web && req.isForMainFrame()) w.post(() -> {
-                    if (w == web) setup("Gazda nu răspunde. Verifică legătura.");
+                    if (w == web) setup("Host unavailable. Check your connection.");
                 });
             }
             @Override public void onReceivedHttpError(WebView w, WebResourceRequest req, WebResourceResponse error) {
                 if (w == web && req.isForMainFrame()) w.post(() -> {
-                    if (w == web) setup("Verifică adresa gazdei HatchAI.");
+                    if (w == web) setup("Check the HatchAI host address.");
                 });
             }
         });
@@ -193,7 +193,7 @@ public final class MainActivity extends Activity {
                     TextView alerts = new TextView(this);
                     alerts.setTypeface(android.graphics.Typeface.MONOSPACE);
                     alerts.setTextIsSelectable(true);
-                    alerts.setText("Notificări\n" + alertFingerprint.substring(0,32) + "\n" + alertFingerprint.substring(32));
+                    alerts.setText("Notifications\n" + alertFingerprint.substring(0,32) + "\n" + alertFingerprint.substring(32));
                     form.addView(alerts);
                 }
                 Button retry = new Button(this);
@@ -222,7 +222,7 @@ public final class MainActivity extends Activity {
                     throw new IllegalArgumentException();
                 getPreferences(0).edit().putString("host",address).apply();
                 connect(address);
-            } catch (IllegalArgumentException ex) { url.setError("Introdu o adresă HTTPS fără cale sau parametri."); }
+            } catch (IllegalArgumentException ex) { url.setError("Enter an HTTPS address without a path or query."); }
         });
         form.addView(connect);
         ScrollView scroll = new ScrollView(this);
@@ -241,7 +241,7 @@ public final class MainActivity extends Activity {
     private void navigateBack() {
         if (web == null) { finish(); return; }
         web.evaluateJavascript("(function(){const d=document.querySelector('dialog[open]');if(d){d.close();return true}return false})()", result -> {
-            if (!"true".equals(result)) setup("Alege gazda HatchAI.");
+            if (!"true".equals(result)) setup("Choose your HatchAI host.");
         });
     }
 

@@ -3,14 +3,14 @@ import { createInterface } from "node:readline";
 const tools = [
   {
     name: "time_now",
-    description: "Ora și data curentă într-un fus orar IANA. Implicit UTC.",
+    description: "Current date and time in an IANA time zone. Defaults to UTC.",
     annotations: { readOnlyHint: true },
     inputSchema: {
       type: "object",
       properties: {
         zone: {
           type: "string",
-          description: "Fus orar",
+          description: "Time zone",
           default: "UTC",
           maxLength: 80,
         },
@@ -25,13 +25,13 @@ const tools = [
   },
   {
     name: "days_between",
-    description: "Diferența în zile între două date calendaristice.",
+    description: "Days between two calendar dates.",
     annotations: { readOnlyHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        start: { type: "string", description: "Început (AAAA-LL-ZZ)" },
-        end: { type: "string", description: "Sfârșit (AAAA-LL-ZZ)" },
+        start: { type: "string", description: "Start (YYYY-MM-DD)" },
+        end: { type: "string", description: "End (YYYY-MM-DD)" },
       },
       required: ["start", "end"],
       additionalProperties: false,
@@ -53,7 +53,7 @@ function run({ name, arguments: args }) {
   const zone = args.zone ?? "UTC";
   return {
     zone,
-    time: new Intl.DateTimeFormat("ro-RO", {
+    time: new Intl.DateTimeFormat("en-US", {
       timeZone: zone,
       dateStyle: "medium",
       timeStyle: "medium",

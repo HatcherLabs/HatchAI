@@ -150,20 +150,20 @@ try {
   const tap = async (page, label) =>
     page.locator("#sheet").getByText(label, { exact: true }).click();
   await pc.click("#plus");
-  await tap(pc, "Instrumente MCP");
+  await tap(pc, "MCP tools");
   await tap(pc, "Hatch Time");
-  await tap(pc, "Descoperă instrumentele");
+  await tap(pc, "Discover tools");
   await tap(pc, "time_now");
-  await tap(pc, "Permite citirea");
-  await tap(pc, "Confirmă");
+  await tap(pc, "Allow read access");
+  await tap(pc, "Confirm");
   await pc.getByLabel("zone", { exact: true }).waitFor();
   await phone.click("#plus");
-  await tap(phone, "Instrumente MCP");
+  await tap(phone, "MCP tools");
   await tap(phone, "Hatch Time");
   await tap(phone, "time_now");
-  await tap(phone, "Verifică cererea");
-  await tap(phone, "Rulează instrumentul");
-  await phone.getByText("Rezultat MCP", { exact: true }).waitFor();
+  await tap(phone, "Review request");
+  await tap(phone, "Run tool");
+  await phone.getByText("MCP result", { exact: true }).waitFor();
   assert.match(await phone.locator("#body .evidence").innerText(), /UTC/);
   const dest = join(root, "backup");
   cli("backup", dest);
@@ -186,7 +186,7 @@ try {
   } finally {
     db.close();
   }
-  await tap(pc, "Revocă permisiunea");
+  await tap(pc, "Revoke permission");
   await phone.locator("#sheet").waitFor({ state: "hidden" });
   await pc.click("#close");
   console.log(
@@ -195,36 +195,33 @@ try {
   // Review a phone suggestion on the desktop, then forget it with its
   // provenance sheet still open in a separate conversation on the phone.
   const enableMemory = async (page) => {
-    await page.fill("#prompt", "/memorie");
+    await page.fill("#prompt", "/memory");
     await page.click("#send");
-    await page.getByText("Memorie activă", { exact: true }).waitFor();
+    await page.getByText("Memory on", { exact: true }).waitFor();
   };
   await enableMemory(phone);
   await send(phone, "Remember that Atlas meetings start at noon.");
-  await pc.getByText("Verifică propunerea", { exact: true }).click();
-  await pc.getByText("Confirmă notița", { exact: true }).click();
+  await pc.getByText("Review suggestion", { exact: true }).click();
+  await pc.getByText("Confirm note", { exact: true }).click();
   await pc.locator("#sheet").waitFor({ state: "hidden" });
   await phone.click("#new");
   await enableMemory(phone);
-  await phone.fill("#prompt", "Când e ședința Atlas?");
+  await phone.fill("#prompt", "When is the Atlas meeting?");
   await phone.click("#send");
-  await phone.getByText("Context · 1 notiță", { exact: true }).click();
+  await phone.getByText("Context · 1 note", { exact: true }).click();
   await phone
     .locator("#body")
     .getByText("Atlas meetings start at noon.", { exact: true })
     .waitFor();
-  await pc
-    .locator("#sidebar nav")
-    .getByText("Memorie", { exact: true })
-    .click();
+  await pc.locator("#sidebar nav").getByText("Memory", { exact: true }).click();
   await pc
     .locator("#body")
     .getByText("Atlas meetings start at noon.", { exact: true })
     .click();
-  await pc.getByText("Uită", { exact: true }).click();
-  await pc.getByText("Confirmă", { exact: true }).click();
+  await pc.getByText("Forget", { exact: true }).click();
+  await pc.getByText("Confirm", { exact: true }).click();
   await phone.locator("#sheet").waitFor({ state: "hidden" });
-  await phone.getByText("Răspuns retras", { exact: true }).waitFor();
+  await phone.getByText("Answer withdrawn", { exact: true }).waitFor();
   await pc.click("#close");
   console.log(
     "Memory confirmed across devices and withdrawn from the open context.",
@@ -307,8 +304,8 @@ try {
     .locator("#recent")
     .getByText("From PC")
     .waitFor({ timeout: 8000 });
-  await resumed.getByText("Setări", { exact: true }).click();
-  await resumed.getByText("Deconectează dispozitivul", { exact: true }).click();
+  await resumed.getByText("Settings", { exact: true }).click();
+  await resumed.getByText("Disconnect device", { exact: true }).click();
   await resumed.waitForSelector("#code");
   assert.equal((await context.cookies()).length, 0);
   assert.deepEqual(errors, []);

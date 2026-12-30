@@ -29,38 +29,38 @@ export function assess(
   });
   const time = row.at;
   if (calendar) {
-    if (time === undefined) return digest("Eveniment fără o oră verificată");
+    if (time === undefined) return digest("Event time unverified");
     const delay = time - now;
-    if (delay <= 0) return digest("Eveniment început");
-    if (delay > 24 * hour) return digest("Mai sunt peste 24 de ore");
+    if (delay <= 0) return digest("Event has started");
+    if (delay > 24 * hour) return digest("More than 24 hours away");
     const minutes = Math.ceil(delay / 60000);
     return {
       score: delay <= hour ? 120 : delay <= 3 * hour ? 85 : 35,
       kind: "event",
       reason:
         minutes <= 60
-          ? "Începe în " + minutes + " min"
-          : "Începe în mai puțin de 24 h",
+          ? "Starts in " + minutes + " min"
+          : "Starts in less than 24 hours",
       eligible: delay <= 3 * hour,
     };
   }
-  if (row.answered) return digest("Conversație cu răspuns");
+  if (row.answered) return digest("Already answered");
   if (
     /(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon)@/i.test(row.from) ||
     /\b(unsubscribe|dezabonare|newsletter)\b/i.test(
       row.text + " " + row.subject,
     )
   )
-    return digest("Mesaj automat sau informativ");
+    return digest("Automated or informational message");
   const age = time === undefined ? undefined : now - time;
   if (age !== undefined && (age < 0 || age > 7 * 24 * hour))
-    return digest("În afara intervalului de 7 zile");
+    return digest("Outside the 7-day window");
   if (row.direction === "outgoing") {
     if (age === undefined || age < 48 * hour)
-      return digest("În așteptarea unui răspuns");
+      return digest("Waiting for a reply");
     return {
       score: 80,
-      reason: "Ai scris acum cel puțin 48 h și nu apare un răspuns",
+      reason: "You wrote at least 48 hours ago and no reply is visible",
       kind: "followup",
       eligible: true,
     };
@@ -76,14 +76,14 @@ export function assess(
   const waiting =
     age !== undefined && age >= 24 * hour && row.direction === "incoming";
   const reason = waiting
-    ? "Așteaptă răspunsul tău de cel puțin 24 h"
+    ? "Waiting for your reply for at least 24 hours"
     : row.important
-      ? "Marcat important în căsuța poștală"
+      ? "Marked important in your inbox"
       : deadline
-        ? "Conține un termen sau o mențiune de urgență"
+        ? "Mentions a deadline or urgency"
         : question
-          ? "Conține o întrebare sau o cerere"
-          : "Mesaj nou în inbox";
+          ? "Contains a question or request"
+          : "New inbox message";
   return {
     score:
       20 +

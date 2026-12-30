@@ -52,7 +52,7 @@ async function run() {
         ...process.env,
         HATCH_DESKTOP_SERVER: "",
         HATCH_MODEL_URL: "http://127.0.0.1:" + server.address().port + "/v1",
-        HATCH_MODEL: "fixture",
+        HATCH_MODEL: "Hatch-Demo",
         HATCH_MODEL_KEY: "",
         HATCH_DESKTOP_HOME: path.join(profile, "state"),
       },
@@ -60,7 +60,7 @@ async function run() {
     w = await app.firstWindow();
     w.setDefaultTimeout(7500);
     w.on("pageerror", (e) => errors.push(e.message));
-    await w.getByText("fixture", { exact: true }).waitFor();
+    await w.getByText("Hatch-Demo", { exact: true }).waitFor();
   };
   const action = (name) =>
     w
@@ -79,6 +79,9 @@ async function run() {
     await once(server, "listening");
     await launch();
     assert.equal(await w.evaluate(() => typeof window.require), "undefined");
+    assert.equal(await w.locator("html").getAttribute("lang"), "en");
+    if (process.env.HATCH_DOCS_SHOTS)
+      await w.screenshot({ path: "../docs/desktop.png" });
     await send("First message");
     await w.locator(".answer strong").first().waitFor();
     assert.equal(await w.locator(".answer img, .answer script").count(), 0);
@@ -86,33 +89,56 @@ async function run() {
     await action("tools");
     await w
       .locator("dialog .item")
-      .filter({ hasText: "Chat cu memorie" })
+      .filter({ hasText: "Chat with memory" })
       .click();
-    await send("Prefer cafeaua dimineața");
-    await button("Verifică propunerea");
-    await button("Confirmă");
+    await send("I prefer coffee in the morning");
+    await button("Review suggestion");
+    await button("Confirm");
     await action("tools");
     await w
       .locator("dialog .item")
-      .filter({ hasText: "Dezactivează memoria" })
+      .filter({ hasText: "Turn off memory" })
       .click();
     await send("wait");
     await w.locator(".streaming").waitFor();
-    await button("Oprește");
-    await w.getByText("Generare oprită.").waitFor();
+    await button("Stop");
+    await w.getByText("Generation stopped.").waitFor();
     await action("plan");
     await send("plan");
-    await button("Rulează");
-    await w.getByText("Rezultat · 72").waitFor();
+    await button("Run");
+    await w.getByText("Result · 72").waitFor();
     await escape();
     await action("activity");
     assert.doesNotMatch(await w.locator("#page").innerText(), /undefined/);
     await action("memory");
-    await button("Adaugă");
-    await w.getByLabel("Titlu scurt").fill("demo");
-    await w.getByLabel("Notiță", { exact: true }).fill("Doar local");
-    await button("Salvează");
-    await w.getByText("Doar local").waitFor();
+    await button("Add");
+    await w.getByLabel("Short title").fill("demo");
+    await w.getByLabel("Note", { exact: true }).fill("Local only");
+    await button("Save");
+    await w.getByText("Local only").waitFor();
+    await action("skills");
+    await button("My skills");
+    await button("Create skill");
+    await button("Review version");
+    await button("Save version");
+    await button("Activate version");
+    await button("Back");
+    await button("Back");
+    await w
+      .locator("dialog .item")
+      .filter({ hasText: "Project handoff" })
+      .click();
+    await w.getByLabel("Local only").check();
+    await button("Review selection");
+    await button("Run skill");
+    await w
+      .getByText("Run interrupted")
+      .or(w.getByText("Back to skills"))
+      .first()
+      .waitFor();
+    assert.equal(await w.getByText("Run interrupted").count(), 0);
+    await button("Back to skills");
+    await escape();
     await action("theme");
     await app.close();
     app = null;
@@ -125,21 +151,18 @@ async function run() {
     await action("options");
     await w.locator("dialog .item").first().click();
     await w.locator("dialog input").fill("Saved");
-    await button("Salvează");
+    await button("Save");
     await w.getByText("Saved", { exact: true }).waitFor();
     await action("options");
-    await w
-      .locator("dialog .item")
-      .filter({ hasText: "Șterge conversația" })
-      .click();
-    await button("Șterge");
+    await w.locator("dialog .item").filter({ hasText: "Delete chat" }).click();
+    await button("Delete");
     await w.locator("#start").waitFor();
     await action("new");
     await w.locator("#model").click();
-    await w.getByLabel("Adresă API").fill("http://127.0.0.1:1/v1");
-    await button("Salvează conexiunea");
+    await w.getByLabel("API endpoint").fill("http://127.0.0.1:1/v1");
+    await button("Save connection");
     await send("Unavailable");
-    await w.getByText("Nu am primit un răspuns complet.").waitFor();
+    await w.getByText("No complete answer received.").waitFor();
     assert.deepEqual(errors, []);
     console.log(
       "Electron passed: streaming, cancellation, safe markdown, plan, memory, theme, restart, search, rename, delete, offline handling.",

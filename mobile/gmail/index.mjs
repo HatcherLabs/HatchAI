@@ -49,10 +49,10 @@ export async function connect(
     const code = params.get("code");
     if (!code || params.has("error")) {
       callback.reject(Error("Access denied"));
-      return res.end("Acces refuzat.");
+      return res.end("Access denied.");
     }
     callback.resolve(code);
-    res.end("Revino la HatchAI pentru verificarea conexiunii.");
+    res.end("Return to HatchAI to check the connection.");
   });
   const abort = () => callback.reject(Error("Authorization cancelled"));
   try {
@@ -72,8 +72,8 @@ export async function connect(
     signal.addEventListener("abort", abort, { once: true });
     notify(
       both
-        ? "Autorizează Gmail și Calendar în browser"
-        : "Autorizează Gmail din browserul gazdei",
+        ? "Authorize Gmail and Calendar in your browser"
+        : "Authorize Gmail in the host browser",
       client.generateAuthUrl({
         state,
         scope: both ? readScopes : scope,

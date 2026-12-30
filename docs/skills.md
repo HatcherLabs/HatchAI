@@ -2,9 +2,35 @@
 
 A skill answers a question from records you choose. The host resolves references from its own profile, shows the exact excerpts, and makes one model call only after review. The result is temporary and separate from chat history. There is no tool execution during this call.
 
+## Create your own skill
+
+Open **Skills → My skills → Create skill** on Windows or Android. The editor starts with a [project handoff example](../examples/handoff.skill.json). Give it a unique ID starting with `user-`, choose allowed source types and write an instruction and an example question. The example fills the question field on a new run. You can edit it.
+
+1. Choose **Review version** to compare the changes with the active version, or the latest saved version if none is active. Crossed-out text shows the earlier value.
+2. Choose **Save version**. A new skill starts disabled. Saving an edit leaves the current version running.
+3. Check the saved instructions and select **Activate version**. Return to Skills, select the skill and review the exact records before running it.
+4. To roll back, open **My skills**, select the ID and an older version, then activate it. **Disable skill** stops pending runs. A changed or reactivated version requires a fresh review.
+
+**Export JSON** shows the definition for copying. **Import JSON** accepts a pasted format 1 definition. Treat instructions as untrusted text and check all fields before activation. Definitions contain no executable code, credentials or grants supplied by the host. Never put sensitive information in a definition. All saved versions remain in the profile database and its backups, visible to paired owners. The library stores up to 32 skills with 50 versions each.
+
+The standalone Windows app and CLI can run skills using notes. The Personal Server also supports mail and calendar. Selecting a source type only limits what the user may select. Each run still requires individual records, uses a local model and has no tools.
+
+### Manage versions from the CLI
+
+~~~sh
+npm start -- skills save examples/handoff.skill.json
+npm start -- skills library
+npm start -- skills show user-handoff
+npm start -- skills activate user-handoff 1 REVIEW
+npm start -- skills list
+npm start -- skills disable user-handoff NEW_REVIEW
+~~~
+
+Replace each review placeholder with the latest `review` from the saved version, activation result or `show`. For an edit, keep the same ID and use `skills save FILE REVIEW`. To run the skill, use its ID in the request shown below. The library review and run digest protect different decisions.
+
 ## Windows and Android on Personal Server
 
-Open **Skills** from the menu, select **+ → Skills**, or type `/skills` in the chat composer. Choose a task, enter your question and select one to six records. Use **Verifică selecția** to check the model, question and numbered sources. **Rulează skill-ul** starts inference. **Oprește** cancels it. Closing the sheet during generation also cancels the request.
+Open **Skills** from the menu, select **+ → Skills**, or type `/skills` in the chat composer. Choose a task, enter your question and select one to six records. Use **Review selection** to check the model, question and numbered sources. **Run skill** starts inference. **Stop** cancels it. Closing the sheet during generation also cancels the request.
 
 | Skill | Input | Example |
 |---|---|---|

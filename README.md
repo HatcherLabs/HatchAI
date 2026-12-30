@@ -28,15 +28,17 @@ For always-on CPU inference and Windows and Android clients with mutual TLS, see
 
 ## Native skills
 
-Open **+ → Instrumente MCP** or send `/mcp` to discover registered tools, review their schemas and allow individual reads. [Universal MCP](docs/mcp.md) includes setup, CLI commands and a local time server.
+Create a skill in **Skills → My skills** or [try a project handoff](docs/skills.md#create-your-own-skill). Compare revisions, explicitly activate one and choose which records it can use for a single run. Importing JSON grants no permissions.
 
-Enable **Chat cu memorie** in the composer or use `chat --memory` in the CLI with a local model. Hatch finds relevant confirmed notes across chats, suggests new notes for review and links answers to their sources. [Memory Intelligence](docs/memory.md#memory-intelligence) explains limits and deletion.
+Open **+ → MCP tools** or send `/mcp` to discover registered tools, review their schemas and allow individual reads. [Universal MCP](docs/mcp.md) includes setup, CLI commands and a local time server.
+
+Enable **Chat with memory** in the composer or use `chat --memory` in the CLI with a local model. Hatch finds relevant confirmed notes across chats, suggests new notes for review and links answers to their sources. [Memory Intelligence](docs/memory.md#memory-intelligence) explains limits and deletion.
 
 Open **Skills** in the shared Windows or Android interface, or type `/skills`. Ask about confirmed notes, prioritize mail, prepare an agenda or plan the day. Review the selected context before running the local model. [See the guide](docs/skills.md) or try `npm run demo:skills` offline.
 
 ## HatchAI Desktop
 
-Chat, search previous conversations, inspect plans and approve actions in a Windows desktop app. The first release uses Romanian labels. Configure an existing local model or a Chat Completions service.
+Chat, search previous conversations, inspect plans and approve actions in a Windows desktop app. The interface is in English. Configure an existing local model or a Chat Completions service.
 
 ![HatchAI desktop application](docs/desktop.png)
 
@@ -65,7 +67,7 @@ On Windows, [try the memory demo in PowerShell](docs/windows-quickstart.md) from
 
 | Command | What it demonstrates |
 |---|---|
-| `npm run demo:memory` | Remember Romanian, approve a project rule after restart, then forget the preference |
+| `npm run demo:memory` | Remember a preference for brief replies, approve a project rule after restart, then forget the preference |
 | `npm run demo` | Group two reports, reopen the journal and skip a duplicate |
 | `npm run demo:responsibility` | Activate a contract and acknowledge a Friday digest in Bucharest |
 | `npm run demo:chat` | Resume a thread, call the calculator and stream an answer with an offline model fixture |
@@ -104,7 +106,7 @@ npm start -- memory recall
 npm start -- run examples/issues.json
 ~~~
 
-The example selects Romanian for future offline drafts. Replaying a previously processed batch still skips duplicates. Use a fresh home for an independent demo. See [Persistent memory](docs/memory.md) for project rules, corrections, expiry, transfer and deletion.
+The example selects English for future offline drafts. Replaying a previously processed batch still skips duplicates. Use a fresh home for an independent demo. See [Persistent memory](docs/memory.md) for project rules, corrections, expiry, transfer and deletion.
 
 ## Give Hatch a responsibility
 

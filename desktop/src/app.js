@@ -1,3 +1,4 @@
+import { skillEditor } from "../../packages/ui/skill-editor.js";
 import { describeStep, outcome } from "../../packages/ui/steps.js";
 import {
   createElement,
@@ -140,25 +141,24 @@ function explain(error) {
   const message = error.message || String(error);
   const errors = {
     "Invalid task plan or step reference":
-      "Modelul a propus un plan nevalid. Reformulează obiectivul.",
+      "The model proposed an invalid plan. Rephrase your goal.",
     "Model request interrupted or unreachable":
-      "Modelul nu răspunde. Verifică adresa și conexiunea.",
+      "The model is not responding. Check the address and connection.",
     "Invalid memory key or value":
-      "Folosește un titlu scurt, fără spații, și o valoare de cel mult 1.000 de caractere.",
+      "Use a short title without spaces and a value of up to 1,000 characters.",
     "Unsupported memory key":
-      "Folosește litere fără diacritice, cifre și cratimă în titlul scurt.",
+      "Use unaccented letters, digits and hyphens in the short title.",
     "Local model failed to start":
-      "Modelul local nu a pornit. Verifică fișierele modelului.",
+      "The local model failed to start. Check the model files.",
     "Port 58206 is busy":
-      "Portul modelului local este ocupat. Închide sesiunea CLI și încearcă din nou.",
-    "Set a valid HATCH_MODEL or --model": "Completează numele modelului.",
-    "Configure a model first": "Configurează un model în setări.",
-    "Expected owner/repository": "Folosește formatul proprietar/proiect.",
-    "Invalid text": "Completează câmpurile obligatorii.",
-    "Tool permission denied or paused":
-      "Instrumentele sunt suspendate sau nu sunt permise.",
+      "The local model port is busy. Close the CLI session and try again.",
+    "Set a valid HATCH_MODEL or --model": "Enter the model name.",
+    "Configure a model first": "Configure a model in settings.",
+    "Expected owner/repository": "Use the owner/project format.",
+    "Invalid text": "Complete the required fields.",
+    "Tool permission denied or paused": "Tools are paused or unavailable.",
     "Expected HTTPS or loopback HTTP without URL credentials or query":
-      "Folosește HTTPS sau o adresă HTTP locală, fără chei ori parametri în adresă.",
+      "Use HTTPS or a local HTTP address without keys or query parameters.",
   };
   return Object.hasOwn(errors, message) ? errors[message] : message;
 }
@@ -210,7 +210,7 @@ function dialog(title, ...nodes) {
   modal.replaceChildren(
     row(
       el("h2", "", title),
-      ib("Închide", () => modal.close(), "X"),
+      ib("Close", () => modal.close(), "X"),
     ),
     ...nodes,
   );
@@ -235,12 +235,12 @@ function select(name, choices, value) {
   label.append(f);
   return { label, f };
 }
-function confirmDo(title, message, fn, label = "Confirmă") {
+function confirmDo(title, message, fn, label = "Confirm") {
   dialog(
     title,
     el("p", "", message),
     actions(
-      button("Înapoi", () => modal.close()),
+      button("Back", () => modal.close()),
       button(
         label,
         async () => {
@@ -258,38 +258,38 @@ async function call(method, args = {}) {
   return res.data;
 }
 const names = {
-  ready: "Pregătită",
-  waiting: "În așteptare",
-  done: "Finalizat",
-  approved: "Aprobat",
-  paused: "În pauză",
-  pending: "De verificat",
-  expired: "Expirat",
-  cancelled: "Anulat",
-  revoked: "Revocat",
-  blocked: "Blocat",
-  denied: "Refuzat",
-  unknown: "Incert",
-  active: "Activ",
-  draft: "Ciornă",
-  stopped: "Oprit",
-  confirmed: "Confirmat",
-  contested: "Contestat",
-  create_file: "Creează fișier",
-  queue_message: "Mesaj local",
+  ready: "Ready",
+  waiting: "Pending",
+  done: "Completed",
+  approved: "Approved",
+  paused: "Paused",
+  pending: "Needs review",
+  expired: "Expired",
+  cancelled: "Canceled",
+  revoked: "Revoked",
+  blocked: "Blocked",
+  denied: "Denied",
+  unknown: "Uncertain",
+  active: "Active",
+  draft: "Draft",
+  stopped: "Stopped",
+  confirmed: "Confirmed",
+  contested: "Disputed",
+  create_file: "Create file",
+  queue_message: "Local message",
   calculate: "Calculator",
-  current_time: "Ora UTC",
-  draft_issues: "Ciornă pentru issue-uri",
-  "reply.language": "Limba răspunsurilor",
-  "reply.style": "Stilul răspunsurilor",
-  ro: "Română",
-  en: "Engleză",
+  current_time: "UTC time",
+  draft_issues: "Issue draft",
+  "reply.language": "Reply language",
+  "reply.style": "Reply style",
+  ro: "Romanian",
+  en: "English",
   standard: "Standard",
-  brief: "Concis",
+  brief: "Brief",
 };
 const nameOf = (s) => (Object.hasOwn(names, s) ? names[s] : s);
 const when = (s) =>
-  new Date(s).toLocaleString("ro-RO", {
+  new Date(s).toLocaleString("en-US", {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -308,22 +308,22 @@ let state,
   compatible = true,
   searchGeneration = 0;
 const drafts = new Map();
-const titleOf = (t) => t.title || t.repo || "Conversație nouă";
+const titleOf = (t) => t.title || t.repo || "New chat";
 const current = () => state.threads.find((t) => t.id === thread);
 function runtime() {
   $("#modelName").textContent = config.managed
     ? "Qwen3 · 0.6B"
-    : config.model || "Alege modelul";
+    : config.model || "Choose a model";
   const status = $("#status");
   status.textContent = config.managed
     ? {
-        loading: "Se încarcă modelul…",
-        ready: "Model local activ",
-        offline: "Model oprit",
-      }[config.status] || "Model local"
+        loading: "Loading model…",
+        ready: "Local model running",
+        offline: "Model stopped",
+      }[config.status] || "Local model"
     : config.model
-      ? "Model configurat"
-      : "Fără model";
+      ? "Configured model"
+      : "No model";
   status.className = config.managed ? config.status : "";
   const local =
     config.managed ||
@@ -332,10 +332,10 @@ function runtime() {
     icon(local ? "ShieldCheck" : "Globe"),
     document.createTextNode(
       !config.model
-        ? "Configurează un model pentru a începe"
+        ? "Configure a model to get started"
         : local
-          ? "Conversațiile rămân pe acest dispozitiv"
-          : "Mesajele sunt trimise către " + new URL(config.baseURL).hostname,
+          ? "Chats stay on this device"
+          : "Messages are sent to " + new URL(config.baseURL).hostname,
     ),
   );
 }
@@ -357,12 +357,11 @@ function sidebar() {
     );
     r.append(
       b,
-      ib("Opțiuni pentru " + titleOf(t), () => options(t), "Ellipsis"),
+      ib("Options for " + titleOf(t), () => options(t), "Ellipsis"),
     );
     list.append(r);
   }
-  if (!list.children.length)
-    list.append(p("Aici vei găsi conversațiile tale."));
+  if (!list.children.length) list.append(p("Your chats will appear here."));
   const tasks = state.tasks.filter((t) =>
     ["ready", "waiting", "blocked"].includes(t.state),
   ).length;
@@ -384,18 +383,18 @@ async function refresh() {
 function update() {
   $("#suggestions").hidden = mode === "plan";
   send.disabled = busy ? false : !input.value.trim() || !compatible;
-  send.title = busy ? "Oprește" : "Trimite";
+  send.title = busy ? "Stop" : "Send";
   send.setAttribute("aria-label", send.title);
   send.replaceChildren(icon(busy ? "Square" : "ArrowUp"));
   input.placeholder = !compatible
-    ? "Pentru alt model, începe o conversație nouă."
+    ? "Start a new chat to switch models."
     : mode === "plan"
-      ? "Descrie obiectivul planului…"
-      : "Scrie un mesaj pentru HatchAI…";
+      ? "Describe your goal…"
+      : "Message HatchAI…";
   act("tools").setAttribute("aria-pressed", tools || memoryChat);
   act("tools").querySelector("span").textContent = memoryChat
-    ? "Memorie activă"
-    : "Instrumente";
+    ? "Memory on"
+    : "Tools";
   act("plan").setAttribute("aria-pressed", mode === "plan");
   act("tools").disabled = busy || mode === "plan";
   act("plan").disabled = busy;
@@ -408,7 +407,7 @@ function attachmentChip(file) {
   if (file) chip.append(button(file.name, () => attachmentChip(null), "", "X"));
 }
 function ensureFree() {
-  if (busy) throw Error("Oprește generarea pentru a schimba conversația.");
+  if (busy) throw Error("Stop generation to switch chats.");
 }
 function bottom() {
   feed.scrollTop = feed.scrollHeight;
@@ -464,10 +463,10 @@ function assistant(text, loading = false) {
   if (!loading) {
     answer.append(
       ib(
-        "Copiază răspunsul",
+        "Copy reply",
         async () => {
           await navigator.clipboard.writeText(text);
-          toast("Răspuns copiat");
+          toast("Answer copied");
         },
         "Copy",
       ),
@@ -475,10 +474,10 @@ function assistant(text, loading = false) {
     for (const block of body.querySelectorAll("pre code")) {
       block.parentElement.before(
         button(
-          "Copiază codul",
+          "Copy code",
           async () => {
             await navigator.clipboard.writeText(block.textContent);
-            toast("Cod copiat");
+            toast("Code copied");
           },
           "dim",
           "Copy",
@@ -506,7 +505,7 @@ async function history() {
           button(
             "Context · " +
               c.sources.length +
-              (c.sources.length === 1 ? " notiță" : " notițe"),
+              (c.sources.length === 1 ? " note" : " notes"),
             () => {
               const notes = [...c.preferences, ...c.sources]
                 .map((ref) =>
@@ -516,12 +515,12 @@ async function history() {
                 )
                 .filter(Boolean);
               dialog(
-                "Contextul răspunsului",
+                "Answer context",
                 p(
                   c.recent.length +
-                    " schimburi recente · " +
+                    " recent exchanges · " +
                     c.summary.length +
-                    " în rezumat",
+                    " in summary",
                 ),
                 ...notes.map((n) => el("div", "evidence", n.value)),
                 ...c.summary
@@ -537,7 +536,7 @@ async function history() {
         if (proposal)
           info.append(
             button(
-              "Verifică propunerea",
+              "Review suggestion",
               () => memoryDetail(proposal),
               "outline",
             ),
@@ -546,19 +545,19 @@ async function history() {
       }
     } else {
       const msg = {
-        withdrawn: "Răspuns retras după o modificare în memorie.",
-        running: "Răspuns în curs.",
-        cancelled: "Generare oprită.",
-        failed: "Nu am primit un răspuns complet.",
-        timeout: "Timpul de așteptare a expirat.",
+        withdrawn: "Answer withdrawn after a memory change.",
+        running: "Generating response.",
+        cancelled: "Generation stopped.",
+        failed: "No complete answer received.",
+        timeout: "Request timed out.",
       }[t.status];
       const r = row(p(msg || t.status));
       if (t.status === "running")
         r.append(
-          button("Oprește", () =>
+          button("Stop", () =>
             confirmDo(
-              "Oprești generarea?",
-              "Verifică dacă acest mesaj este încă procesat în altă fereastră.",
+              "Stop generation?",
+              "Check whether another window is still processing this message.",
               async () => {
                 await call("recover", { id: thread, turn: t.id });
                 await history();
@@ -569,7 +568,7 @@ async function history() {
       else if (t.status !== "withdrawn")
         r.append(
           button(
-            "Reîncearcă",
+            "Try again",
             () => {
               input.value = t.prompt;
               update();
@@ -589,12 +588,7 @@ async function history() {
     )
   )
     $(".stream").append(
-      button(
-        "Vezi aprobările",
-        () => showPage("approvals"),
-        "outline",
-        "Inbox",
-      ),
+      button("View approvals", () => showPage("approvals"), "outline", "Inbox"),
     );
   update();
   bottom();
@@ -621,7 +615,7 @@ async function openChat(id = null) {
 async function ensureThread(repo) {
   if (!config.model) {
     settings();
-    throw Error("Alege un model pentru conversație.");
+    throw Error("Choose a model for this chat.");
   }
   if (!thread) {
     thread = await call("create", { repo });
@@ -641,7 +635,7 @@ async function submit() {
     : text;
   const plan = mode === "plan";
   if (prompt.length > (plan ? 2000 : 12000))
-    throw Error("Mesajul depășește limita de caractere.");
+    throw Error("Message exceeds the character limit.");
   if (!config.model) {
     settings();
     return;
@@ -701,17 +695,17 @@ function options(t = current()) {
   if (t) {
     nodes.push(
       item(
-        "Redenumește",
+        "Rename",
         titleOf(t),
         () => {
-          const title = field("Titlu", titleOf(t));
+          const title = field("Title", titleOf(t));
           title.f.maxLength = 100;
           dialog(
-            "Redenumește",
+            "Rename",
             title.label,
             actions(
               button(
-                "Salvează",
+                "Save",
                 async () => {
                   await call("rename", { id: t.id, title: title.f.value });
                   await refresh();
@@ -725,13 +719,13 @@ function options(t = current()) {
         },
         "Pencil",
       ),
-      item("Permisiuni", t.repo, () => policy(t.id), "SlidersHorizontal"),
+      item("Permissions", t.repo, () => policy(t.id), "SlidersHorizontal"),
       item(
-        "Șterge conversația",
-        "Include sarcinile și aprobările asociate.",
+        "Delete chat",
+        "This includes related tasks and approvals.",
         () =>
           confirmDo(
-            "Ștergi conversația?",
+            "Delete chat?",
             titleOf(t),
             async () => {
               ensureFree();
@@ -740,7 +734,7 @@ function options(t = current()) {
               await refresh();
               if (t.id === thread) await openChat();
             },
-            "Șterge",
+            "Delete",
           ),
         "Trash2",
       ),
@@ -748,17 +742,17 @@ function options(t = current()) {
   }
   nodes.push(
     item(
-      "Conversație pentru proiect",
-      "Leagă un fir nou de un repository.",
+      "Project chat",
+      "Start a new chat linked to a repository.",
       () => {
-        const repo = field("Proiect", "");
+        const repo = field("Project", "");
         repo.f.placeholder = "owner/project";
         dialog(
-          "Conversație pentru proiect",
+          "Project chat",
           repo.label,
           actions(
             button(
-              "Creează",
+              "Create",
               async () => {
                 ensureFree();
                 const id = await call("create", { repo: repo.f.value.trim() });
@@ -772,12 +766,12 @@ function options(t = current()) {
       },
       "Folder",
     ),
-    item("Setări", "Model și conexiune", settings, "Settings"),
+    item("Settings", "Model and connection", settings, "Settings"),
   );
-  dialog("Opțiuni", ...nodes);
+  dialog("Options", ...nodes);
 }
 async function search() {
-  const term = field("Caută în titluri și mesaje");
+  const term = field("Search titles and messages");
   const list = el("div");
   async function find() {
     const q = term.f.value.trim().toLowerCase(),
@@ -796,20 +790,20 @@ async function search() {
           "MessageSquare",
         ),
       );
-    if (!list.children.length) list.append(p("Nu am găsit conversații."));
+    if (!list.children.length) list.append(p("No chats found."));
   }
   term.f.oninput = safe(find);
-  dialog("Caută în conversații", term.label, list);
+  dialog("Search chats", term.label, list);
   term.f.focus();
   await find();
 }
 function settings() {
   const url = field(
-      "Adresă API",
+      "API endpoint",
       config.managed ? "http://127.0.0.1:8080/v1" : config.baseURL,
     ),
-    model = field("Numele modelului", config.managed ? "" : config.model),
-    key = field("Cheie API opțională", "", "password");
+    model = field("Model name", config.managed ? "" : config.model),
+    key = field("Optional API key", "", "password");
   key.f.autocomplete = "off";
   const save = async (local) => {
     ensureFree();
@@ -822,32 +816,32 @@ function settings() {
     runtime();
     modal.close();
     if (view === "chat") await history();
-    toast("Configurarea a fost salvată.");
+    toast("Settings saved.");
   };
   const nodes = [];
   if (config.local)
     nodes.push(
       item(
         "Qwen3 · 0.6B",
-        "Pornește local, pe acest dispozitiv.",
+        "Run locally on this device.",
         () => save(true),
         "Laptop",
-        config.managed ? "Selectat" : "",
+        config.managed ? "Selected" : "",
       ),
     );
   nodes.push(
     p(
-      "Pentru un alt model, introdu datele unui serviciu compatibil Chat Completions. Mesajele vor fi trimise la adresa aleasă.",
+      "To use another model, enter the details of a Chat Completions service. Messages will be sent to the selected address.",
     ),
     url.label,
     model.label,
     key.label,
     p(
-      "Cheia este folosită doar în această sesiune. La salvare, câmpul gol elimină cheia.",
+      "The key is used only for this session. Saving an empty field removes the key.",
     ),
-    actions(button("Salvează conexiunea", () => save(false), "primary")),
+    actions(button("Save connection", () => save(false), "primary")),
   );
-  dialog("Model și conexiune", ...nodes);
+  dialog("Model and connection", ...nodes);
 }
 async function policy(id) {
   const pol = await call("policy", { id });
@@ -865,14 +859,14 @@ async function policy(id) {
     return { tool, label, f };
   });
   dialog(
-    "Permisiuni",
+    "Permissions",
     p(
-      "Modificarea listei revocă aprobările deschise și invalidează planurile vechi. Fișierele și mesajele cer aprobare separată.",
+      "Changes revoke pending approvals and invalidate existing plans. Files and messages require separate approval.",
     ),
     ...checks.map((x) => x.label),
     actions(
       button(
-        "Salvează",
+        "Save",
         async () => {
           ensureFree();
           await call("permissions", {
@@ -887,7 +881,7 @@ async function policy(id) {
             tools = true;
             update();
           }
-          toast("Permisiuni actualizate.");
+          toast("Permissions updated.");
         },
         "primary",
       ),
@@ -897,20 +891,20 @@ async function policy(id) {
 function toolMenu() {
   if (mode === "plan") return;
   dialog(
-    "Instrumente",
+    "Tools",
     p(
-      "Lista permisă a conversației se aplică numai când activezi instrumentele. Un plan folosește direct lista permisă.",
+      "Chat permissions apply when tools are enabled. Plans use the permitted list directly.",
     ),
     item(
-      memoryChat ? "Dezactivează memoria" : "Chat cu memorie",
-      "Modelul local primește până la 3 notițe relevante și un rezumat al discuțiilor lungi. Tu confirmi propunerile.",
+      memoryChat ? "Turn off memory" : "Chat with memory",
+      "The local model receives up to 3 relevant notes and a summary of long chats. You confirm each suggestion.",
       () => {
         if (
           !memoryChat &&
           !config.managed &&
           !/^https?:\/\/(127\.0\.0\.1|\[::1\])[:/]/.test(config.baseURL)
         )
-          return toast("Alege un model local.");
+          return toast("Choose a local model.");
         memoryChat = !memoryChat;
         tools = false;
         update();
@@ -920,8 +914,8 @@ function toolMenu() {
       "Brain",
     ),
     item(
-      tools ? "Dezactivează instrumentele" : "Activează instrumentele",
-      "Inițial sunt permise ora UTC și calculatorul.",
+      tools ? "Disable tools" : "Enable tools",
+      "UTC time and the calculator are allowed by default.",
       () => {
         memoryChat = false;
         tools = !tools;
@@ -932,8 +926,8 @@ function toolMenu() {
       "SlidersHorizontal",
     ),
     item(
-      "Editează permisiunile",
-      "Pentru conversația curentă",
+      "Edit permissions",
+      "For this chat",
       async () => policy(await ensureThread()),
       "ShieldCheck",
     ),
@@ -942,31 +936,31 @@ function toolMenu() {
 const memoryName = (m) => nameOf(m.key).replace(/^note\./, "");
 function memoryForm(m) {
   const kind = select(
-    "Tip",
+    "Type",
     {
-      "reply.language": "Limba răspunsurilor",
-      "reply.style": "Stilul răspunsurilor",
-      note: "Notiță locală",
+      "reply.language": "Reply language",
+      "reply.style": "Reply style",
+      note: "Local note",
     },
     m?.key?.startsWith("note.") || !m ? "note" : m.key,
   );
   kind.f.disabled = !!m;
-  const key = field("Titlu scurt", m?.key?.slice(5) || "");
-  key.f.placeholder = "proiect";
+  const key = field("Short title", m?.key?.slice(5) || "");
+  key.f.placeholder = "project";
   key.f.disabled = !!m;
-  const value = field("Notiță", m?.value || "");
+  const value = field("Note", m?.value || "");
   value.f.maxLength = 1000;
   const lang = select(
-    "Limbă",
-    { ro: "Română", en: "Engleză" },
-    m?.value === "en" ? "en" : "ro",
+    "Language",
+    { ro: "Romanian", en: "English" },
+    m?.value === "ro" ? "ro" : "en",
   );
   const style = select(
-    "Stil",
-    { brief: "Concis", standard: "Standard" },
+    "Style",
+    { brief: "Brief", standard: "Standard" },
     m?.value === "brief" ? "brief" : "standard",
   );
-  const repo = field("Proiect opțional", m?.repo || "");
+  const repo = field("Optional project", m?.repo || "");
   repo.f.disabled = !!m;
   function fields() {
     key.label.hidden = value.label.hidden = kind.f.value !== "note";
@@ -976,7 +970,7 @@ function memoryForm(m) {
   kind.f.onchange = fields;
   fields();
   dialog(
-    m ? "Corectează memoria" : "Adaugă în memorie",
+    m ? "Correct memory" : "Add to memory",
     kind.label,
     key.label,
     value.label,
@@ -985,12 +979,12 @@ function memoryForm(m) {
     repo.label,
     p(
       m
-        ? "Corectarea retrage răspunsurile dependente. Confirmă valoarea nouă din Memorie."
-        : "Notițele rămân locale. Modelul primește doar preferințele confirmate pentru limbă și stil.",
+        ? "Corrections withdraw dependent answers. Confirm the new value in Memory."
+        : "Notes stay local. Standard chat receives only confirmed language and style preferences.",
     ),
     actions(
       button(
-        "Salvează",
+        "Save",
         async () => {
           const k = kind.f.value;
           const fieldKey =
@@ -1024,27 +1018,27 @@ function memoryDetail(m) {
     modal.close();
   };
   const nodes = [
-    button("Uită", () =>
+    button("Forget", () =>
       confirmDo(
-        "Uiți această informație?",
-        "Se retrag și răspunsurile și ciornele care o folosesc.",
+        "Forget this information?",
+        "Answers and drafts using it will also be withdrawn.",
         () => apply("forget"),
-        "Uită",
+        "Forget",
       ),
     ),
   ];
   if (!m.key.startsWith("ignore."))
-    nodes.push(button("Editează", () => memoryForm(m), "outline"));
+    nodes.push(button("Edit", () => memoryForm(m), "outline"));
   if (m.state !== "confirmed")
     nodes.push(
-      button("Respinge", () => apply("reject")),
-      button("Confirmă", () => apply("confirm"), "primary"),
+      button("Dismiss", () => apply("reject")),
+      button("Confirm", () => apply("confirm"), "primary"),
     );
   dialog(
     m.origin === "suggestion" && m.reference
-      ? "Propunere din chat"
+      ? "Suggested in chat"
       : memoryName(m),
-    p(m.repo || "Profil local"),
+    p(m.repo || "Local profile"),
     el("div", "evidence", nameOf(m.value)),
     p(nameOf(m.state) + " · " + when(m.updatedAt)),
     actions(...nodes),
@@ -1055,23 +1049,20 @@ async function taskDetail(id) {
   const nodes = [
     el("p", "", task.goal),
     p(nameOf(task.state) + " · " + when(task.created)),
-    p("Termen " + when(task.expires)),
+    p("Deadline " + when(task.expires)),
   ];
   if (task.reason)
     nodes.push(
       p(
         {
-          approval_required: "Se așteaptă aprobarea ta.",
-          execute_action:
-            "Acțiunea este aprobată. Execut-o separat pentru a continua.",
-          permissions_changed:
-            "Permisiunile s-au schimbat. Creează un plan nou.",
-          check_destination: "Verifică destinația înainte de a continua.",
+          approval_required: "Waiting for your approval.",
+          execute_action: "Action approved. Run it separately to continue.",
+          permissions_changed: "Permissions changed. Create a new plan.",
+          check_destination: "Check the destination before continuing.",
         }[task.reason] || task.reason,
       ),
     );
-  if (task.globalPause)
-    nodes.push(p("Execuția este suspendată din Activitate."));
+  if (task.globalPause) nodes.push(p("Execution is paused in Activity."));
   for (const step of task.steps) {
     const body = el("div", "evidence");
     body.append(
@@ -1080,9 +1071,7 @@ async function taskDetail(id) {
     );
     if (step.completed) body.append(el("div", "result", outcome(step)));
     if (step.action)
-      body.append(
-        button("Vezi acțiunea", () => review(step.action), "outline"),
-      );
+      body.append(button("View action", () => review(step.action), "outline"));
     nodes.push(body);
   }
   const run = async (action, single = false) => {
@@ -1094,28 +1083,28 @@ async function taskDetail(id) {
   const buttons = [];
   if (!["done", "cancelled", "unknown", "expired"].includes(task.state)) {
     buttons.push(
-      button("Anulează", () =>
+      button("Cancel", () =>
         confirmDo(
-          "Anulezi sarcina?",
+          "Cancel task?",
           task.goal,
           async () => {
             await call("control", { id, action: "cancel" });
             await refresh();
           },
-          "Anulează sarcina",
+          "Cancel task",
         ),
       ),
     );
     if (task.state === "paused")
-      buttons.push(button("Reia", () => run("resume"), "primary"));
+      buttons.push(button("Resume", () => run("resume"), "primary"));
     else
       buttons.push(
-        button("Pauză", () => run("pause")),
-        button("Un pas", () => run("run", true), "outline"),
-        button("Rulează", () => run("run"), "primary"),
+        button("Pause", () => run("pause")),
+        button("One step", () => run("run", true), "outline"),
+        button("Run", () => run("run"), "primary"),
       );
   }
-  dialog("Sarcină", ...nodes, actions(...buttons));
+  dialog("Task", ...nodes, actions(...buttons));
 }
 async function review(id) {
   const a = await call("review", { id });
@@ -1129,20 +1118,22 @@ async function review(id) {
   };
   const nodes = [
     p(nameOf(a.state) + " · " + a.model),
-    el("strong", "", "Destinație"),
+    el("strong", "", "Destination"),
     el("div", "evidence", a.destination),
-    el("strong", "", "Conținut"),
-    el("div", "evidence", a.args?.content ?? a.args?.text ?? "Retras"),
+    el("strong", "", "Content"),
+    el("div", "evidence", a.args?.content ?? a.args?.text ?? "Withdrawn"),
   ];
   if (a.tool === "queue_message")
     nodes.push(
-      p("Mesajul se adaugă doar în coada locală. Nu se publică pe GitHub."),
+      p(
+        "The message stays in the local outbox. It will not be published on GitHub.",
+      ),
     );
   nodes.push(
-    p("Expiră la " + when(a.expires)),
+    p("Expires at " + when(a.expires)),
     p(
       a.events
-        .map((e) => (e.state === "claimed" ? "În execuție" : nameOf(e.state)))
+        .map((e) => (e.state === "claimed" ? "Running" : nameOf(e.state)))
         .join(" → "),
     ),
   );
@@ -1150,36 +1141,175 @@ async function review(id) {
     nodes.push(
       p(
         a.receipt.created
-          ? "Fișier creat · " + a.receipt.bytes + " octeți"
-          : "Păstrat local",
+          ? "File created · " + a.receipt.bytes + " bytes"
+          : "Saved locally",
       ),
     );
   const buttons = [];
-  if (a.task)
-    buttons.push(button("Sarcină", () => taskDetail(a.task), "outline"));
+  if (a.task) buttons.push(button("Task", () => taskDetail(a.task), "outline"));
   if (a.state === "pending")
     buttons.push(
-      button("Refuză", () => updateDecision("deny")),
-      button("Aprobă", () => updateDecision("approve"), "primary"),
+      button("Deny", () => updateDecision("deny")),
+      button("Approve", () => updateDecision("approve"), "primary"),
     );
   if (a.state === "approved")
     buttons.push(
-      button("Revocă", () => updateDecision("revoke")),
-      button("Execută", () => updateDecision("execute"), "primary"),
+      button("Revoke", () => updateDecision("revoke")),
+      button("Run", () => updateDecision("execute"), "primary"),
     );
   dialog(nameOf(a.tool), ...nodes, actions(...buttons));
+}
+const manageSkills = skillEditor({
+  api: call,
+  back: skillsMenu,
+  show: (title, nodes, back) => dialog(title, button("Back", back), ...nodes),
+  action: (label, fn, primary) => button(label, fn, primary ? "primary" : ""),
+  entry: (title, desc, fn) => item(title, desc, fn, "BookOpen"),
+});
+async function skillsMenu() {
+  await refresh();
+  dialog(
+    "Skills",
+    button("My skills", manageSkills, "primary"),
+    el(
+      "p",
+      "dim",
+      "Standalone skills use confirmed notes and a local model. Connect to Personal Server for mail and calendar.",
+    ),
+    ...state.skills
+      .filter((s) => s.kinds.includes("note"))
+      .map((s) =>
+        item(
+          s.name,
+          s.description,
+          () => chooseSkill(s),
+          "WandSparkles",
+          s.version ? "v" + s.version : "",
+        ),
+      ),
+  );
+}
+function chooseSkill(skill) {
+  const repo = current()?.repo ?? undefined;
+  const question = field(
+    "Skill question",
+    skill.example || input.value,
+    "textarea",
+  );
+  const choices = state.memory
+    .filter(
+      (m) =>
+        m.state === "confirmed" &&
+        m.key?.startsWith("note.") &&
+        (!m.repo || m.repo === repo),
+    )
+    .map((m) => {
+      const label = el("label"),
+        c = el("input");
+      c.type = "checkbox";
+      label.append(c, el("span", "", m.value));
+      return { id: m.id, label, c };
+    });
+  const render = () =>
+    dialog(
+      skill.name,
+      button("Back", skillsMenu),
+      question.label,
+      el(
+        "p",
+        "dim",
+        choices.length
+          ? "Select 1 to 6 confirmed notes."
+          : "Add a confirmed note in Memory first.",
+      ),
+      ...choices.map((c) => c.label),
+      button(
+        "Review selection",
+        async () => {
+          const request = {
+            skill: skill.id,
+            repo,
+            question: question.f.value,
+            selection: choices.filter((c) => c.c.checked).map((c) => c.id),
+          };
+          let review;
+          try {
+            review = await call("skillPreview", { request });
+          } catch {
+            throw Error(
+              "Choose a local model, enter a question and select 1 to 6 notes.",
+            );
+          }
+          dialog(
+            "Review data",
+            button("Back", render),
+            el(
+              "p",
+              "dim",
+              review.model + " · " + review.provider + " · no tools",
+            ),
+            ...(review.version
+              ? [el("p", "", "v" + review.version + " · " + review.instruction)]
+              : []),
+            el("p", "", review.question),
+            ...review.records.map((r) =>
+              el(
+                "p",
+                "skill-diff",
+                "[" + r.ref + "] " + r.title + " · " + r.detail,
+              ),
+            ),
+            button(
+              "Run skill",
+              async () => {
+                const progress = el("p", "", "Analyzing selected notes…");
+                const stop = () => call("stop");
+                dialog("Running skill", progress, button("Stop", stop));
+                modal.addEventListener("close", stop, { once: true });
+                try {
+                  const result = await call("skillRun", {
+                    request,
+                    digest: review.digest,
+                  });
+                  if (modal.open && progress.isConnected)
+                    dialog(
+                      skill.name,
+                      el("p", "skill-diff", result.text),
+                      ...result.references.map((r) =>
+                        el("p", "dim", "[" + r.ref + "] " + r.title),
+                      ),
+                      button("Back to skills", skillsMenu),
+                    );
+                } catch {
+                  if (modal.open && progress.isConnected)
+                    dialog(
+                      "Run interrupted",
+                      button("Back to skills", skillsMenu),
+                    );
+                } finally {
+                  modal.removeEventListener("close", stop);
+                }
+              },
+              "primary",
+            ),
+          );
+        },
+        "primary",
+      ),
+    );
+  render();
 }
 function renderPage() {
   const area = el("div", "page-inner");
   page.replaceChildren(area);
   const titles = {
-    tasks: "Sarcini",
-    memory: "Memorie",
-    approvals: "Aprobări",
-    activity: "Activitate",
+    tasks: "Tasks",
+    memory: "Memory",
+    approvals: "Approvals",
+    activity: "Activity",
   };
   area.append(
-    button("Înapoi la conversație", () => openChat(thread), "dim", "ArrowLeft"),
+    button("Back to chat", () => openChat(thread), "dim", "ArrowLeft"),
     el("h1", "", titles[view]),
   );
   function empty(label, symbol) {
@@ -1190,9 +1320,9 @@ function renderPage() {
   if (view === "memory") {
     area.append(
       row(
-        p("Preferințe și notițe păstrate pe acest dispozitiv."),
+        p("Preferences and notes stored on this device."),
         el("div", "spacer"),
-        button("Adaugă", () => memoryForm(), "primary", "Plus"),
+        button("Add", () => memoryForm(), "primary", "Plus"),
       ),
     );
     for (const m of state.memory)
@@ -1205,15 +1335,15 @@ function renderPage() {
           nameOf(m.state),
         ),
       );
-    if (!state.memory.length) empty("Nu ai salvat încă nimic.", "Brain");
+    if (!state.memory.length) empty("You haven't saved anything yet.", "Brain");
   }
   if (view === "tasks") {
     area.append(
       row(
-        p("Planuri și progres salvat după fiecare pas."),
+        p("Plans and progress saved after each step."),
         el("div", "spacer"),
         button(
-          "Plan nou",
+          "New plan",
           async () => {
             await openChat(thread);
             mode = "plan";
@@ -1236,13 +1366,12 @@ function renderPage() {
           nameOf(t.state),
         ),
       );
-    if (!state.tasks.length)
-      empty("Creează un plan pornind de la un obiectiv.", "ListTodo");
+    if (!state.tasks.length) empty("Create a plan from a goal.", "ListTodo");
   }
   if (view === "approvals") {
     area.append(
       p(
-        "Verifică destinația și conținutul. Aprobarea și execuția sunt separate.",
+        "Review the destination and content. Approval and execution are separate.",
       ),
     );
     for (const a of state.actions)
@@ -1255,19 +1384,19 @@ function renderPage() {
           nameOf(a.state),
         ),
       );
-    if (!state.actions.length) empty("Nu ai acțiuni de verificat.", "Inbox");
+    if (!state.actions.length) empty("No actions to review.", "Inbox");
   }
   if (view === "activity") {
     area.append(
       row(
         p(
           state.paused
-            ? "Execuția este în pauză."
-            : "Sarcinile și instrumentele sunt disponibile.",
+            ? "Execution is paused."
+            : "Tasks and tools are available.",
         ),
         el("div", "spacer"),
         button(
-          state.paused ? "Reia execuția" : "Pauză globală",
+          state.paused ? "Resume execution" : "Pause all",
           async () => {
             async function toggle() {
               await call("pause", { paused: !state.paused });
@@ -1276,10 +1405,10 @@ function renderPage() {
             if (state.paused) await toggle();
             else
               confirmDo(
-                "Pauză globală",
-                "Se revocă aprobările deschise și se suspendă execuția instrumentelor.",
+                "Pause all",
+                "Pending approvals will be revoked and tool execution paused.",
                 toggle,
-                "Pauză",
+                "Pause",
               );
           },
           "outline",
@@ -1298,7 +1427,7 @@ function renderPage() {
               p(r.contract.repo),
               el("p", "", r.contract.goal),
               p(
-                "Execuții luna aceasta · " +
+                "Runs this month · " +
                   r.used +
                   " / " +
                   r.contract.monthlyRunLimit,
@@ -1326,7 +1455,7 @@ function renderPage() {
       ...state.threads.map((t) => [
         t.updated,
         titleOf(t),
-        t.messages + (t.messages === 1 ? " mesaj" : " mesaje"),
+        t.messages + (t.messages === 1 ? " message" : " messages"),
         () => openChat(t.id),
         "MessageSquare",
       ]),
@@ -1334,7 +1463,7 @@ function renderPage() {
     for (const [date, label, status, fn, symbol] of entries)
       area.append(item(label, when(date), fn, symbol, nameOf(status)));
     if (!entries.length && !state.responsibilities.length)
-      empty("Activitatea ta va apărea aici.", "Activity");
+      empty("Your activity will appear here.", "Activity");
   }
 }
 function showPage(name) {
@@ -1366,8 +1495,9 @@ async function init() {
     send: submit,
     attach: () => $("#file").click(),
     tools: toolMenu,
+    skills: skillsMenu,
     plan: () => {
-      if (attachment) throw Error("Elimină fișierul înainte de planificare.");
+      if (attachment) throw Error("Remove the file before planning.");
       memoryChat = false;
       mode = mode === "plan" ? "chat" : "plan";
       update();
@@ -1384,10 +1514,10 @@ async function init() {
     ),
     ...Object.fromEntries(
       Object.entries({
-        writing: "Ajută-mă să scriu ",
-        ideas: "Propune-mi câteva idei pentru ",
-        math: "Calculează ",
-        translate: "Tradu în română ",
+        writing: "Help me write ",
+        ideas: "Give me some ideas for ",
+        math: "Calculate ",
+        translate: "Translate into English ",
       }).map(([k, v]) => [
         k,
         () => {
@@ -1406,12 +1536,12 @@ async function init() {
     const file = event.target.files[0];
     event.target.value = "";
     if (!file) return;
-    if (file.size > 48000) throw Error("Alege un fișier text mai mic.");
+    if (file.size > 48000) throw Error("Choose a smaller text file.");
     const content = await file.text();
     if (content.includes("\0") || content.length > 11500)
-      throw Error("Alege un fișier text de cel mult 11.500 de caractere.");
+      throw Error("Choose a text file of up to 11,500 characters.");
     attachmentChip({ content, name: file.name });
-    toast("Textul va fi trimis modelului împreună cu mesajul.");
+    toast("The text will be sent to the model with your message.");
     input.focus();
   });
   input.oninput = update;

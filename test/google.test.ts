@@ -70,7 +70,7 @@ test("Google Calendar uses a fixed read-only primary feed, no free-form argument
   assert.equal(result[0].text, "Room");
   assert.equal(result[1].at, undefined);
   assert.match(result[1].from, /2030-02-03/);
-  assert.equal(result[1].subject, "(fără titlu)");
+  assert.equal(result[1].subject, "(untitled)");
   await assert.rejects(
     readSource({ ...source, authorize: async () => "" }, signal),
     /token/,

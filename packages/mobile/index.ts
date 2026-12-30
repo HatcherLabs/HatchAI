@@ -32,6 +32,7 @@ type Config = {
 );
 const files = new Map([
   ["/", "text/html"],
+  ["/skill-editor.js", "text/javascript"],
   ["/steps.js", "text/javascript"],
   ["/app.js", "text/javascript"],
   ["/app.css", "text/css"],
@@ -40,6 +41,10 @@ const files = new Map([
 ]);
 const operations = new Set([
   "snapshot",
+  "skillLibrary",
+  "skillView",
+  "skillSave",
+  "skillSelect",
   "skillPreview",
   "skillRun",
   "search",
@@ -206,8 +211,8 @@ export async function mobile(config: Config) {
       }
       if (req.method === "GET" && files.has(path)) {
         const data = readFileSync(
-          path === "/steps.js"
-            ? join(config.assets, "../../packages/ui/steps.js")
+          path === "/steps.js" || path === "/skill-editor.js"
+            ? join(config.assets, "../../packages/ui", path.slice(1))
             : join(config.assets, path === "/" ? "index.html" : path.slice(1)),
         );
         res.writeHead(200, {
@@ -410,6 +415,11 @@ export async function mobile(config: Config) {
           ...briefing.view(),
         });
       if (!operations.has(op)) return json(null, 400);
+      if (op === "skillSave" || op === "skillSelect") {
+        const result = await host.request(op, p);
+        polls++;
+        return json(result);
+      }
       if (op === "pause" && p.paused === true) briefing.pause();
       if (personal && active && op === "delete") return json(null, 409);
       if (personal && op === "stop" && active !== auth) return json(null, 409);

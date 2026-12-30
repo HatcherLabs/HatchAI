@@ -10,9 +10,9 @@ const model: Model = {
   name: "test",
   endpoint: "fixture://desktop",
   async complete(messages, tools, signal, emit) {
-    emit("Bună");
-    emit(" ziua");
-    return { text: "Bună ziua", calls: [] };
+    emit("Hello");
+    emit(" there");
+    return { text: "Hello there", calls: [] };
   },
 };
 function setup(t: TestContext) {
@@ -53,7 +53,7 @@ test("desktop history, titles, stream and search survive restart and respect end
   assert.equal(state.threads[0].messages, 2);
   assert.equal(state.threads[0].title, "Test");
   assert.deepEqual(await b.request("search", { query: "APRICOT" }), [id]);
-  assert.deepEqual(await b.request("search", { query: "ziua" }), [id]);
+  assert.deepEqual(await b.request("search", { query: "there" }), [id]);
   const other = { ...model, endpoint: "fixture://different" };
   assert.equal(await b.request("match", { id }, other), false);
   await assert.rejects(

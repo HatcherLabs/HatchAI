@@ -29,12 +29,12 @@ try {
     routing,
     port: Number(process.env.HATCH_MOBILE_PORT || 58207),
     origin: process.env.HATCH_MOBILE_ORIGIN,
-    onCode: (code) => console.log("Cod de asociere (5 minute) ", code),
+    onCode: (code) => console.log("Pairing code (5 minutes) ", code),
   });
   console.log(
     "HatchAI Mobile",
     server.origin,
-    "\nScrie pair pentru a revoca sesiunea și a genera alt cod. Scrie exit pentru a opri gazda.",
+    "\nType pair to revoke the session and generate a new code. Type exit to stop the host.",
   );
   const cli = createInterface({ input: process.stdin });
   cli.on("line", (line) => {

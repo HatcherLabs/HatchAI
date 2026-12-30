@@ -83,8 +83,20 @@ async function request(method, p = {}) {
     if (loading) cancelLoading = true;
     return host.request("stop");
   }
-  const needsModel = ["send", "plan", "create", "match"].includes(method);
-  if (needsModel && method !== "match" && options === runner?.options) {
+  const needsModel = [
+    "send",
+    "plan",
+    "create",
+    "match",
+    "skillPreview",
+    "skillRun",
+  ].includes(method);
+  if (
+    needsModel &&
+    method !== "match" &&
+    method !== "skillPreview" &&
+    options === runner?.options
+  ) {
     if (loading) throw Error("Model starting");
     loading = true;
     cancelLoading = false;
@@ -228,19 +240,19 @@ async function launch() {
     const entries = [];
     if (info.isEditable)
       entries.push({
-        label: "Decupează",
+        label: "Cut",
         role: "cut",
         enabled: info.editFlags.canCut,
       });
     entries.push({
-      label: "Copiază",
+      label: "Copy",
       role: "copy",
       enabled: info.editFlags.canCopy,
     });
     if (info.isEditable)
       entries.push(
-        { label: "Lipește", role: "paste", enabled: info.editFlags.canPaste },
-        { label: "Selectează tot", role: "selectAll" },
+        { label: "Paste", role: "paste", enabled: info.editFlags.canPaste },
+        { label: "Select all", role: "selectAll" },
       );
     Menu.buildFromTemplate(entries).popup({ window: win });
   });

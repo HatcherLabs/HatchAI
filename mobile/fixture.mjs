@@ -34,7 +34,7 @@ export async function fixture(port = 0) {
                     id: "event-1",
                     start: current + 3600000,
                     subject: "Demo calendar",
-                    from: "Echipa Atlas",
+                    from: "Atlas team",
                   },
                 ],
               }
@@ -45,22 +45,22 @@ export async function fixture(port = 0) {
                     important: true,
                     direction: "incoming",
                     receivedAt: current - 27 * 3600000,
-                    subject: "Întâlnirea de joi",
-                    from: "Ana Pop · Echipa Atlas",
-                    text: "Salut! Îți convine să mutăm întâlnirea la ora 11? Mulțumesc.",
+                    subject: "Thursday meeting",
+                    from: "Ana Pop · Atlas team",
+                    text: "Hi! Would moving our meeting to 11 work for you? Thanks.",
                   },
                   {
                     id: "2",
                     direction: "outgoing",
                     sentAt: current - 52 * 3600000,
-                    subject: "Materiale pentru prezentare",
+                    subject: "Presentation materials",
                     from: "Mihai · Design",
-                    text: "Poți verifica textul?",
+                    text: "Can you review the copy?",
                   },
                   {
                     id: "3",
                     from: "no-reply@example.org",
-                    subject: "Noutăți săptămânale",
+                    subject: "Weekly updates",
                     text: "Newsletter",
                   },
                 ],
@@ -81,27 +81,30 @@ export async function fixture(port = 0) {
           const input = JSON.parse(messages[1].content);
           if (tools.length || input.records.length !== 3)
             throw Error("Wrong scope");
-          return { text: "Notiță, mesaj și calendar [1] [2] [3]", calls: [] };
+          return { text: "Note, message and calendar [1] [2] [3]", calls: [] };
         }
         if (messages[0].content.includes("polite follow-up"))
           return {
-            text: "Bună, Mihai! Ai avut timp să verifici materialele?",
+            text: "Hi Mihai, have you had a chance to review the materials?",
             calls: [],
           };
         if (messages[0].content.includes("Draft a short"))
           return {
-            text: "Bună, Ana! Verific programul și revin cu o confirmare.",
+            text: "Hi Ana, I will check my schedule and get back to you.",
             calls: [],
           };
         const prompt = messages.at(-1).content;
         if (prompt.includes("When is the Atlas meeting?")) {
-          if (tools.length || !prompt.includes("ședința Atlas este marți."))
+          if (
+            tools.length ||
+            !prompt.includes("the Atlas meeting is on Tuesday.")
+          )
             throw Error("Missing memory");
           return { text: "Tuesday", calls: [] };
         }
         if (prompt === "format-test")
           return {
-            text: "**Salut**\n`text`\n<img src=x>\n```js\n42\n```",
+            text: "**Hello**\n`text`\n<img src=x>\n```js\n42\n```",
             calls: [],
           };
         if (prompt.includes("plan-test"))
@@ -111,7 +114,7 @@ export async function fixture(port = 0) {
             ]),
             calls: [],
           };
-        const text = "Bună! Cu ce te pot ajuta astăzi?";
+        const text = "Hello! How can I help today?";
         for (const word of text.split(" ")) {
           await wait(prompt === "stop-test" ? 1500 : 60, null, { signal });
           emit((word === text.split(" ")[0] ? "" : " ") + word);
@@ -129,14 +132,14 @@ export async function fixture(port = 0) {
       {
         id: "clock",
         name: "Hatch Time",
-        account: "Gazda locală",
+        account: "Local host",
         command: process.execPath,
         args: [join(import.meta.dirname, "../server/time.mjs")],
       },
     ],
     sources: [
       {
-        name: "Inbox personal",
+        name: "Personal inbox",
         account: "ana@example.org",
         kind: "mail",
         tool: "inbox",

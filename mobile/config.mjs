@@ -37,7 +37,7 @@ export async function configuration(file, grantFile) {
     mcp.push({
       id: "hatch-time",
       name: "Hatch Time",
-      account: "Gazda locală",
+      account: "Local host",
       command: process.execPath,
       args: [fileURLToPath(new URL("../server/time.mjs", import.meta.url))],
     });

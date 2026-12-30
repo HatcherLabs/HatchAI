@@ -172,7 +172,7 @@ async function gmail(s: Source, signal: AbortSignal, budget: ReadBudget) {
       results.push(
         normalize({
           id: last.id,
-          subject: header("subject") || "(fără subiect)",
+          subject: header("subject") || "(no subject)",
           from: peer,
           text: last.snippet,
           receivedAt: Number(last.internalDate),
@@ -201,7 +201,7 @@ async function gmail(s: Source, signal: AbortSignal, budget: ReadBudget) {
     results.push(
       normalize({
         id,
-        subject: header("subject") || "(fără subiect)",
+        subject: header("subject") || "(no subject)",
         from: header("from"),
         text: message.snippet,
         receivedAt: Number(message.internalDate),
@@ -249,9 +249,9 @@ async function googleCalendar(
     if (!time && !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
     const item = normalize({
       id: event.id,
-      subject: event.summary?.trim() || "(fără titlu)",
+      subject: event.summary?.trim() || "(untitled)",
       start: time,
-      from: time || date + " · toată ziua",
+      from: time || date + " · all day",
       text: event.location,
     });
     if (!time || item.at !== undefined) items.push(item);

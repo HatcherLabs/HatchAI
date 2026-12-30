@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "user-handoff",
+  "name": "Project handoff",
+  "description": "Summarize decisions and open questions for a teammate.",
+  "kinds": [
+    "note"
+  ],
+  "instruction": "Group the selected facts into decisions, open questions and next steps. Cite each fact and mark missing owners or dates as unknown.",
+  "example": "What does a teammate need to know before taking over?"
+}

@@ -18,6 +18,8 @@ const help = `Hatch · local assistant
   mcp list | discover ID | revoke ID
   mcp allow|deny ID TOOL REVIEW | call ID TOOL REVIEW FILE
   skills list | preview FILE | run FILE DIGEST
+  skills library | show ID | save FILE [REVIEW]
+  skills activate ID VERSION REVIEW | disable ID REVIEW
   threads create|create-local [OWNER/PROJECT] | list | show ID | cancel ID TURN | delete ID
 ${permissionsHelp}
 ${taskHelp}
@@ -187,6 +189,19 @@ async function main() {
         return print(hatch.mcp.permit(ref, arg === "allow"));
       }
       case "skills": {
+        const library = hatch.skills.library;
+        if (arg === "library" && args.length === 1)
+          return print(library.list());
+        if (arg === "show" && args.length === 2)
+          return print(library.view(decision));
+        if (arg === "save" && (args.length === 2 || args.length === 3))
+          return print(
+            library.save(JSON.parse(readFileSync(decision, "utf8")), args[2]),
+          );
+        if (arg === "activate" && args.length === 4)
+          return print(library.select(decision, Number(args[2]), args[3]));
+        if (arg === "disable" && args.length === 3)
+          return print(library.select(decision, null, args[2]));
         if (arg === "list" && args.length === 1)
           return print(hatch.skills.list());
         if (

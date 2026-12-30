@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ro">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -17,30 +17,31 @@
         <img src="mark.svg" alt="" />HatchAI<button
           data-act="collapse"
           data-i="PanelLeft"
-          title="Ascunde bara laterală"
+          title="Hide sidebar"
         ></button>
       </div>
-      <nav aria-label="Navigare">
+      <nav aria-label="Navigation">
         <button class="new" data-act="new">
-          <i data-i="SquarePen"></i>Conversație nouă<kbd>Ctrl N</kbd>
+          <i data-i="SquarePen"></i>New chat<kbd>Ctrl N</kbd>
         </button>
         <button data-act="search">
-          <i data-i="Search"></i>Caută în conversații<kbd>Ctrl K</kbd>
+          <i data-i="Search"></i>Search chats<kbd>Ctrl K</kbd>
         </button>
         <button data-act="tasks">
-          <i data-i="ListChecks"></i>Sarcini<span id="taskCount"></span>
+          <i data-i="ListChecks"></i>Tasks<span id="taskCount"></span>
         </button>
-        <button data-act="memory"><i data-i="Brain"></i>Memorie</button>
+        <button data-act="skills"><i data-i="WandSparkles"></i>Skills</button>
+        <button data-act="memory"><i data-i="Brain"></i>Memory</button>
         <button data-act="approvals">
-          <i data-i="Inbox"></i>Aprobări<span id="count"></span>
+          <i data-i="Inbox"></i>Approvals<span id="count"></span>
         </button>
-        <button data-act="activity"><i data-i="Activity"></i>Activitate</button>
+        <button data-act="activity"><i data-i="Activity"></i>Activity</button>
       </nav>
-      <div class="recents">Conversații recente</div>
+      <div class="recents">Recent chats</div>
       <div id="threads"></div>
-      <button class="profile" data-act="settings" title="Setări">
+      <button class="profile" data-act="settings" title="Settings">
         <span class="avatar"><i data-i="Laptop"></i></span
-        ><span>Profil local<small id="status"></small></span
+        ><span>Local profile<small id="status"></small></span
         ><i data-i="Settings"></i>
       </button>
     </aside>
@@ -48,25 +49,25 @@
       <header class="drag">
         <button
           data-act="collapse"
-          title="Afișează bara laterală"
+          title="Show sidebar"
           data-i="PanelLeftOpen"
         ></button>
         <button id="model" data-act="settings">
           <span id="modelName"></span><i data-i="ChevronDown"></i>
         </button>
         <div class="spacer"></div>
-        <button data-act="theme" data-i="Moon" title="Schimbă tema"></button>
+        <button data-act="theme" data-i="Moon" title="Switch theme"></button>
         <button
           data-act="options"
           data-i="Ellipsis"
-          title="Opțiuni conversație"
+          title="Chat options"
         ></button>
       </header>
       <section id="chat" class="fresh">
-        <div id="messages" role="log" aria-label="Mesaje"></div>
+        <div id="messages" role="log" aria-label="Messages"></div>
         <div id="start">
           <img src="mark.svg" alt="" />
-          <h1>Cu ce te pot ajuta?</h1>
+          <h1>How can I help?</h1>
         </div>
         <div id="inputWrap">
           <div class="composer">
@@ -75,8 +76,8 @@
               id="prompt"
               rows="1"
               maxlength="12000"
-              placeholder="Scrie un mesaj pentru HatchAI…"
-              aria-label="Mesaj"
+              placeholder="Message HatchAI…"
+              aria-label="Message"
             ></textarea>
             <div class="bar">
               <input
@@ -87,11 +88,11 @@
               />
               <button
                 data-act="attach"
-                title="Atașează un fișier text"
+                title="Attach a text file"
                 data-i="Plus"
               ></button>
               <button data-act="tools" aria-pressed="false">
-                <i data-i="SlidersHorizontal"></i><span>Instrumente</span>
+                <i data-i="SlidersHorizontal"></i><span>Tools</span>
               </button>
               <button data-act="plan" aria-pressed="false">
                 <i data-i="ListTodo"></i>Plan
@@ -100,7 +101,7 @@
               <button
                 id="send"
                 data-act="send"
-                title="Trimite"
+                title="Send"
                 disabled
                 data-i="ArrowUp"
               ></button>
@@ -108,12 +109,14 @@
           </div>
           <div id="suggestions">
             <button data-act="writing">
-              <i data-i="PenLine"></i>Scrie un text
+              <i data-i="PenLine"></i>Help me write
             </button>
-            <button data-act="ideas"><i data-i="Lightbulb"></i>Idei noi</button>
-            <button data-act="math"><i data-i="CodeXml"></i>Calculează</button>
+            <button data-act="ideas">
+              <i data-i="Lightbulb"></i>Brainstorm
+            </button>
+            <button data-act="math"><i data-i="CodeXml"></i>Calculate</button>
             <button data-act="translate">
-              <i data-i="Languages"></i>Tradu
+              <i data-i="Languages"></i>Translate
             </button>
           </div>
         </div>

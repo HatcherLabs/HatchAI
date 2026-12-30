@@ -114,6 +114,14 @@ export class DesktopSession {
         if (!model) throw Error("Configure a model first");
         return a.chat.create(model, p.repo ? text(p.repo) : undefined);
       }
+      case "skillLibrary":
+        return a.skills.library.list();
+      case "skillView":
+        return a.skills.library.view(id());
+      case "skillSave":
+        return a.skills.library.save(p.spec, p.review);
+      case "skillSelect":
+        return a.skills.library.select(id(), p.version, p.review);
       case "skillPreview":
         if (!model) throw Error("Configure a model first");
         return a.skills.preview(p.request, model, this.feeds);

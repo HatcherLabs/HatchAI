@@ -1,15 +1,15 @@
 <resources>
     <string name="private_origin"></string>
-    <string name="private_hint">%1$s\n\nCompară amprenta certificatului cu cea de pe server.</string>
-    <string name="retry">Reconectează</string>
+    <string name="private_hint">%1$s\n\nCompare the certificate fingerprint with the one on the server.</string>
+    <string name="retry">Reconnect</string>
     <string name="title">HatchAI</string>
-    <string name="hint">%1$s\n\nFolosește adresa HTTPS a gazdei tale sau conectează PC-ul prin USB.</string>
-    <string name="connect">Conectează</string>
-    <string name="alert_channel">Rezumat proactiv</string>
-    <string name="alert_text">Ai o noutate în rezumatul zilei.</string>
-    <string name="alert_many">Ai %1$d noutăți în rezumatul zilei.</string>
-    <string name="view_briefing">Vezi rezumatul</string>
-    <string name="alert_title">Activezi notificările?</string>
-    <string name="alert_info">Android va verifica periodic gazda %1$s timp de cel mult 30 de zile. Notificările continuă după repornire. Mesajele, evenimentele și sugestiile rămân ascunse până deschizi aplicația.</string>
-    <string name="enable">Activează</string>
+    <string name="hint">%1$s\n\nUse the HTTPS address of your host or connect your PC via USB.</string>
+    <string name="connect">Connect</string>
+    <string name="alert_channel">Daily briefing</string>
+    <string name="alert_text">One update in your daily briefing.</string>
+    <string name="alert_many">%1$d updates in your daily briefing.</string>
+    <string name="view_briefing">View briefing</string>
+    <string name="alert_title">Enable notifications?</string>
+    <string name="alert_info">Android will check %1$s periodically for up to 30 days, even after a restart. Messages, events and suggestions stay hidden until you open the app.</string>
+    <string name="enable">Enable</string>
 </resources>

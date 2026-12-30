@@ -1,7 +1,7 @@
 export function describeStep(step) {
   const a = step.args;
   const operand = (n) =>
-    String(n).replace(/\{\{(\d+)\}\}/g, "rezultatul pasului $1");
+    String(n).replace(/\{\{(\d+)\}\}/g, "result of step $1");
   if (step.tool === "calculate")
     return (
       operand(a.a) +
@@ -15,16 +15,16 @@ export function describeStep(step) {
     return "#" + a.issue + "\n" + operand(a.text);
   if (step.tool === "draft_issues")
     return a.map((i) => "#" + i.number + " · " + i.title).join("\n");
-  return "Citește ora curentă";
+  return "Read current time";
 }
 export function outcome(step) {
   const o = step.output;
-  if (o.skipped) return "Omis · " + o.skipped;
+  if (o.skipped) return "Skipped · " + o.skipped;
   if (o.receipt)
     return o.receipt.created
-      ? "Fișier creat și verificat"
-      : "Adăugat în coada locală";
+      ? "File created and verified"
+      : "Added to local outbox";
   if (o.sources)
-    return [step.draft || "Ciornă retrasă", ...o.sources].join("\n");
-  return "Rezultat · " + o.value;
+    return [step.draft || "Draft withdrawn", ...o.sources].join("\n");
+  return "Result · " + o.value;
 }

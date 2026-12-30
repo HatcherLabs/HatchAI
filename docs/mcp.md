@@ -6,11 +6,11 @@ HatchAI is a native MCP client. The host owns the connector registry. Paired own
 
 The included [Hatch Time](../server/time.mjs) server runs as a short-lived local process. Set `HATCH_MCP_TIME=1` in the environment of the [Personal Server](server.md) or [mobile host](mobile.md) before starting it. No permissions are granted by this switch. No additional port or cloud account is needed.
 
-1. Choose **+ → Instrumente MCP**, open **Conexiuni → Instrumente MCP** or send `/mcp` as a separate message.
-2. Open **Hatch Time → Descoperă instrumentele**. Inspect `time_now` and its schema. Use **Permite citirea** and confirm the account. This allows manual requests from all paired owner devices.
-3. Enter `Europe/Bucharest` in the zone field. Leave the model question empty for a direct result. **Verifică cererea** shows the destination and arguments. Only **Rulează instrumentul** sends them.
+1. Choose **+ → MCP tools**, open **Connections → MCP tools** or send `/mcp` as a separate message.
+2. Open **Hatch Time → Discover tools**. Inspect `time_now` and its schema. Use **Allow read access** and confirm the account. This allows manual requests from all paired owner devices.
+3. Enter `Europe/Bucharest` in the zone field. Leave the model question empty for a direct result. **Review request** shows the destination and arguments. Only **Run tool** sends them.
 4. To analyze the result, enter a question before review. Only the result and that question go to the selected loopback model. No chat history, tokens, memory or tools are added. Treat results as untrusted. A local proxy may relay data, so check the provider. There is no automatic follow-up call.
-5. Use **Revocă permisiunea** on a tool or revoke all permissions for that connector. The latter also works during an outage. A result already copied or received by a provider cannot be recalled.
+5. Use **Revoke permission** on a tool or revoke all permissions for that connector. The latter also works during an outage. A result already copied or received by a provider cannot be recalled.
 
 ## Add a connector
 
