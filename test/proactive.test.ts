@@ -68,6 +68,23 @@ test("proactive signals separate replies owed, waiting for others, calendar and 
   assert.equal(assess(row, true, now).eligible, false);
 });
 
+test("calendar eligibility includes three hours and the briefing includes 24 hours", () => {
+  for (const [delay, kind, eligible] of [
+    [0, "digest", false],
+    [3 * hour, "event", true],
+    [3 * hour + 1, "event", false],
+    [24 * hour, "event", false],
+    [24 * hour + 1, "digest", false],
+  ] as const) {
+    const signal = assess({ ...row, at: now + delay }, true, now);
+    assert.deepEqual(
+      { kind: signal.kind, eligible: signal.eligible },
+      { kind, eligible },
+      "delay in ms: " + delay,
+    );
+  }
+});
+
 test("global priority beats read order, snooze survives restart and background delivery never replays", async () => {
   const folder = mkdtempSync(join(tmpdir(), "proactive-")),
     file = join(folder, "journal.sqlite");
