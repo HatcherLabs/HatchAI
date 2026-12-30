@@ -1,3 +1,4 @@
+import { MemoryIndex } from "./memory-index.ts";
 import { candidate, fold, ranked } from "../memory/intelligence.ts";
 import { randomUUID } from "node:crypto";
 import type { Journal } from "./index.ts";
@@ -35,6 +36,7 @@ const states: Record<MemoryAction, MemoryState> = {
 export class LocalMemory {
   readonly identity: Readonly<Pick<MemoryEntry, "owner" | "agent">>;
   private journal: Journal;
+  private index: MemoryIndex;
   private clock: () => Date;
   private get db() {
     return this.journal.db;
@@ -59,6 +61,7 @@ export class LocalMemory {
     this.db
       .prepare("INSERT OR IGNORE INTO local_identity VALUES(1,?,?)")
       .run(randomUUID(), randomUUID());
+    this.index = new MemoryIndex(this.db);
     const identity = this.db
       .prepare("SELECT owner,agent FROM local_identity")
       .get()!;
@@ -76,6 +79,7 @@ export class LocalMemory {
     return this.db.isTransaction ? perform() : this.journal.atomic(perform);
   }
   private record(id: string, action: string) {
+    this.index.clear();
     this.db
       .prepare(
         "INSERT INTO memory_events SELECT id,version,?,updatedAt FROM memories WHERE id=?",
@@ -329,25 +333,28 @@ export class LocalMemory {
     now: Date,
     repo?: string,
     kind: "all" | "reply" | "ignore" | "note" = "all",
+    query = "",
   ) {
+    const keys = this.index.keys(query, kind === "all");
     const entries = this.db
       .prepare(
-        "SELECT m.*,owner,agent FROM memories m CROSS JOIN local_identity WHERE state='confirmed' AND (repo IS NULL OR repo=?) AND key GLOB ? ORDER BY m.rowid",
+        `SELECT m.*,owner,agent FROM memories m CROSS JOIN local_identity WHERE state='confirmed' AND (repo IS NULL OR repo=?) AND key GLOB ? ${keys ? "AND key IN (SELECT value FROM json_each(?))" : ""} ORDER BY m.rowid`,
       )
       .all(
         repo === undefined ? null : project(repo),
         kind === "all" ? "*" : kind + ".*",
+        ...(keys ? [JSON.stringify(keys)] : []),
       ) as unknown as MemoryEntry[];
     return resolveMemory(entries, now, this.identity, repo);
   }
   recall(repo?: string, query = "") {
     return this.transaction((now) =>
-      ranked(this.active(now, repo), query, true),
+      ranked(this.active(now, repo, "all", query), query, true),
     );
   }
   relevant(repo: string | undefined, query: string) {
     return this.transaction((now) =>
-      ranked(this.active(now, repo, "note"), query).slice(0, 3),
+      ranked(this.active(now, repo, "note", query), query).slice(0, 3),
     );
   }
   ignored(repo: string) {
