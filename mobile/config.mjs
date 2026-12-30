@@ -1,3 +1,5 @@
+import { connectors } from "../packages/mcp/config.ts";
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { httpModel } from "../packages/engine/index.ts";
 
@@ -30,5 +32,14 @@ export async function configuration(file, grantFile) {
       }),
     );
 
-  return { models, sources, routing: settings.routing };
+  const mcp = connectors(settings.mcp);
+  if (process.env.HATCH_MCP_TIME === "1")
+    mcp.push({
+      id: "hatch-time",
+      name: "Hatch Time",
+      account: "Gazda locală",
+      command: process.execPath,
+      args: [fileURLToPath(new URL("../server/time.mjs", import.meta.url))],
+    });
+  return { models, sources, mcp, routing: settings.routing };
 }

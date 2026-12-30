@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { connectors } from "../mcp/config.ts";
 import { mkdirSync, readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -14,6 +15,8 @@ import { memoryCommand, memoryHelp } from "./memory.ts";
 
 const help = `Hatch · local assistant
   chat [MESSAGE] [--thread ID | --repo OWNER/PROJECT] [--model NAME] [--tools | --memory] [--json]
+  mcp list | discover ID | revoke ID
+  mcp allow|deny ID TOOL REVIEW | call ID TOOL REVIEW FILE
   skills list | preview FILE | run FILE DIGEST
   threads create|create-local [OWNER/PROJECT] | list | show ID | cancel ID TURN | delete ID
 ${permissionsHelp}
@@ -120,7 +123,8 @@ async function main() {
       (decision !== undefined || (values.memory && values.tools))) ||
     values.model === "" ||
     values.responsibility === "" ||
-    (cmd !== "skills" &&
+    (cmd !== "mcp" &&
+      cmd !== "skills" &&
       cmd !== "responsibility" &&
       cmd !== "chat" &&
       cmd !== "threads" &&
@@ -152,6 +156,36 @@ async function main() {
   try {
     const args = [arg, decision, ...rest].filter((x) => x !== undefined);
     switch (cmd) {
+      case "mcp": {
+        const config = process.env.HATCH_MCP_CONFIG;
+        if (!config) throw Error("Set HATCH_MCP_CONFIG to a private JSON file");
+        for (const c of connectors(
+          JSON.parse(readFileSync(config, "utf8").replace(/^\uFEFF/, "")).mcp,
+        ))
+          hatch.mcp.register(c);
+        if (arg === "list" && args.length === 1) return print(hatch.mcp.list());
+        if (arg === "revoke" && args.length === 2)
+          return print(hatch.mcp.revoke(decision));
+        if (!decision) throw Error(help);
+        const ref = { id: decision, tool: args[2], review: args[3] };
+        if (arg === "discover" && args.length === 2)
+          return print(await hatch.mcp.discover(decision, controller.signal));
+        if (!(
+          (["allow", "deny"].includes(arg) && args.length === 4) ||
+          (arg === "call" && args.length === 5)
+        ))
+          throw Error(help);
+        await hatch.mcp.discover(decision, controller.signal);
+        if (arg === "call")
+          return print(
+            await hatch.mcp.call(
+              ref,
+              JSON.parse(readFileSync(args[4], "utf8").replace(/^\uFEFF/, "")),
+              controller.signal,
+            ),
+          );
+        return print(hatch.mcp.permit(ref, arg === "allow"));
+      }
       case "skills": {
         if (arg === "list" && args.length === 1)
           return print(hatch.skills.list());

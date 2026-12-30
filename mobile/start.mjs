@@ -6,7 +6,7 @@ import { mobile } from "../packages/mobile/index.ts";
 import { httpModel } from "../packages/engine/index.ts";
 import launcher from "../desktop/local.cjs";
 
-const { models, sources, routing } = await configuration(
+const { models, sources, routing, mcp } = await configuration(
   process.env.HATCH_MOBILE_CONFIG,
 );
 const runtime = process.env.HATCH_MOBILE_RUNTIME
@@ -25,6 +25,7 @@ try {
     assets: join(import.meta.dirname, "web"),
     models,
     sources,
+    mcp,
     routing,
     port: Number(process.env.HATCH_MOBILE_PORT || 58207),
     origin: process.env.HATCH_MOBILE_ORIGIN,

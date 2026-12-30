@@ -508,3 +508,26 @@ dialog > div.row {
   color: var(--muted);
   margin-top: 4px;
 }
+.mcp-field {
+  display: grid;
+  gap: 6px;
+  padding: 4px 8px;
+  font-weight: 600;
+}
+.mcp-field small {
+  font-weight: 400;
+  color: var(--muted);
+}
+#body details {
+  font-size: 14px;
+  min-width: 0;
+}
+#body summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: 10px 8px;
+}
+#body details .evidence {
+  max-height: 200px;
+  overflow: auto;
+}

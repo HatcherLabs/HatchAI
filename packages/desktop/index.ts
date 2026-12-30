@@ -33,6 +33,9 @@ export class DesktopSession {
       thread TEXT PRIMARY KEY REFERENCES chat_threads(id) ON DELETE CASCADE,
       title TEXT NOT NULL)`);
   }
+  get mcp() {
+    return this.app.mcp;
+  }
   get busy() {
     return !!this.active;
   }
@@ -176,6 +179,7 @@ export class DesktopSession {
       }
       case "pause": {
         if (typeof p.paused !== "boolean") throw Error("Invalid state");
+        if (p.paused) a.mcp.interrupt();
         if (p.paused && this.runningSkill) this.active?.abort();
         return a.journal.pause(p.paused);
       }

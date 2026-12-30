@@ -125,6 +125,15 @@ export async function fixture(port = 0) {
     path: ":memory:",
     routing: { draft: "Test-B" },
     models: [model("Hatch-Demo"), model("Test-B")],
+    mcp: [
+      {
+        id: "clock",
+        name: "Hatch Time",
+        account: "Gazda locală",
+        command: process.execPath,
+        args: [join(import.meta.dirname, "../server/time.mjs")],
+      },
+    ],
     sources: [
       {
         name: "Inbox personal",

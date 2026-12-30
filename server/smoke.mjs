@@ -48,6 +48,7 @@ const env = {
   HATCH_SERVER_BIND: "",
   HATCH_SERVER_TLS_DIR: "",
   HATCH_SERVER_CONFIG: "",
+  HATCH_MCP_TIME: "1",
   HATCH_GOOGLE_GRANT_FILE: "",
   HATCH_SERVER_HOME: join(root, "state"),
   HATCH_SERVER_PORT: "0",
@@ -146,6 +147,24 @@ try {
     .locator(".answer")
     .filter({ hasText: "OK Back on desktop" })
     .waitFor();
+  const tap = async (page, label) =>
+    page.locator("#sheet").getByText(label, { exact: true }).click();
+  await pc.click("#plus");
+  await tap(pc, "Instrumente MCP");
+  await tap(pc, "Hatch Time");
+  await tap(pc, "Descoperă instrumentele");
+  await tap(pc, "time_now");
+  await tap(pc, "Permite citirea");
+  await tap(pc, "Confirmă");
+  await pc.getByLabel("zone", { exact: true }).waitFor();
+  await phone.click("#plus");
+  await tap(phone, "Instrumente MCP");
+  await tap(phone, "Hatch Time");
+  await tap(phone, "time_now");
+  await tap(phone, "Verifică cererea");
+  await tap(phone, "Rulează instrumentul");
+  await phone.getByText("Rezultat MCP", { exact: true }).waitFor();
+  assert.match(await phone.locator("#body .evidence").innerText(), /UTC/);
   const dest = join(root, "backup");
   cli("backup", dest);
   assert.deepEqual(readdirSync(dest), ["journal.sqlite"]);
@@ -159,7 +178,7 @@ try {
     assert.equal(
       db
         .prepare(
-          "SELECT count(*) n FROM sqlite_master WHERE name IN ('mobile_grants','devices','sessions','invitation')",
+          "SELECT count(*) n FROM sqlite_master WHERE name IN ('mobile_grants','devices','sessions','invitation','mcp_permissions')",
         )
         .get().n,
       0,
@@ -167,6 +186,12 @@ try {
   } finally {
     db.close();
   }
+  await tap(pc, "Revocă permisiunea");
+  await phone.locator("#sheet").waitFor({ state: "hidden" });
+  await pc.click("#close");
+  console.log(
+    "MCP grant shared across devices and withdrawn from the open result. Backup excludes MCP grants.",
+  );
   // Review a phone suggestion on the desktop, then forget it with its
   // provenance sheet still open in a separate conversation on the phone.
   const enableMemory = async (page) => {

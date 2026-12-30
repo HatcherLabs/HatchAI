@@ -150,6 +150,7 @@ function entry(label, desc, fn) {
   return b;
 }
 function show(title, children, back = menu) {
+  delete sheet.dataset.mcpResult;
   delete sheet.dataset.contextTurn;
   delete sheet.dataset.pendingNote;
   $("h2").textContent = title;
@@ -562,6 +563,11 @@ $("#composer").onsubmit = guard(async () => {
     resize();
     return memoryChat();
   }
+  if (text === "/mcp") {
+    prompt.value = "";
+    resize();
+    return mcpMenu();
+  }
   if (text === "/skills") {
     prompt.value = "";
     resize();
@@ -939,6 +945,7 @@ function options() {
         "plan",
       ),
       btn("Skills", skillMenu, "spark"),
+      btn("Instrumente MCP", mcpMenu, "link"),
       btn("Permisiuni", policy, "shield"),
       thread &&
         btn("Redenumește", () => {
@@ -1194,6 +1201,312 @@ async function memory() {
   }
   show("Memorie", items);
 }
+const mcpState = {
+  new: "Neverificat",
+  ready: "Disponibil",
+  offline: "Indisponibil",
+};
+const connectorLine = (c) => [c.account, c.host, c.transport].join(" · ");
+async function mcpMenu() {
+  const connectors = await api("mcpList");
+  show(
+    "Instrumente MCP",
+    [
+      note(
+        connectors.length
+          ? "Fiecare instrument cere permisiune. Rulează doar la cererea ta, fără acces la conversații."
+          : "Nu există conectori MCP. Configurează lista mcp pe gazdă, apoi repornește serviciul.",
+      ),
+      ...connectors.map((c) =>
+        entry(
+          c.name,
+          [mcpState[c.status], c.enabled + " permise", connectorLine(c)].join(
+            " · ",
+          ),
+          async () => catalog(await api("mcpView", { id: c.id })),
+        ),
+      ),
+    ],
+    menu,
+  );
+}
+
+async function remoteMCP(title, op, data, next, back) {
+  const progress = note(
+    op === "mcpDiscover"
+      ? "Citesc lista de instrumente…"
+      : "Verific permisiunea și schema înainte de rulare…",
+  );
+  const controller = new AbortController(),
+    stop = () => controller.abort();
+  show(title, [progress, btn("Oprește", stop, "stop")], null);
+  sheet.addEventListener("close", stop, { once: true });
+  try {
+    const result = await api(op, data, undefined, controller.signal);
+    if (sheet.open && progress.isConnected) next(result);
+  } catch {
+    if (sheet.open && progress.isConnected)
+      show(
+        title,
+        [
+          note(
+            controller.signal.aborted
+              ? "Operație oprită."
+              : "Nu am putut finaliza operația. Verifică disponibilitatea, schema și permisiunile înainte de o nouă încercare.",
+          ),
+          btn("Vezi conectorul", back),
+        ],
+        mcpMenu,
+      );
+  } finally {
+    sheet.removeEventListener("close", stop);
+  }
+}
+function catalog(c) {
+  const back = async () => catalog(await api("mcpView", { id: c.id }));
+  const items = [
+    note(connectorLine(c)),
+    note(
+      [
+        mcpState[c.status],
+        c.protocol,
+        c.checked &&
+          "Ultima verificare · " + new Date(c.checked).toLocaleString("ro-RO"),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ),
+    btn(
+      c.checked ? "Actualizează instrumentele" : "Descoperă instrumentele",
+      () => remoteMCP(c.name, "mcpDiscover", { id: c.id }, catalog, back),
+      "link",
+      c.status === "ready" ? "" : "primary",
+    ),
+  ];
+  if (c.status === "ready" && !c.tools.length)
+    items.push(note("Conectorul nu oferă instrumente."));
+  const labels = {
+    write: "Blocat · fără garanție de citire",
+    schema: "Schemă incompatibilă",
+  };
+  for (const t of c.tools)
+    items.push(
+      entry(
+        t.name,
+        (labels[t.blocked] || (t.allowed ? "Permis" : "Necesită acord")) +
+          (t.description ? "\n" + t.description : ""),
+        () => toolPanel(c, t, back),
+      ),
+    );
+  if (c.enabled)
+    items.push(
+      btn(
+        "Revocă toate permisiunile",
+        () =>
+          confirmAction(
+            "Oprești accesul la toate instrumentele din " + c.name + "?",
+            async () => catalog(await api("mcpRevoke", { id: c.id })),
+          ),
+        null,
+        "danger",
+      ),
+    );
+  show(c.name, items, mcpMenu);
+}
+
+function toolPanel(c, t, back) {
+  const ref = { id: c.id, tool: t.name, review: t.review };
+  const info = [
+    note(c.name + " · " + c.account + " · " + c.host),
+    t.description && box(t.description),
+  ];
+  if (t.blocked)
+    return show(
+      t.name,
+      [
+        ...info,
+        note(
+          t.blocked === "schema"
+            ? "Schema nu este acceptată de gazdă."
+            : "Sunt permise doar instrumentele declarate pentru citire.",
+        ),
+      ],
+      back,
+    );
+  const schema = el("details");
+  schema.append(
+    el("summary", "Schema instrumentului"),
+    box(JSON.stringify({ input: t.input, output: t.output }, null, 2)),
+  );
+  const permission = async (allow) => {
+    const current = await api("mcpPermit", { ...ref, allow });
+    if (!allow) return catalog(current);
+    toolPanel(
+      current,
+      current.tools.find((tool) => tool.name === t.name),
+      back,
+    );
+  };
+  if (!t.allowed)
+    return show(
+      t.name,
+      [
+        ...info,
+        schema,
+        note(
+          "Permisiunea se aplică acestui profil, inclusiv dispozitivelor asociate. Verifică furnizorul. Declarația de citire vine de la conector.",
+        ),
+        btn(
+          "Permite citirea",
+          () =>
+            confirmAction(
+              "Permiți " +
+                t.name +
+                " din " +
+                c.name +
+                " pentru " +
+                c.account +
+                "? Schimbările de schemă vor cere un nou acord.",
+              () => permission(true),
+            ),
+          null,
+          "primary",
+        ),
+      ],
+      back,
+    );
+  const fields = Object.entries(t.input.properties ?? {}).map(([name, s]) => {
+    const required = t.input.required?.includes(name);
+    const label = el(
+      "label",
+      name + (required ? " *" : "") + " · " + s.type,
+      "mcp-field",
+    );
+    const values = s.enum ?? (s.type === "boolean" ? [true, false] : null);
+    const field = el(
+      values
+        ? "select"
+        : ["array", "object"].includes(s.type)
+          ? "textarea"
+          : "input",
+    );
+    field.ariaLabel = name;
+    if (values) {
+      field.append(new Option("Alege…", ""));
+      values.forEach((value, i) =>
+        field.append(new Option(String(value), String(i))),
+      );
+      if (values.includes(s.default))
+        field.value = String(values.indexOf(s.default));
+    } else if (s.default !== undefined)
+      field.value =
+        typeof s.default === "string" ? s.default : JSON.stringify(s.default);
+    if (s.description) label.append(el("small", s.description));
+    if (["array", "object"].includes(s.type)) field.placeholder = "JSON";
+    label.append(field);
+    return { name, s, field, label, required, values };
+  });
+  const question = el("textarea"),
+    m = picked("chat");
+  const canAsk = /^(127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(m.provider);
+  question.placeholder = "Întrebare opțională pentru modelul local";
+  question.ariaLabel = "Întrebare despre rezultat";
+  question.rows = 2;
+  question.maxLength = 2000;
+  const draw = () =>
+    show(
+      t.name,
+      [
+        ...info,
+        schema,
+        ...fields.map((f) => f.label),
+        canAsk && question,
+        btn(
+          "Verifică cererea",
+          () => {
+            const args = Object.create(null);
+            for (const { name, s, field, required, values } of fields) {
+              if (!field.value && !required) continue;
+              if (!field.value)
+                return toast("Completează câmpul " + name + ".");
+              try {
+                args[name] = values
+                  ? values[Number(field.value)]
+                  : s.type === "string"
+                    ? field.value
+                    : JSON.parse(field.value);
+              } catch {
+                return toast("Verifică valoarea pentru " + name + ".");
+              }
+            }
+            const ask = canAsk && question.value.trim();
+            const request = { ...ref, args, ...(ask ? { question: ask } : {}) };
+            show(
+              "Verifică cererea",
+              [
+                note(
+                  c.name + " · " + t.name + " · " + c.account + " · " + c.host,
+                ),
+                box(JSON.stringify(args, null, 2)),
+                ask
+                  ? note(
+                      "Rezultatul va fi analizat de " +
+                        m.name +
+                        " pe gazdă, fără instrumente.",
+                    )
+                  : note(
+                      "Rezultatul rămâne în această fereastră. Nu ajunge la model.",
+                    ),
+                ask && box(ask),
+                btn(
+                  "Rulează instrumentul",
+                  () =>
+                    remoteMCP(
+                      t.name,
+                      "mcpCall",
+                      request,
+                      (result) => {
+                        show(
+                          "Rezultat MCP",
+                          [
+                            note(
+                              c.name +
+                                " · " +
+                                result.tool +
+                                " · " +
+                                new Date(result.checked).toLocaleString(
+                                  "ro-RO",
+                                ),
+                            ),
+                            result.answer && formatted(result.answer),
+                            result.answer && note("Date primite"),
+                            box(result.text),
+                            copy(result.text),
+                            btn("Revino la instrumente", back),
+                          ],
+                          back,
+                        );
+                        sheet.dataset.mcpResult = JSON.stringify(ref);
+                      },
+                      back,
+                    ),
+                  null,
+                  "primary",
+                ),
+              ],
+              draw,
+            );
+          },
+          null,
+          "primary",
+        ),
+        btn("Revocă permisiunea", () => permission(false), null, "danger"),
+      ],
+      back,
+    );
+  draw();
+}
+
 async function sources() {
   await refresh();
   const items = [
@@ -1201,6 +1514,7 @@ async function sources() {
       "Activarea permite citirea automată la fiecare 5 minute, cât timp gazda rulează. Două respingeri suspendă sursa.",
     ),
   ];
+  items.push(btn("Instrumente MCP", mcpMenu, "link"));
   for (const s of state.sources) {
     items.push(
       entry(
@@ -1596,6 +1910,23 @@ async function sync() {
     const exists = id && next.threads.some((t) => t.id === id);
     const turns = exists ? (await api("history", { id })).turns : [];
     if (changed()) return;
+    const mcpResult = sheet.dataset.mcpResult;
+    if (sheet.open && mcpResult) {
+      const ref = JSON.parse(mcpResult);
+      const current = await api("mcpView", { id: ref.id }).catch(() => null);
+      if (changed()) return;
+      if (
+        sheet.dataset.mcpResult === mcpResult &&
+        (next.paused ||
+          !current?.tools.some(
+            (t) => t.name === ref.tool && t.allowed && t.review === ref.review,
+          ))
+      ) {
+        close();
+        panel.replaceChildren();
+        toast("Accesul la instrument s-a schimbat.");
+      }
+    }
     state = next;
     const { contextTurn, pendingNote } = sheet.dataset;
     if (

@@ -1,3 +1,4 @@
+import { MCP } from "../mcp/index.ts";
 import { Skills } from "../skills/index.ts";
 import { Tasks } from "../sqlite/tasks.ts";
 import { nativeDrafts, triage, type Executor } from "../core/index.ts";
@@ -8,6 +9,7 @@ import { Conversations } from "../sqlite/conversations.ts";
 // Local application boundary. A host supplies a private SQLite path per agent.
 // The host supplies the model and transport explicitly.
 export class HatchEngine {
+  readonly mcp: MCP;
   readonly journal: Journal;
   readonly responsibilities: Responsibilities;
   readonly chat: Conversations;
@@ -16,6 +18,7 @@ export class HatchEngine {
   constructor(path: string, clock = () => new Date()) {
     this.journal = new Journal(path, clock);
     this.responsibilities = new Responsibilities(this.journal, clock);
+    this.mcp = new MCP(this.journal);
     this.chat = new Conversations(this.journal, clock);
     this.skills = new Skills(this.journal, clock);
     this.tasks = new Tasks(this.journal, this.responsibilities, clock);
@@ -40,6 +43,7 @@ export class HatchEngine {
       : this.responsibilities.run(responsibility, input, executor, signal);
   }
   close() {
+    this.mcp.close();
     this.journal.close();
   }
 }

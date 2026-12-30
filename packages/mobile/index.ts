@@ -1,3 +1,4 @@
+import type { Connector } from "../mcp/index.ts";
 import { Registry } from "../server/access.ts";
 import { Devices } from "./devices.ts";
 import { routing, select, type Role } from "../proactive/index.ts";
@@ -17,6 +18,7 @@ import type { Source } from "./sources.ts";
 
 type Config = {
   path: string;
+  mcp?: Connector[];
   routing?: Partial<Record<Role, string>>;
   assets: string;
   models: Model[];
@@ -95,6 +97,13 @@ export async function mobile(config: Config) {
     config.path,
     () => briefing.view().sources,
   );
+  try {
+    for (const connector of config.mcp ?? []) host.mcp.register(connector);
+  } catch (error) {
+    devices.close();
+    await host.close();
+    throw error;
+  }
   // The personal service holds an exclusive profile lease. Interrupted
   // generation is never replayed automatically after restart.
   if (config.registry) {
@@ -144,6 +153,7 @@ export async function mobile(config: Config) {
     if (session) {
       void host.request("stop");
       briefing.cancelDrafts();
+      host.mcp.interrupt();
     }
     session = "";
     code = randomBytes(6).toString("hex");
@@ -286,6 +296,60 @@ export async function mobile(config: Config) {
         (op === "create" || op === "match") && p.plan === true ? "plan" : op;
       const selected =
         config.models[select(routes, role, model, config.models.length)];
+      // Routes are owner-only. Configuration never comes from a client.
+      if (op === "mcpList") return json(host.mcp.list());
+      if (op === "mcpView") return json(host.mcp.view(p.id));
+      if (op === "mcpRevoke") return json(host.mcp.revoke(p.id));
+      if (op === "mcpPermit")
+        return json(
+          host.mcp.permit(
+            { id: p.id, tool: p.tool, review: p.review },
+            p.allow,
+          ),
+        );
+      if (op === "mcpDiscover" || op === "mcpCall") {
+        const analyzing = op === "mcpCall" && p.question !== undefined;
+        if (analyzing) {
+          if (host.busy || active) return json(null, 409);
+          briefing.interrupt();
+          active = auth;
+          activeScope = scope;
+        }
+        const controller = new AbortController();
+        const abort = () => {
+          if (!res.writableEnded) controller.abort();
+        };
+        const authorized = () => valid(auth, scope);
+        const guard = setInterval(() => {
+          try {
+            if (!authorized()) controller.abort();
+          } catch {
+            controller.abort();
+          }
+        }, 200);
+        res.once("close", abort);
+        try {
+          const result =
+            op === "mcpDiscover"
+              ? await host.mcp.discover(p.id, controller.signal)
+              : await host.mcp.call(
+                  { id: p.id, tool: p.tool, review: p.review },
+                  p.args,
+                  controller.signal,
+                  p.question !== undefined
+                    ? { question: p.question, model: selected }
+                    : undefined,
+                );
+          return authorized() ? json(result) : json(null, 401);
+        } finally {
+          clearInterval(guard);
+          res.off("close", abort);
+          if (analyzing) {
+            active = undefined;
+            activeScope = "";
+          }
+        }
+      }
       if (op === "automatic") {
         briefing.setAutomatic(p.id, p.enabled);
         if (p.enabled) prepare();

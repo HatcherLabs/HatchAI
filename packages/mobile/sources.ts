@@ -1,3 +1,4 @@
+import { payload, session } from "../mcp/transport.ts";
 import type { Observation } from "../proactive/index.ts";
 import type { Model } from "../engine/index.ts";
 import { fingerprint } from "../core/index.ts";
@@ -54,38 +55,6 @@ export function identity(source: Source) {
   return fingerprint(JSON.stringify(config));
 }
 
-async function payload(res: Response, id?: number) {
-  if (!res.ok || !res.body) throw Error("Read failed");
-  const stream = res.headers
-    .get("content-type")
-    ?.startsWith("text/event-stream");
-  let content = "",
-    size = 0;
-  const decoder = new TextDecoder();
-  for await (const part of res.body) {
-    size += part.length;
-    if (size > 512000) throw Error("Response too large");
-    content += decoder.decode(part, { stream: true });
-    if (stream) {
-      const frames = content.split(/\r?\n\r?\n/);
-      content = frames.pop()!;
-      for (const frame of frames) {
-        const data = frame
-          .split(/\r?\n/)
-          .filter((x) => x.startsWith("data:"))
-          .map((x) => x.slice(5))
-          .join("\n");
-        if (data) {
-          const event = JSON.parse(data);
-          if (event.id === id) return event;
-        }
-      }
-    }
-  }
-  if (stream) throw Error("Missing MCP response");
-  return JSON.parse(content + decoder.decode());
-}
-
 function normalize(row: Record<string, unknown>): Item {
   const field = (s: unknown, n: number) =>
     typeof s === "string" ? s.trim().slice(0, n) : "";
@@ -121,61 +90,13 @@ function normalize(row: Record<string, unknown>): Item {
 
 // A fresh MCP session per read. The operator fixes the method, tool and arguments.
 async function mcp(s: Source, signal: AbortSignal) {
-  let session: string | null = null;
-  const protocolVersion = "2025-06-18";
-  const headers = () => ({
-    "Content-Type": "application/json",
-    Accept: "application/json, text/event-stream",
-    ...(s.key ? { Authorization: "Bearer " + s.key } : {}),
-    ...(session ? { "Mcp-Session-Id": session } : {}),
-    "MCP-Protocol-Version": protocolVersion,
-  });
-  async function rpc(method: string, params: unknown, id?: number) {
-    const res = await fetch(s.url!, {
-      method: "POST",
-      headers: headers(),
-      body: JSON.stringify({ jsonrpc: "2.0", method, params, id }),
-      redirect: "error",
-      signal,
-    });
-    if (method === "initialize") session = res.headers.get("mcp-session-id");
-    if (!id) {
-      await res.body?.cancel();
-      if (!res.ok) throw Error("Initialization failed");
-      return;
-    }
-    const response = await payload(res, id);
+  return session({ url: s.url!, key: s.key }, signal, async (tools, call) => {
+    const tool = tools.find((t) => t.name === s.tool);
     if (
-      response.jsonrpc !== "2.0" ||
-      response.id !== id ||
-      response.error ||
-      !response.result
+      (tool?.annotations as { readOnlyHint?: boolean })?.readOnlyHint !== true
     )
-      throw Error("Invalid MCP response");
-    return response.result;
-  }
-  try {
-    const hello = await rpc(
-      "initialize",
-      {
-        protocolVersion,
-        capabilities: {},
-        clientInfo: { name: "HatchAI", version: "0.2.0" },
-      },
-      1,
-    );
-    if (hello.protocolVersion !== protocolVersion || !hello.capabilities?.tools)
-      throw Error("Incompatible MCP server");
-    await rpc("notifications/initialized", {});
-    const list = await rpc("tools/list", {}, 2);
-    const tool = list.tools.find((t: { name: string }) => t.name === s.tool);
-    if (tool?.annotations?.readOnlyHint !== true)
       throw Error("Read-only tools only");
-    const out = await rpc(
-      "tools/call",
-      { name: s.tool, arguments: s.args ?? {} },
-      3,
-    );
+    const out = await call(s.tool!, s.args ?? {});
     if (out.isError) throw Error("Source unavailable");
     const data =
       out.structuredContent ??
@@ -187,17 +108,7 @@ async function mcp(s: Source, signal: AbortSignal) {
       : (data.messages ?? data.events ?? data.items);
     if (!Array.isArray(rows)) throw Error("Expected items");
     return rows.slice(0, 20).map(normalize) as Item[];
-  } finally {
-    if (session && !signal.aborted)
-      await fetch(s.url!, {
-        method: "DELETE",
-        headers: headers(),
-        signal,
-        redirect: "error",
-      })
-        .then((r) => r.body?.cancel())
-        .catch(() => {});
-  }
+  });
 }
 
 async function gmail(s: Source, signal: AbortSignal) {

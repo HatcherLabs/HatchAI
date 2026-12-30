@@ -345,6 +345,7 @@ test("native app and CLI run without installed dependencies", (t) => {
   for (const name of [
     "cli",
     "conversation",
+    "mcp",
     "skills",
     "tools",
     "engine",
