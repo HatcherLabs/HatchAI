@@ -1,3 +1,4 @@
+import { untilAborted } from "../execution/resilience.ts";
 import { randomUUID } from "node:crypto";
 import {
   parseIssues,
@@ -361,9 +362,9 @@ export class Responsibilities {
           }
         }, 100);
         try {
-          return await executor.execute(
-            step,
-            AbortSignal.any([parent, cancel.signal]),
+          const signal = AbortSignal.any([parent, cancel.signal]);
+          return await untilAborted(signal, () =>
+            executor.execute(step, signal),
           );
         } finally {
           clearInterval(timer);

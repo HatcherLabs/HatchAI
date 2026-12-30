@@ -120,6 +120,7 @@ export async function mobile(config: Config) {
     () => new Date(now()),
     undefined,
     config.registry ? config.models[routes.draft] : undefined,
+    host.mcp.reads,
   );
   const personal = config.registry
     ? new Registry(config.registry, now)
@@ -128,6 +129,7 @@ export async function mobile(config: Config) {
   let polls = 0,
     closing = false,
     active: string | undefined,
+    externalStop: AbortController | undefined,
     activeScope = "";
   const prepare = () =>
     void briefing
@@ -307,15 +309,19 @@ export async function mobile(config: Config) {
             p.allow,
           ),
         );
-      if (op === "mcpDiscover" || op === "mcpCall") {
-        const analyzing = op === "mcpCall" && p.question !== undefined;
+      if (op === "mcpDiscover" || op === "mcpCall" || op === "draft") {
+        if (op === "draft" && typeof p.revision !== "string")
+          return json(null, 400);
+        const controller = new AbortController();
+        const analyzing =
+          op === "draft" || (op === "mcpCall" && p.question !== undefined);
         if (analyzing) {
           if (host.busy || active) return json(null, 409);
           briefing.interrupt();
           active = auth;
           activeScope = scope;
+          externalStop = controller;
         }
-        const controller = new AbortController();
         const abort = () => {
           if (!res.writableEnded) controller.abort();
         };
@@ -330,21 +336,30 @@ export async function mobile(config: Config) {
         res.once("close", abort);
         try {
           const result =
-            op === "mcpDiscover"
-              ? await host.mcp.discover(p.id, controller.signal)
-              : await host.mcp.call(
-                  { id: p.id, tool: p.tool, review: p.review },
-                  p.args,
+            op === "draft"
+              ? await briefing.draft(
+                  p.id,
+                  p.item,
+                  selected,
+                  p.revision,
                   controller.signal,
-                  p.question !== undefined
-                    ? { question: p.question, model: selected }
-                    : undefined,
-                );
+                )
+              : op === "mcpDiscover"
+                ? await host.mcp.discover(p.id, controller.signal)
+                : await host.mcp.call(
+                    { id: p.id, tool: p.tool, review: p.review },
+                    p.args,
+                    controller.signal,
+                    p.question !== undefined
+                      ? { question: p.question, model: selected }
+                      : undefined,
+                  );
           return authorized() ? json(result) : json(null, 401);
         } finally {
           clearInterval(guard);
           res.off("close", abort);
           if (analyzing) {
+            externalStop = undefined;
             active = undefined;
             activeScope = "";
           }
@@ -376,14 +391,6 @@ export async function mobile(config: Config) {
         briefing.seen(p.id, p.item, p.dismiss === true);
         return json(briefing.view());
       }
-      if (op === "draft") {
-        if (typeof p.revision !== "string") return json(null, 400);
-        briefing.interrupt();
-        const text = await briefing.draft(p.id, p.item, selected, p.revision);
-        return valid(req.headers.authorization, scope)
-          ? json(text)
-          : json(null, 401);
-      }
       if (op === "snapshot")
         return json({
           ...((await host.request("snapshot")) as object),
@@ -406,6 +413,7 @@ export async function mobile(config: Config) {
       if (op === "pause" && p.paused === true) briefing.pause();
       if (personal && active && op === "delete") return json(null, 409);
       if (personal && op === "stop" && active !== auth) return json(null, 409);
+      if (op === "stop") externalStop?.abort();
       if (!["send", "run", "plan", "skillRun"].includes(op))
         return json(await host.request(op, p, selected));
       if (host.busy || active) return json(null, 409);

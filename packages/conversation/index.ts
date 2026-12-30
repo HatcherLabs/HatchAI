@@ -1,3 +1,4 @@
+import { untilAborted } from "../execution/resilience.ts";
 import {
   definitions,
   invoke,
@@ -58,19 +59,14 @@ async function request(
   append: (delta: string) => void,
 ) {
   let listening = true;
-  const cancelled = Promise.withResolvers<never>();
-  const abort = () => cancelled.reject(signal.reason);
-  signal.addEventListener("abort", abort, { once: true });
   try {
-    return await Promise.race([
-      cancelled.promise,
+    return await untilAborted(signal, () =>
       model.complete(structuredClone(messages), [...tools], signal, (delta) => {
-        if (listening) append(delta);
+        if (listening && !signal.aborted) append(delta);
       }),
-    ]);
+    );
   } finally {
     listening = false;
-    signal.removeEventListener("abort", abort);
   }
 }
 export async function converse(

@@ -524,8 +524,10 @@ test("in-flight automatic suggestions are discarded on interrupt, pause, opt-out
       if (mode === "off") b.setAutomatic(id, false);
       if (mode === "dismiss") b.seen(id, item.id, true);
       assert.equal(signal?.aborted, true);
-      pending.resolve();
+      // The provider ignores abort. A late reply must not keep the model slot or become visible.
       await task;
+      pending.resolve();
+      await new Promise<void>((resolve) => setImmediate(resolve));
       assert.throws(() => b.prepared(id, item.id, item.revision));
     } finally {
       b.close();

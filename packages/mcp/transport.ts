@@ -1,3 +1,4 @@
+import { ReadBudget } from "../execution/resilience.ts";
 import { spawn } from "node:child_process";
 import { isAbsolute } from "node:path";
 
@@ -30,7 +31,10 @@ export function checkConnection(c: Connection) {
 }
 
 export async function payload(res: Response, id?: number) {
-  if (!res.ok || !res.body) throw Error("Read failed");
+  if (!res.ok || !res.body) {
+    void res.body?.cancel().catch(() => {});
+    throw Error("Read failed");
+  }
   const stream = res.headers
     .get("content-type")
     ?.startsWith("text/event-stream");
@@ -64,7 +68,11 @@ export async function payload(res: Response, id?: number) {
 type Packet = { jsonrpc: "2.0"; method: string; params: unknown; id?: number };
 const version = "2025-06-18";
 
-function http(c: Extract<Connection, { url: string }>, signal: AbortSignal) {
+function http(
+  c: Extract<Connection, { url: string }>,
+  signal: AbortSignal,
+  budget: ReadBudget,
+) {
   let session: string | null = null;
   const headers = (protocol: string) => ({
     "Content-Type": "application/json",
@@ -75,13 +83,17 @@ function http(c: Extract<Connection, { url: string }>, signal: AbortSignal) {
   });
   return {
     async send(packet: Packet, protocol: string) {
-      const response = await fetch(c.url, {
-        method: "POST",
-        headers: headers(protocol),
-        body: JSON.stringify(packet),
-        redirect: "error",
-        signal,
-      });
+      const send = () =>
+        fetch(c.url, {
+          method: "POST",
+          headers: headers(protocol),
+          body: JSON.stringify(packet),
+          redirect: "error",
+          signal,
+        });
+      const response = await (packet.method === "tools/list"
+        ? budget.fetch(signal, send)
+        : send());
       if (packet.method === "initialize")
         session = response.headers.get("mcp-session-id");
       if (!packet.id) {
@@ -179,10 +191,11 @@ export async function session<T>(
     call: (name: string, args: unknown) => Promise<any>,
     protocol: string,
   ) => Promise<T>,
+  budget = new ReadBudget(15000),
 ) {
   checkConnection(c);
   signal.throwIfAborted();
-  const link = "url" in c ? http(c, signal) : stdio(c, signal);
+  const link = "url" in c ? http(c, signal, budget) : stdio(c, signal);
   let id = 0,
     protocol = version;
   async function rpc(method: string, params: unknown) {

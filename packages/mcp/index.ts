@@ -1,3 +1,4 @@
+import { ReadPool, ReadBudget, withDeadline } from "../execution/resilience.ts";
 import { fingerprint } from "../core/index.ts";
 import type { Journal } from "../sqlite/index.ts";
 import { converse, type Model } from "../conversation/index.ts";
@@ -21,6 +22,7 @@ type Entry = {
   config: Connector;
   tools: Tool[];
   protocol?: string;
+  retries?: number;
   checked?: string;
   status: "new" | "ready" | "offline";
   active?: AbortController;
@@ -105,6 +107,7 @@ function local(model: Model) {
 // Operator-owned registry. Only explicit grants and contract fingerprints
 // survive restart. Catalogs, questions and results remain transient.
 export class MCP {
+  readonly reads = new ReadPool();
   private journal: Journal;
   private entries = new Map<string, Entry>();
   private closed = false;
@@ -148,7 +151,7 @@ export class MCP {
   }
   list() {
     return [...this.entries.values()].map(
-      ({ config: c, status, checked, active, tools, protocol }) => ({
+      ({ config: c, status, checked, active, tools, protocol, retries }) => ({
         id: c.id,
         name: c.name,
         account: c.account,
@@ -157,6 +160,7 @@ export class MCP {
         status,
         checked,
         protocol,
+        retries,
         busy: !!active,
         count: tools.length,
         enabled: this.grants(c.id).filter((r) => !!r.allowed).length,
@@ -326,20 +330,31 @@ export class MCP {
     let reviewed = false,
       connected = false;
     try {
-      const text = await session(
-        e.config,
-        AbortSignal.any([bound, AbortSignal.timeout(15000)]),
-        async (rows, invoke, protocol) => {
+      const budget = new ReadBudget(15000);
+      const text = await withDeadline(15000, bound, (readSignal) =>
+        this.reads.run("interactive", readSignal, () => {
           valid();
-          this.update(e, rows, protocol);
-          reviewed = true;
-          if (!call) return;
-          const tool = call.check();
-          reviewed = false;
-          const out = await invoke(tool.name, call.input);
-          valid();
-          return content(out, tool);
-        },
+          call?.check();
+          budget.check();
+          return session(
+            e.config,
+            readSignal,
+            async (rows, invoke, protocol) => {
+              valid();
+              readSignal.throwIfAborted();
+              this.update(e, rows, protocol);
+              e.retries = budget.retries;
+              reviewed = true;
+              if (!call) return;
+              const tool = call.check();
+              reviewed = false;
+              const out = await invoke(tool.name, call.input);
+              valid();
+              return content(out, tool);
+            },
+            budget,
+          );
+        }),
       );
       connected = true;
       valid();
@@ -372,7 +387,14 @@ export class MCP {
         call.check();
         answer = reply.text;
       }
-      return { id, tool: call.ref.tool, text, answer, checked: e.checked };
+      return {
+        id,
+        tool: call.ref.tool,
+        text,
+        answer,
+        checked: e.checked,
+        retries: e.retries,
+      };
     } catch {
       if (
         !this.closed &&
@@ -381,6 +403,7 @@ export class MCP {
         !connected &&
         !reviewed
       ) {
+        e.retries = undefined;
         e.status = "offline";
         e.tools = [];
       }

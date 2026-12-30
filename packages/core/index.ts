@@ -1,3 +1,4 @@
+import { withDeadline } from "../execution/resilience.ts";
 import { createHash } from "node:crypto";
 import type { Preferences } from "../memory/index.ts";
 
@@ -142,7 +143,9 @@ export async function triage(
     filtered += ignoredCount;
     let result: Result;
     try {
-      result = await executor.execute(structuredClone(inputStep), signal);
+      result = await withDeadline(120000, signal, (bound) =>
+        executor.execute(structuredClone(inputStep), bound),
+      );
       if (signal.aborted) result = { kind: "unknown", reason: "Interrupted" };
       if (
         result.kind === "done" &&

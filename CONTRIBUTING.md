@@ -1,4 +1,4 @@
-# Build Hatch with us
+# Build HatchAI with us
 
 ## Start a fork
 
@@ -10,11 +10,12 @@ The [Apache License 2.0](LICENSE) permits forks, modifications and redistributio
 
 We welcome first-time contributors. Start with a synthetic issue batch, the behavior you expect and an example where Hatch should stay quiet. Run the demos in the README and use npm test, npm run check and npm run build before submitting a change.
 
-## Starter ideas
+## Pick a first contribution
 
-- Add fixtures covering multilingual titles and whitespace normalization.
-- Write a clean-machine quickstart for Windows PowerShell.
-- Add an inspect view that explains a skipped event without exposing issue text.
-- Propose a versioned import format with tests for damaged snapshots.
+- **Test recovery** with `npm run demo:resilience`. Compare the output with [the expected result](docs/resilience.md). A small synthetic example that breaks an assumption is useful even without a patch.
+- **Write docs or tests** by picking an [open good first issue](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). Check for an existing pull request and comment with the case you plan to cover.
+- **Submit a focused pull request** from a branch on your fork. Link the issue, describe the observed behavior and list the commands you ran. For recovery changes, run `node --test test/resilience.test.ts` before the full suite.
+
+Share only synthetic examples. Leave prompts, account data, keys, personal paths and journal files out of public reports. Follow [SECURITY.md](SECURITY.md) for private reports.
 
 Keep tests independent of paid services. Include a regression test for behavior changes and explain what happens on interruption. For changes to permissions, memory, costs or the executor contract, discuss the design first. Use synthetic data only. Document licenses and provenance for adapted work. Contributions are accepted under Apache-2.0.

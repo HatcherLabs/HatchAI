@@ -1270,6 +1270,7 @@ function catalog(c) {
       [
         mcpState[c.status],
         c.protocol,
+        c.retries ? "Catalog recuperat după o reîncercare" : null,
         c.checked &&
           "Ultima verificare · " + new Date(c.checked).toLocaleString("ro-RO"),
       ]
@@ -1478,6 +1479,8 @@ function toolPanel(c, t, back) {
                                   "ro-RO",
                                 ),
                             ),
+                            result.retries &&
+                              note("Catalog recuperat după o reîncercare"),
                             result.answer && formatted(result.answer),
                             result.answer && note("Date primite"),
                             box(result.text),
@@ -1533,7 +1536,9 @@ async function sources() {
             : s.failed
               ? " · Citire eșuată"
               : s.enabled && s.checked
-                ? " · Verificat " + new Date(s.checked).toLocaleString("ro-RO")
+                ? " · Verificat " +
+                  new Date(s.checked).toLocaleString("ro-RO") +
+                  (s.retries ? " · Recuperat după o reîncercare" : "")
                 : ""),
         () =>
           confirmAction(

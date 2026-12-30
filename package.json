@@ -23,6 +23,7 @@
     "mobile": "node mobile/start.mjs",
     "server": "node server/start.mjs",
     "test:server": "node server/smoke.mjs",
+    "demo:resilience": "node examples/resilience-demo.ts",
     "demo:server": "node examples/server-demo.ts",
     "demo:proactive": "node examples/proactive-demo.ts",
     "demo:mobile": "node examples/mobile-demo.ts",

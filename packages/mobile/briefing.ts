@@ -1,3 +1,4 @@
+import { ReadPool, ReadBudget, withDeadline } from "../execution/resilience.ts";
 import { assess, rank } from "../proactive/index.ts";
 import { DatabaseSync } from "node:sqlite";
 import { fingerprint } from "../core/index.ts";
@@ -15,34 +16,14 @@ type Feed = {
   items: Item[];
   checked?: string;
   failed?: boolean;
+  retries?: number;
   reading?: AbortController;
   draft?: AbortController;
   replies: Map<string, { revision: string; text: string }>;
   preparing?: { item: string; controller: AbortController };
 };
-// End this read round even if a provider's token refresh ignores cancellation.
-async function boundedRead(
-  read: typeof readSource,
-  source: Source,
-  parent: AbortSignal,
-) {
-  const interactive =
-    source.kind === "gmail" && source.authorize && !source.google;
-  const signal = AbortSignal.any([
-    parent,
-    AbortSignal.timeout(interactive ? 205000 : 22000),
-  ]);
-  const cancelled = Promise.withResolvers<never>();
-  const stop = () => cancelled.reject(signal.reason);
-  signal.throwIfAborted();
-  signal.addEventListener("abort", stop, { once: true });
-  try {
-    return await Promise.race([cancelled.promise, read(source, signal)]);
-  } finally {
-    signal.removeEventListener("abort", stop);
-  }
-}
 export class Briefing {
+  private reads: ReadPool;
   private db: DatabaseSync;
   private closed = false;
   private writer?: Model;
@@ -58,7 +39,9 @@ export class Briefing {
     clock = () => new Date(),
     read = readSource,
     writer?: Model,
+    reads = new ReadPool(),
   ) {
+    this.reads = reads;
     this.paused = paused;
     this.clock = clock;
     this.read = read;
@@ -242,6 +225,7 @@ export class Briefing {
     f.items = [];
     f.failed = false;
     f.checked = undefined;
+    f.retries = undefined;
   }
   pause() {
     for (const f of this.feeds.values()) this.clear(f);
@@ -260,15 +244,28 @@ export class Briefing {
       this.pause();
       return;
     }
+    const roundStart = performance.now();
     await Promise.all(
       [...this.feeds].map(async ([id, f]) => {
         if (!this.enabled(id) || f.reading) return;
         const controller = (f.reading = new AbortController());
         try {
-          const rows = await boundedRead(
-            this.read,
-            f.source,
+          // All queued feeds share the round deadline, except explicit desktop sign-in.
+          const login =
+            f.source.kind === "gmail" && f.source.authorize && !f.source.google;
+          const remaining =
+            roundStart + (login ? 205000 : 22000) - performance.now();
+          const budget = new ReadBudget(remaining);
+          const rows = await withDeadline(
+            remaining,
             controller.signal,
+            (signal) =>
+              this.reads.run("background", signal, () => {
+                if (this.closed || this.paused() || !this.enabled(id))
+                  throw Error("Source stopped");
+                budget.check();
+                return this.read(f.source, signal, budget);
+              }),
           );
           if (controller.signal.aborted || this.paused() || !this.enabled(id))
             return;
@@ -283,12 +280,14 @@ export class Briefing {
               f.replies.delete(item);
           }
           f.checked = now.toISOString();
+          f.retries = budget.retries;
           f.failed = false;
         } catch {
           if (!controller.signal.aborted) {
             f.preparing?.controller.abort();
             f.replies.clear();
             f.failed = true;
+            f.retries = undefined;
             f.items = [];
           }
         } finally {
@@ -415,6 +414,7 @@ export class Briefing {
         followUps: f.source.followUps === true,
         enabled,
         checked: f.checked,
+        retries: f.retries,
         signingIn: !!f.source.authorize && !!f.reading,
         failed: f.failed,
         items,
@@ -454,15 +454,24 @@ export class Briefing {
       if (Number(r.refusals) >= 2) this.enable(id, false);
     }
   }
-  async draft(id: string, item: string, model: Model, revision?: string) {
+  async draft(
+    id: string,
+    item: string,
+    model: Model,
+    revision?: string,
+    parent?: AbortSignal,
+  ) {
     const { f, row } = this.item(id, item);
     if (revision !== undefined && revision !== fingerprint(row))
       throw Error("Changed message");
     if (f.source.kind === "calendar" || f.draft) throw Error("Cannot draft");
     const controller = (f.draft = new AbortController());
     try {
-      const response = await suggest(row, model, controller.signal);
-      controller.signal.throwIfAborted();
+      const signal = parent
+        ? AbortSignal.any([parent, controller.signal])
+        : controller.signal;
+      const response = await suggest(row, model, signal);
+      signal.throwIfAborted();
       if (fingerprint(this.item(id, item).row) !== fingerprint(row))
         throw Error("Changed");
       return response;

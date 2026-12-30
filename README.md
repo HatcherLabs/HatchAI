@@ -1,10 +1,22 @@
-# Hatch
+# HatchAI
 
 [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md)
 
-Hatch is an open-source local assistant engine from HatcherLabs. It remembers your preferences, applies rules you approve and prepares drafts for review. The first workflow groups related GitHub issues from a local file.
+HatchAI is a local-first personal AI assistant for Windows, Android and the CLI. Keep memory across conversations, connect Gmail, Calendar and read-only MCP tools, and review actions before they run. The [TypeScript engine](packages/engine/index.ts) stores history in SQLite. You can run it on your own machine or [self-host a shared profile](docs/server.md).
 
-[HatchEngine](packages/engine/index.ts) owns the conversation loop, task execution, tools, memory and SQLite history. The CLI talks directly to a model for chat. Issue triage also works offline with built-in English and Romanian templates. The [Windows desktop app](docs/desktop.md) shares this engine with the CLI. The [Android client](docs/mobile.md) connects to a paired HatchAI host.
+## Help test the alpha
+
+What should an agent do if it loses the confirmation for an action? Try this offline simulation with Node.js 24.12 or later. Once cloned, it needs no package install, model or account.
+
+~~~sh
+git clone https://github.com/HatcherLabs/HatchAI.git
+cd HatchAI
+npm run demo:resilience
+~~~
+
+The simulated read should recover in **two attempts**. The interrupted action should run **once**. Look for `Automatic replay blocked`. See [how recovery works](docs/resilience.md).
+
+[Report a different result](https://github.com/HatcherLabs/HatchAI/issues/new?template=bug_report.md) with your OS, Node version and synthetic steps. For a first contribution, [try the memory demo on Linux or macOS](https://github.com/HatcherLabs/HatchAI/issues/5), [test leap days](https://github.com/HatcherLabs/HatchAI/issues/6) or [check CLI help](https://github.com/HatcherLabs/HatchAI/issues/7). [Browse open starter tasks](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
 
 **Forks are welcome.** You can modify, redistribute and use Hatch commercially under [Apache-2.0](LICENSE). See [contributing](CONTRIBUTING.md) for a clean start.
 
