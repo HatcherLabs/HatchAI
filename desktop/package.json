@@ -1,0 +1,56 @@
+{
+  "name": "hatchai-desktop",
+  "productName": "HatchAI",
+  "description": "HatchAI personal assistant",
+  "author": "HatcherLabs",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "main": "main.cjs",
+  "devDependencies": {
+    "@fontsource-variable/inter": "6.0.1",
+    "@resvg/resvg-js": "2.6.2",
+    "dompurify": "3.5.2",
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "lucide": "1.97.0",
+    "marked": "18.4.5",
+    "playwright": "1.66.1",
+    "png-to-ico": "3.0.2"
+  },
+  "scripts": {
+    "start": "node build.mjs && electron .",
+    "test": "node build.mjs && node smoke.cjs",
+    "pack": "node build.mjs && electron-builder --win nsis --x64",
+    "build": "node build.mjs"
+  },
+  "build": {
+    "appId": "com.hatcherlabs.hatchai",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "local.cjs",
+      "ui/**",
+      "engine.cjs",
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
+      }
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "artifactName": "HatchAI-Setup-${version}.exe"
+    },
+    "electronDist": "node_modules/electron/dist"
+  }
+}

@@ -4,9 +4,22 @@
 
 Hatch is an open-source local assistant engine from HatcherLabs. It remembers your preferences, applies rules you approve and prepares drafts for review. The first workflow groups related GitHub issues from a local file.
 
-[HatchEngine](packages/engine/index.ts) owns the conversation loop, task execution, tools, memory and SQLite history. The CLI talks directly to a model for chat. Issue triage also works offline with built-in English and Romanian templates. Desktop and mobile clients are [planned](docs/architecture.md#client-roadmap).
+[HatchEngine](packages/engine/index.ts) owns the conversation loop, task execution, tools, memory and SQLite history. The CLI talks directly to a model for chat. Issue triage also works offline with built-in English and Romanian templates. The [Windows desktop app](docs/desktop.md) shares this engine with the CLI. A mobile client is [planned](docs/architecture.md#client-roadmap).
 
 **Forks are welcome.** You can modify, redistribute and use Hatch commercially under [Apache-2.0](LICENSE). See [contributing](CONTRIBUTING.md) for a clean start.
+
+## HatchAI Desktop
+
+Chat, search previous conversations, inspect plans and approve actions in a Windows desktop app. The first release uses Romanian labels. Configure an existing local model or a Chat Completions service.
+
+![HatchAI desktop application](docs/desktop.png)
+
+~~~sh
+npm ci --prefix desktop --ignore-scripts
+npm run desktop
+~~~
+
+See [desktop setup and packaging](docs/desktop.md) for model configuration, the Windows installer and window tests.
 
 ## Try it in under a minute
 
@@ -20,6 +33,7 @@ Use **Node.js 24.12 or newer** with npm. The demos run from TypeScript source us
 | `npm run demo:chat` | Resume a thread, call the calculator and stream an answer with an offline model fixture |
 | `npm run demo:tools` | Review a file and an issue message, deny one and verify one-time execution after restart |
 | `npm run demo:tasks` | Resume a three-step task after restart and verify the resulting file exactly once |
+| `npm run demo:desktop` | Exercise desktop chat, search and deletion through the native host without opening a window |
 | `npm test` | Run the offline suite including loopback transport tests |
 
 ## Chat with your own model

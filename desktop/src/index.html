@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HatchAI</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <aside>
+      <div class="brand drag">
+        <img src="mark.svg" alt="" />HatchAI<button
+          data-act="collapse"
+          data-i="PanelLeft"
+          title="Ascunde bara laterală"
+        ></button>
+      </div>
+      <nav aria-label="Navigare">
+        <button class="new" data-act="new">
+          <i data-i="SquarePen"></i>Conversație nouă<kbd>Ctrl N</kbd>
+        </button>
+        <button data-act="search">
+          <i data-i="Search"></i>Caută în conversații<kbd>Ctrl K</kbd>
+        </button>
+        <button data-act="tasks">
+          <i data-i="ListChecks"></i>Sarcini<span id="taskCount"></span>
+        </button>
+        <button data-act="memory"><i data-i="Brain"></i>Memorie</button>
+        <button data-act="approvals">
+          <i data-i="Inbox"></i>Aprobări<span id="count"></span>
+        </button>
+        <button data-act="activity"><i data-i="Activity"></i>Activitate</button>
+      </nav>
+      <div class="recents">Conversații recente</div>
+      <div id="threads"></div>
+      <button class="profile" data-act="settings" title="Setări">
+        <span class="avatar"><i data-i="Laptop"></i></span
+        ><span>Profil local<small id="status"></small></span
+        ><i data-i="Settings"></i>
+      </button>
+    </aside>
+    <main>
+      <header class="drag">
+        <button
+          data-act="collapse"
+          title="Afișează bara laterală"
+          data-i="PanelLeftOpen"
+        ></button>
+        <button id="model" data-act="settings">
+          <span id="modelName"></span><i data-i="ChevronDown"></i>
+        </button>
+        <div class="spacer"></div>
+        <button data-act="theme" data-i="Moon" title="Schimbă tema"></button>
+        <button
+          data-act="options"
+          data-i="Ellipsis"
+          title="Opțiuni conversație"
+        ></button>
+      </header>
+      <section id="chat" class="fresh">
+        <div id="messages" role="log" aria-label="Mesaje"></div>
+        <div id="start">
+          <img src="mark.svg" alt="" />
+          <h1>Cu ce te pot ajuta?</h1>
+        </div>
+        <div id="inputWrap">
+          <div class="composer">
+            <div id="fileChip"></div>
+            <textarea
+              id="prompt"
+              rows="1"
+              maxlength="12000"
+              placeholder="Scrie un mesaj pentru HatchAI…"
+              aria-label="Mesaj"
+            ></textarea>
+            <div class="bar">
+              <input
+                hidden
+                type="file"
+                id="file"
+                accept=".txt,.md,.csv,.json,.ts,.js,.py,.log"
+              />
+              <button
+                data-act="attach"
+                title="Atașează un fișier text"
+                data-i="Plus"
+              ></button>
+              <button data-act="tools" aria-pressed="false">
+                <i data-i="SlidersHorizontal"></i>Instrumente
+              </button>
+              <button data-act="plan" aria-pressed="false">
+                <i data-i="ListTodo"></i>Plan
+              </button>
+              <div class="spacer"></div>
+              <button
+                id="send"
+                data-act="send"
+                title="Trimite"
+                disabled
+                data-i="ArrowUp"
+              ></button>
+            </div>
+          </div>
+          <div id="suggestions">
+            <button data-act="writing">
+              <i data-i="PenLine"></i>Scrie un text
+            </button>
+            <button data-act="ideas"><i data-i="Lightbulb"></i>Idei noi</button>
+            <button data-act="math"><i data-i="CodeXml"></i>Calculează</button>
+            <button data-act="translate">
+              <i data-i="Languages"></i>Tradu
+            </button>
+          </div>
+        </div>
+        <footer id="privacy"></footer>
+      </section>
+      <section id="page" hidden></section>
+    </main>
+    <dialog id="modal"></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

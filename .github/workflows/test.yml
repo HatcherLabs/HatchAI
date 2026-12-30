@@ -21,3 +21,4 @@ jobs:
       - run: npm run demo:chat
       - run: npm run demo:tools
       - run: npm run demo:tasks
+      - run: npm run demo:desktop

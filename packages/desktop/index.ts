@@ -1,0 +1,205 @@
+import {
+  HatchEngine,
+  type Model,
+  type ChatEvent,
+  type Tool,
+} from "../engine/index.ts";
+import { fingerprint } from "../core/index.ts";
+
+type Fields = Record<string, unknown>;
+function text(value: unknown) {
+  if (typeof value !== "string" || !value.trim() || value.length > 12000)
+    throw Error("Invalid text");
+  return value.trim();
+}
+function revision(value: unknown) {
+  if (!Number.isSafeInteger(value) || Number(value) < 0)
+    throw Error("Invalid revision");
+  return Number(value);
+}
+
+// The desktop host retains the model, database and cancellation handles. No generic engine dispatch.
+export class DesktopSession {
+  private app: HatchEngine;
+  private active?: AbortController;
+  private pending?: Promise<unknown>;
+  constructor(path: string) {
+    this.app = new HatchEngine(path);
+    this.app.journal.db.exec(`CREATE TABLE IF NOT EXISTS desktop_labels(
+      thread TEXT PRIMARY KEY REFERENCES chat_threads(id) ON DELETE CASCADE,
+      title TEXT NOT NULL)`);
+  }
+  get busy() {
+    return !!this.active;
+  }
+  async close() {
+    this.active?.abort();
+    await this.pending?.catch(() => {});
+    this.app.close();
+  }
+  private snapshot() {
+    const a = this.app;
+    const threads = a.journal.db
+      .prepare(
+        `SELECT t.id,t.repo,t.created,coalesce(l.title,
+      (SELECT substr(prompt,1,80) FROM chat_turns WHERE thread=t.id AND status!='task' ORDER BY rowid LIMIT 1)) title,
+      count(c.id)+count(c.answer) messages,coalesce(max(c.created),t.created) updated,
+      max(CASE WHEN c.status='running' THEN c.id END) running
+      FROM chat_threads t LEFT JOIN desktop_labels l ON l.thread=t.id
+      LEFT JOIN chat_turns c ON c.thread=t.id AND c.status!='task'
+      GROUP BY t.id ORDER BY updated DESC`,
+      )
+      .all();
+    return {
+      threads,
+      paused: a.journal.paused,
+      tasks: a.tasks.list(),
+      actions: a.permissions.list(),
+      memory: a.memory
+        .list()
+        .filter((m) => ["confirmed", "pending", "contested"].includes(m.state)),
+      responsibilities: a.responsibilities.list(),
+    };
+  }
+  async request(
+    command: string,
+    p: Fields = {},
+    model?: Model,
+    emit: (event: ChatEvent) => void = () => {},
+  ): Promise<unknown> {
+    const a = this.app;
+    const id = () => text(p.id);
+    switch (command) {
+      case "snapshot":
+        return this.snapshot();
+      case "history":
+        return {
+          turns: a.chat.history(id()),
+          policy: a.permissions.policy(id()),
+        };
+      case "search": {
+        const term = text(p.query).toLowerCase();
+        return a.journal.db
+          .prepare(
+            `SELECT DISTINCT thread FROM chat_turns WHERE status<>'task'
+         AND (instr(lower(prompt),?) OR instr(lower(answer),?))`,
+          )
+          .all(term, term)
+          .map((r) => r.thread);
+      }
+      case "rename": {
+        const title = text(p.title);
+        if (title.length > 100) throw Error("Title too long");
+        a.journal.db
+          .prepare("INSERT OR REPLACE INTO desktop_labels VALUES(?,?)")
+          .run(id(), title);
+        return;
+      }
+      case "delete":
+        return a.chat.delete(id());
+      case "recover":
+        return a.chat.cancel(id(), text(p.turn));
+      case "create": {
+        if (!model) throw Error("Configure a model first");
+        return a.chat.create(model, p.repo ? text(p.repo) : undefined);
+      }
+      case "stop":
+        this.active?.abort();
+        return;
+      case "send":
+      case "plan":
+      case "run": {
+        if (this.active) throw Error("Another operation is running");
+        if (command !== "run" && !model) throw Error("Configure a model first");
+        const controller = new AbortController();
+        this.active = controller;
+        const { signal } = controller;
+        try {
+          this.pending =
+            command === "run"
+              ? a.tasks.run(id(), { signal, single: p.single === true })
+              : command === "plan"
+                ? a.tasks.plan(id(), text(p.text), model!, signal)
+                : a.chat.send(id(), text(p.text), model!, {
+                    signal,
+                    onEvent: emit,
+                    tools: p.tools === true ? "permitted" : [],
+                  });
+          return await this.pending;
+        } finally {
+          this.active = undefined;
+          this.pending = undefined;
+        }
+      }
+      case "task":
+        return a.tasks.show(id());
+      case "control": {
+        if (
+          p.action !== "pause" &&
+          p.action !== "resume" &&
+          p.action !== "cancel"
+        )
+          throw Error("Unknown transition");
+        return a.tasks.control(id(), p.action);
+      }
+      case "pause": {
+        if (typeof p.paused !== "boolean") throw Error("Invalid state");
+        return a.journal.pause(p.paused);
+      }
+      case "policy":
+        return a.permissions.policy(id());
+      case "permissions": {
+        if (!Array.isArray(p.tools)) throw Error("Missing tools");
+        return a.permissions.set(id(), revision(p.revision), p.tools as Tool[]);
+      }
+      case "review":
+        return a.permissions.show(id());
+      case "decide": {
+        if (
+          p.action !== "approve" &&
+          p.action !== "deny" &&
+          p.action !== "revoke"
+        )
+          throw Error("Unknown decision");
+        return a.permissions.decide(
+          id(),
+          p.action,
+          p.action === "approve" ? text(p.digest) : undefined,
+        );
+      }
+      case "execute":
+        return a.permissions.execute(id());
+      case "remember":
+      case "correct": {
+        const change = {
+          key: text(p.key),
+          value: text(p.value),
+          ...(p.repo ? { repo: text(p.repo) } : {}),
+          ...(p.expiresAt ? { expiresAt: text(p.expiresAt) } : {}),
+        };
+        return command === "remember"
+          ? a.memory.remember(change)
+          : a.memory.correct(id(), revision(p.version), change);
+      }
+      case "memory": {
+        if (
+          p.action !== "forget" &&
+          p.action !== "confirm" &&
+          p.action !== "reject"
+        )
+          throw Error("Unknown decision");
+        return a.memory.decide(id(), revision(p.version), p.action);
+      }
+      case "match":
+        return (
+          !!model &&
+          a.journal.db
+            .prepare("SELECT endpoint FROM chat_threads WHERE id=?")
+            .get(id())?.endpoint === fingerprint(model.endpoint)
+        );
+      default:
+        throw Error("Unknown desktop operation");
+    }
+  }
+}
+export { httpModel } from "../engine/index.ts";

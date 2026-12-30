@@ -1,6 +1,6 @@
 # Accessibility in Hatch
 
-Hatch runs in a terminal. Try `npm run demo:memory` with Node.js 24.12 or later to explore the workflow offline. Streaming answers and long journal records can be hard to follow with speech output. When reporting a barrier, identify the command and whether it occurred during streaming or after the final response.
+Hatch runs in a terminal and a [Windows desktop app](docs/desktop.md). The desktop app offers keyboard navigation, light and dark themes, reduced motion and labelled dialogs. Ctrl+N starts a chat, Ctrl+K opens search and Escape closes a dialog or stops generation. Try `npm run demo:memory` with Node.js 24.12 or later to explore the workflow offline. Streaming answers and long journal records can be hard to follow with speech output. When reporting a barrier, identify the command and whether it occurred during streaming or after the final response.
 
 ## Report a barrier
 

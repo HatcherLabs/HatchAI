@@ -17,7 +17,10 @@
     "build": "tsc --noEmit false --rewriteRelativeImportExtensions --outDir dist && node -e \"require('fs').cpSync('examples','dist/examples',{recursive:true})\"",
     "demo:chat": "node examples/chat-demo.ts",
     "demo:tools": "node examples/tools-demo.ts",
-    "demo:tasks": "node examples/tasks-demo.ts"
+    "demo:tasks": "node examples/tasks-demo.ts",
+    "desktop": "npm --prefix desktop start",
+    "desktop:build": "npm --prefix desktop run pack",
+    "demo:desktop": "node examples/desktop-demo.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
