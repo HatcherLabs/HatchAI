@@ -137,8 +137,21 @@ async function run() {
       .filter({ hasText: "How can I help?" })
       .waitFor();
     assert.equal(await w.locator("#threads .thread").count(), 0);
+    await w.locator("#prompt").fill("Personal draft");
+    await action("agents");
+    await pick("Archive Nova");
+    await pick("Archive");
+    await pick("Reopen Nova");
+    await pick("Reopen");
+    await pick("Nova");
+    await aw.waitFor({ state: "hidden" });
+    assert.equal(await w.locator("#prompt").inputValue(), "");
+    await action("agents");
+    await pick("Personal Assistant");
+    await aw.waitFor({ state: "hidden" });
+    assert.equal(await w.locator("#prompt").inputValue(), "Personal draft");
     console.log(
-      "Local wizard created a private media agent and switched back.",
+      "Local wizard archived and reopened a media agent and kept drafts separate.",
     );
     const tooLong = "123456789 ".repeat(710).trim();
     await send(tooLong);

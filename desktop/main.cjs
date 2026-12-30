@@ -18,9 +18,10 @@ const {
   DesktopSession,
   httpModel,
   AgentDirectory,
+  AgentRuntimes,
   environmentLimits,
 } = require("./engine.cjs");
-const agents = new Map();
+const agents = new AgentRuntimes();
 let directory;
 const { localModel } = require("./local.cjs");
 
@@ -82,33 +83,42 @@ async function request(method, p = {}, active = null) {
   const targets = choices.map((c) => ({ name: c.model, endpoint: c.baseURL }));
   if (method === "agentList") return directory.list("local", targets, false);
   if (method === "agentCreate") return directory.create("local", p, targets);
+  if (method === "agentLifecycle") {
+    if (agents.busy(p.id)) throw Error("Agent busy");
+    const changed = directory.transition("local", p);
+    if (p.archived) await agents.retire(changed);
+    return true;
+  }
   const id = active;
   if (id === null) {
     return dispatch(method, p, host, options);
   }
   const agent = directory.open("local", id, targets);
-  let selected = agents.get(id);
-  if (!selected) {
-    selected = new DesktopSession(agent.path, undefined, agent.id);
-    if (selected.identity !== agent.identity) {
-      await selected.close();
-      throw Error("Agent identity changed");
-    }
-    agents.set(id, selected);
-  }
-
-  if (method === "agentModules") {
-    if (loading) throw Error("Wait for the model");
-    return selected.updateModules(p);
-  }
-  if (method === "configure")
-    throw Error("Change the model from the default profile");
-  return dispatch(method, p, selected, choices[agent.model], agent.label);
+  return agents.use(
+    id,
+    async () => {
+      const selected = new DesktopSession(agent.path, undefined, agent.id);
+      if (selected.identity !== agent.identity) {
+        await selected.close();
+        throw Error("Agent identity changed");
+      }
+      return selected;
+    },
+    async (selected) => {
+      if (method === "agentModules") {
+        if (loading) throw Error("Wait for the model");
+        return selected.updateModules(p);
+      }
+      if (method === "configure")
+        throw Error("Change the model from the default profile");
+      return dispatch(method, p, selected, choices[agent.model], agent.label);
+    },
+  );
 }
 async function dispatch(method, p, host, options, label) {
   if (method === "settings") return settings(options);
   if (method === "snapshot")
-    return { ...(await host.request("snapshot")), agentLabel: label };
+    return { ...(await host.request("snapshot", p)), agentLabel: label };
   if (method === "configure") return setModel(p);
   if (method === "theme") {
     if (process.platform === "win32")
@@ -322,10 +332,9 @@ else {
     event.preventDefault();
     runner?.close();
     directory?.close();
-    Promise.allSettled([
-      host?.close(),
-      ...[...agents.values()].map((a) => a.close()),
-    ]).finally(() => app.quit());
+    Promise.allSettled([host?.close(), agents.close()]).finally(() =>
+      app.quit(),
+    );
   });
   app
     .whenReady()

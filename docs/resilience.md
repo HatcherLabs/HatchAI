@@ -5,8 +5,10 @@ Run `npm run demo:resilience` from the repository root with Node.js 24.12 or new
 ~~~text
 Read recovered after 503 · attempts = 2
 Outcome unknown · executor calls = 1
-Automatic replay blocked
+Second submission blocked. Nothing queued. Check the first attempt before retrying.
 ~~~
+
+For a persistent triage journal, the CLI returns `busy`, `queued: false` and the `blockingRun` ID. Compare that ID with the receipt in your external system before resolving the run. The same journal shows the unresolved ID in Activity on local Windows and in Agent profile on connected clients. A different batch in the same scope can also be blocked by this run. The ID identifies the blocker, not proof of an external result.
 
 ## What happens under load
 

@@ -13,6 +13,8 @@
     "demo:responsibility": "node examples/responsibility-demo.ts",
     "demo:memory": "node examples/memory-demo.ts",
     "test": "node --test test/*.test.ts test/excerpts.mjs",
+    "soak": "node test/soak.mjs",
+    "benchmark:sync": "node test/sync.mjs",
     "benchmark:memory": "node test/memory-benchmark.ts",
     "evaluate:quality": "node test/quality.mjs",
     "check": "tsc --noEmit",

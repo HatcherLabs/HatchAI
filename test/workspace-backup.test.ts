@@ -226,3 +226,33 @@ test("workspace rotation keeps the seven newest verified generations", async (t)
   assert(!names.includes("daily-2026-06-01"));
   assert.equal(drill(join(copy, "daily-2026-06-08")), 1);
 });
+test("archive persists without device grants and recovery reopens the same model", async (t) => {
+  const { home, dir, create, copy, dest } = setup(t);
+  const id = create(1);
+  const before = dir.open("pc", id, models);
+  dir.transition("pc", { id, generation: 0, archived: true });
+  await snapshot(home, copy);
+  restore(copy, dest);
+  const recovered = new AgentDirectory(dest);
+  try {
+    assert.throws(() => recovered.open("pc", id, models));
+    recovered.link(
+      "replacement",
+      recovered.operatorInvite(id).code,
+      () => false,
+    );
+    assert.throws(() => recovered.scheduled(id, models));
+    const [item] = recovered.list("replacement", models, true).management;
+    assert.equal(item.archived, true);
+    recovered.transition("replacement", {
+      id,
+      generation: item.generation,
+      archived: false,
+    });
+    const after = recovered.open("replacement", id, models);
+    assert.equal(after.identity, before.identity);
+    assert.equal(after.model, before.model);
+  } finally {
+    recovered.close();
+  }
+});

@@ -227,10 +227,10 @@ export async function agents({
       list,
       [
         text(
-          "The unsent message or attachment will be cleared. Your saved chats stay with the current agent.",
+          "The attachment will be cleared. Your draft stays with the current agent.",
         ),
       ],
-      [click("Discard and switch", open)],
+      [click("Remove attachment and switch", open)],
     );
   }
   const original = {
@@ -265,6 +265,15 @@ export async function agents({
       null,
       [
         ...rows,
+        ...(data.management || [])
+          .filter((a) => a.id !== current || a.archived)
+          .map((a) =>
+            click(
+              (a.archived ? "Reopen " : "Archive ") + a.label,
+              () => manage(a),
+              "aw-link",
+            ),
+          ),
         data.sharing &&
           selected &&
           current !== "default" &&
@@ -287,6 +296,41 @@ export async function agents({
           },
           "aw-action",
           "plus",
+        ),
+      ],
+    );
+  }
+  function manage(agent) {
+    const action = agent.archived ? "Reopen" : "Archive";
+    draw(
+      action + " " + agent.label + "?",
+      list,
+      [
+        text(
+          agent.archived
+            ? "Linked devices regain access and configured checks resume. Review pending work before continuing."
+            : "Switch away first. Linked devices lose access until you reopen this agent. Scheduled checks stop and outstanding invitations expire.",
+        ),
+        text(
+          "Your model, chats, notes and pending actions stay saved. No action is replayed. Archived agents still count toward the 32-agent limit.",
+        ),
+      ],
+      [
+        click(action, () =>
+          once(async () => {
+            try {
+              await api("agentLifecycle", {
+                id: agent.id,
+                generation: agent.generation,
+                archived: !agent.archived,
+              });
+              data = await api("agentList");
+              list();
+            } catch {
+              error.textContent =
+                "The agent may be busy or changed. Reopen My agents and try again.";
+            }
+          }),
         ),
       ],
     );

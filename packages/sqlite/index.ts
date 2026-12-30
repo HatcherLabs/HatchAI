@@ -143,13 +143,23 @@ export class Journal implements Store {
       throw e;
     }
   }
-  claim(batch: Issue[], executor: string) {
-    return this.atomic(() => this.claimInTransaction(batch, executor));
+  unresolved(responsibility?: string) {
+    return this.db
+      .prepare(
+        "SELECT r.id,r.status FROM runs r LEFT JOIN run_bindings b ON b.run=r.id WHERE b.responsibility IS ? AND r.status IN ('running','unknown','blocked') ORDER BY r.rowid LIMIT 1",
+      )
+      .get(responsibility ?? null);
+  }
+  claim(batch: Issue[], executor: string, onBusy?: (id: string) => void) {
+    return this.atomic(() =>
+      this.claimInTransaction(batch, executor, undefined, onBusy),
+    );
   }
   claimInTransaction(
     batch: Issue[],
     executor: string,
     scope?: { id: string; revision: number; period: string; limit: number },
+    onBusy?: (id: string) => void,
   ): Step | "paused" | "busy" | "duplicate" | "ignored" | "limit_reached" {
     if (!this.db.isTransaction) throw Error("Claim requires a transaction");
     if (this.paused) return "paused";
@@ -164,14 +174,11 @@ export class Journal implements Store {
     if (!eligible.length) return "ignored";
     const issues = eligible.filter((i) => !existing.get(key(i)));
     // An interrupted process leaves an unresolved claim. Never replay it implicitly.
-    if (
-      this.db
-        .prepare(
-          "SELECT 1 FROM runs r LEFT JOIN run_bindings b ON b.run=r.id WHERE b.responsibility IS ? AND r.status IN ('running','unknown','blocked')",
-        )
-        .get(scope?.id ?? null)
-    )
+    const blocker = this.unresolved(scope?.id);
+    if (blocker) {
+      onBusy?.(String(blocker.id));
       return "busy";
+    }
     if (!issues.length) return "duplicate";
     if (scope && this.usage(scope.id, scope.period) >= scope.limit)
       return "limit_reached";

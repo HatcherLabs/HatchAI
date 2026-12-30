@@ -9,9 +9,19 @@ Open **My agents** in the Windows sidebar or the Android menu. Use the default P
 1. Choose **Create agent** and pick a specialty. Custom starts with the core features.
 2. Enter a unique name of up to 40 characters and select a configured model. Adjust modules as needed. Task execution selects Native tools automatically.
 3. Check **Review agent**, then choose **Create agent**. Messages will use the selected model and endpoint. If that model becomes unavailable, restore its configuration on the host. HatchAI does not silently substitute another provider.
-4. Open **My agents** to switch back. Finish or stop generation first. Save unsent text or attachments before confirming a switch. Each window selects its own agent.
+4. Open **My agents** to switch back. Finish or stop generation first. Chat drafts stay in the window per agent. Save attachments before switching. Each window selects its own agent.
 
 The original Personal Assistant keeps its connected accounts, notifications, permissions and history. New agents start empty. The Personal briefing and MCP modules do not copy Gmail, Calendar, server tools or account grants. The wizard supports up to 32 agents per home. CLI-created profiles stay outside this menu.
+
+### Archive and reopen
+
+Switch to another profile. In **My agents**, choose **Archive** beside an agent you manage and review the confirmation. The creating device manages the agent. Older catalogs use the first linked device. Regular links grant use only. The server operator can issue a recovery code. If the manager is missing or revoked, redeeming that operator code assigns management to the new device. Restored backups have no device grants.
+
+Archive pauses access across linked clients and stops scheduled checks for that agent. Open clients learn of the change at their next sync. Pending link codes expire. The journal, approval states, pending tasks, selected model and device links remain in place. **Reopen** restores access for still-authorized devices and resumes configured checks. Review pending actions and their expiry before continuing. Nothing is replayed automatically. Finish in-flight requests first and refresh My agents after a conflicting change.
+
+Idle wizard sessions close after ten minutes, checked once a minute. Hosts keep configured background providers available. Archived agents retain their names and slots in the 32-agent limit. The default profile cannot be archived. This is a client and runtime control. Anyone with direct access to the host files can still read them.
+
+Permanent removal is outside this release. It would free the slot and require a verified recovery copy, separate confirmation, pending-action review and link revocation. Existing backups would still have their own retention periods.
 
 ### Link another device
 

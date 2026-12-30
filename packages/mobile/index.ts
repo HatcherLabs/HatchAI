@@ -14,7 +14,11 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import type { ServerResponse } from "node:http";
 
-import { AgentDirectory, DesktopSession } from "../desktop/index.ts";
+import {
+  AgentDirectory,
+  AgentRuntimes,
+  DesktopSession,
+} from "../desktop/index.ts";
 import type { Model } from "../engine/index.ts";
 import { Metrics } from "../server/metrics.ts";
 import { backupHealth } from "../server/backup.ts";
@@ -46,6 +50,7 @@ type Config = {
 const files = new Map([
   ["/", "text/html"],
   ["/skill-editor.js", "text/javascript"],
+  ["/memory-page.js", "text/javascript"],
   ["/excerpts.js", "text/javascript"],
   ["/steps.js", "text/javascript"],
   ["/workspace.js", "text/javascript"],
@@ -81,6 +86,7 @@ const operations = new Set([
   "execute",
   "pause",
   "remember",
+  "correct",
   "memory",
   "permissions",
   "policy",
@@ -158,7 +164,7 @@ export async function mobile(config: Config) {
     // The personal service holds an exclusive profile lease. Interrupted
     // generation is never replayed automatically after restart.
     if (config.registry) {
-      const { threads } = (await host.request("snapshot")) as {
+      const { threads } = (await host.request("snapshot", { paged: true })) as {
         threads: { id: string; running: string | null }[];
       };
       for (const { id, running } of threads)
@@ -190,13 +196,17 @@ export async function mobile(config: Config) {
       active: string | undefined,
       externalStop: AbortController | undefined,
       activeScope = "";
-    const prepare = () =>
+    let background = 0;
+    const prepare = () => {
+      background++;
       void briefing
         .prepare(() => !host.busy && !active)
         .then(() => {
           polls++;
         })
-        .catch(() => console.warn("Local suggestions unavailable"));
+        .catch(() => console.warn("Local suggestions unavailable"))
+        .finally(() => background--);
+    };
     function revision() {
       return [epoch, devices.version(), polls, Math.floor(now() / 60000)].join(
         ".",
@@ -208,14 +218,17 @@ export async function mobile(config: Config) {
           if (active && !valid(active, activeScope)) void host.request("stop");
         }, 1000)
       : undefined;
-    const check = () =>
-      briefing
+    const check = () => {
+      background++;
+      return briefing
         .poll()
         .then(() => {
           polls++;
           prepare();
         })
-        .catch(() => console.warn("Briefing unavailable"));
+        .catch(() => console.warn("Briefing unavailable"))
+        .finally(() => background--);
+    };
     let timer: ReturnType<typeof setInterval> | undefined;
     function schedule() {
       clearInterval(timer);
@@ -424,7 +437,7 @@ export async function mobile(config: Config) {
       }
       if (op === "snapshot")
         return json({
-          ...((await host.request("snapshot")) as object),
+          ...((await host.request("snapshot", p)) as object),
           routes,
           workspace: !!directory,
           agentLabel: child?.label,
@@ -449,13 +462,22 @@ export async function mobile(config: Config) {
           ...briefing.view(),
         });
       if (!operations.has(op)) return json(null, 400);
-      if (op === "skillSave" || op === "skillSelect") {
+      if (personal && active && op === "delete") return json(null, 409);
+      if (
+        [
+          "remember",
+          "correct",
+          "memory",
+          "skillSave",
+          "skillSelect",
+          "delete",
+        ].includes(op)
+      ) {
         const result = await host.request(op, p);
         polls++;
         return json(result);
       }
       if (op === "pause" && p.paused === true) briefing.pause();
-      if (personal && active && op === "delete") return json(null, 409);
       if (personal && op === "stop" && active !== auth) return json(null, 409);
       if (op === "stop") externalStop?.abort();
       if (!["send", "run", "plan", "skillRun"].includes(op))
@@ -509,12 +531,16 @@ export async function mobile(config: Config) {
         );
       } finally {
         record(false);
+        polls++;
         res.off("close", cancel);
         active = undefined;
       }
     }
     return {
       handle,
+      get busy() {
+        return !!background || !!active || host.busy;
+      },
       host,
       devices,
       briefing,
@@ -535,7 +561,7 @@ export async function mobile(config: Config) {
     personal && !host.profile && config.path !== ":memory:"
       ? new AgentDirectory(dirname(config.path), now)
       : undefined;
-  const children = new Map<string, ReturnType<typeof runtime>>();
+  const children = new AgentRuntimes<Awaited<ReturnType<typeof runtime>>>(now);
   async function openChild(child: Child) {
     const provider = config.agents?.get(child.id);
     let links: Connections = { sources: [], mcp: [] };
@@ -575,28 +601,23 @@ export async function mobile(config: Config) {
       child,
     );
   }
-  function childRuntime(child: Child) {
-    let pending = children.get(child.id);
-    if (!pending) {
-      pending = openChild(child);
-      children.set(child.id, pending);
-      pending.catch(() => children.delete(child.id));
-    }
-    return pending;
-  }
+  const resume = (child: Child) =>
+    children.use(
+      child.id,
+      () => openChild(child),
+      async () => {},
+      true,
+    );
   if (directory && config.agents)
     for (const id of config.agents.keys()) {
       try {
-        await childRuntime(directory.scheduled(id, config.models));
+        await resume(directory.scheduled(id, config.models));
       } catch {
         console.warn("Could not resume a configured agent");
       }
     }
   async function cleanup() {
-    await Promise.allSettled([
-      root.close(),
-      ...[...children.values()].map(async (r) => (await r).close()),
-    ]);
+    await Promise.allSettled([root.close(), children.close()]);
     directory?.close();
     personal?.close();
   }
@@ -611,8 +632,6 @@ export async function mobile(config: Config) {
     if (revoke) devices.revoke();
     if (session) {
       void host.request("stop");
-      for (const child of children.values())
-        void child.then((r) => r.host.request("stop"));
       briefing.cancelDrafts();
       if (host.has("mcp")) host.mcp.interrupt();
     }
@@ -677,6 +696,7 @@ export async function mobile(config: Config) {
       if (req.method === "GET" && files.has(path)) {
         const data = readFileSync(
           [
+            "/memory-page.js",
             "/excerpts.js",
             "/steps.js",
             "/skill-editor.js",
@@ -778,34 +798,38 @@ export async function mobile(config: Config) {
           return json(directory.list(owner, config.models, true));
         if (op === "agentCreate")
           return json(directory.create(owner, p, config.models));
+        if (op === "agentLifecycle") {
+          if (children.busy(p.id)) return json(null, 409);
+          const id = directory.transition(owner, p);
+          if (p.archived) await children.retire(id);
+          else if (config.agents?.has(id))
+            await resume(directory.scheduled(id, config.models));
+          return json(true);
+        }
         if (op === "agentInvite") return json(directory.invite(owner, p.id));
         if (op === "agentLink")
           return json(
             directory.link(owner, p.code, (id) => personal.active(id)),
           );
       }
-      let target = root;
-      if (agent !== null) {
-        if (!directory || !owner) return json(null, 403);
-        try {
-          const child = directory.open(owner, agent, config.models);
-          target = await childRuntime(child);
-        } catch {
-          return json(null, 403);
-        }
-        if (!valid(auth, scope)) return json(null, 401);
+      const request = { req, res, json, auth, scope, device, op, p, model };
+      if (agent === null) return await root.handle(request);
+      if (!directory || !owner) return json(null, 403);
+      let child: Child;
+      try {
+        child = directory.open(owner, agent, config.models);
+      } catch {
+        return json(null, 403);
       }
-      return await target.handle({
-        req,
-        res,
-        json,
-        auth,
-        scope,
-        device,
-        op,
-        p,
-        model,
-      });
+      return await children.use(
+        child.id,
+        () => openChild(child),
+        async (target) => {
+          if (!valid(auth, scope)) return json(null, 401);
+          await target.handle(request);
+        },
+        config.agents?.has(child.id),
+      );
     } catch {
       if (!res.headersSent) json(null, 400);
       else res.end();

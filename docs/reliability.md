@@ -75,7 +75,7 @@ For a workspace the worker opens the catalog and all journals before copying the
 
 For each journal the worker takes an online SQLite snapshot, removes device, automatic draft and MCP grants, disables feeds and custom skills, pauses work, revokes open approvals and clears active tool policies. Interrupted chat turns become canceled and unresolved runs become uncertain. It checks SQLite integrity and foreign keys, opens a disposable copy with HatchEngine, reads profile state and tests a rolled-back write. No model or connector runs. The disposable profile is removed after the drill. The live profile stays in its original state.
 
-Workspace format 1 stores a manifest, model fingerprints and a checksum for each journal. The scheduled checksum covers the entire archive. Keep the backup root trusted. The journal includes private plaintext history, notes and skill definitions. A historical copy may contain information forgotten later. A backup on the same machine does not cover loss of the host. Store an encrypted copy separately for that scenario.
+Workspace format 2 adds archive state and lifecycle revisions to the manifest, model fingerprints and per-journal checksums. Older format 1 workspaces reopen as active profiles. Use a format 2 capable host to restore new backups. Neither device links nor management rights are copied. The scheduled checksum covers the entire archive. Keep the backup root trusted. The journal includes private plaintext history, notes and skill definitions. A historical copy may contain information forgotten later. A backup on the same machine does not cover loss of the host. Store an encrypted copy separately for that scenario.
 
 To repeat a drill manually, use a trusted backup created with this version and a writable private parent directory.
 
@@ -84,3 +84,11 @@ node server/start.mjs verify-backup /private/hatchai-daily/daily-YYYY-MM-DD
 ~~~
 
 For an actual restore, follow [the recovery procedure](server.md#back-up-and-restore). The drill cannot verify external files, credentials, device enrollment or the outcome of an earlier external action.
+
+## Disposable endurance test
+
+Run `npm run soak` for four cycles. Run `npm run soak -- --hours 24` for a longer comparison. Whole hours from 24 through 72 are accepted. Long mode targets one cycle per minute and stops at 60 cycles per requested hour or the elapsed deadline, whichever comes first. A cycle already in progress finishes. Ctrl+C or SIGTERM requests a clean stop with exit code 130. The first unexpected failure stops the run with exit code 1. A hard process kill cannot run cleanup.
+
+The runner creates a new temporary directory, ignores host profile settings and accepts no profile or endpoint arguments. Each cycle checks isolated markers in two agents, simulates a failed request and cancellation, then verifies a successful response and the three journal states. Each turn has a five-second timeout. Threads rotate every 20 cycles. Every two short cycles or 60 long cycles, it closes both engines, rereads saved progress, reopens the databases and checks the last answers, integrity and foreign keys. This is an engine restart in the same process.
+
+JSON reports distinguish injected outages, cancellations, recoveries and unexpected failures. Compare RSS and heap bytes, sampled peak RSS, event-loop lag and p95 cycle latency on equivalent machines. Cycle latency excludes pacing waits. A final cleanup flag confirms removal of the temporary directory. The long run is opt-in. The ordinary suite interrupts a disposable child to verify cleanup.

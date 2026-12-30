@@ -29,7 +29,10 @@ test("offline newcomer demo exercises the real interrupted claim path", () => {
   });
   assert.match(log, /attempts = 2/);
   assert.match(log, /executor calls = 1/);
-  assert.match(log, /Automatic replay blocked/);
+  assert.match(
+    log,
+    /Second submission blocked. Nothing queued. Check the first attempt before retrying./,
+  );
 });
 
 test("a poll reserves an interactive slot, deduplicates reads and drops disabled queued sources", async (t) => {

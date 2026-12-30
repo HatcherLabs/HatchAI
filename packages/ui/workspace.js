@@ -6,7 +6,9 @@ const count = (n, label, plural = label + "s") =>
   n + " " + (n === 1 ? label : plural);
 const confirmed = (s) =>
   s.memory.filter((m) => m.state === "confirmed" && m.key?.startsWith("note."));
-const notes = (s) => count(confirmed(s).length, "confirmed note");
+const notes = (s) =>
+  count(confirmed(s).length, "confirmed note") +
+  (s.memoryPage?.next || s.memoryPage?.before ? " on this page" : "");
 const activeTasks = (s) =>
   s.tasks.filter((t) => ["ready", "waiting", "blocked"].includes(t.state));
 const reviews = (s) =>

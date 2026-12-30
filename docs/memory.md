@@ -133,3 +133,13 @@ try {
 ~~~
 
 The local host requires Node.js 24.12+ and built-in SQLite. Use the same host interface from a CLI or a local desktop service. The memory contracts in `packages/memory` are portable TypeScript. No server, mobile application or model installation is required to exercise the local workflow.
+
+## Paged memory on Windows and Android
+
+The clients opt into `snapshot` with `paged: true`. The host returns up to 50 live notes in descending insertion order. **Older notes** uses the last note ID as an exclusive cursor. The host resolves the ID in the selected journal, even after restart or forgetting that note. A missing anchor restarts at the newest page. Use **Latest notes** to see additions above an older page.
+
+On refresh the client sends at most 50 known ID and version pairs. The returned ordered list replaces page membership. Only rows with missing or changed versions travel back as note data. Unpaged clients still receive the complete list. Other snapshot fields, including the thread list, still travel in full. Answer context loads its own referenced notes with history. Skill pickers can request additional pages. The workspace count describes the visible page.
+
+Connected clients refresh on reconnect. Unsent chat text and the connected **Private note** field stay in window memory per agent across switches. These drafts are lost if the window reloads or closes. The host checks versions again on writes.
+
+Run `npm run benchmark:sync` with the desktop dependencies and Playwright Chromium installed, or set `CHROMIUM_PATH` to a local Chrome executable. It seeds 10,000 synthetic notes, compares uncompressed JSON snapshot sizes, edits and removes notes while a second client is offline and checks agent switching. Render time runs from opening Memory until the frame after 50 rows appear, including the local request. One Windows run with Node 24.18.0 measured 3,788,273 bytes unpaged, 22,691 bytes on first load, 4,481 bytes after an edit, deletion and addition, and 18 ms to open Memory. Timing varies by machine.

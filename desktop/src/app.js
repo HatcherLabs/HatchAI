@@ -1,3 +1,5 @@
+import { pageRequest, reconcile } from "../../packages/ui/memory-page.js";
+const agentDrafts = new Map();
 import { excerpts } from "../../packages/ui/excerpts.js";
 import { workspace, shortcuts } from "../../packages/ui/workspace.js";
 import { skillEditor } from "../../packages/ui/skill-editor.js";
@@ -364,16 +366,14 @@ function myAgents() {
     api: call,
     current: activeAgent || "default",
     local: true,
-    dirty: !!(
-      input.value.trim() ||
-      attachment ||
-      [...drafts.values()].some((s) => s.trim())
-    ),
+    dirty: !!attachment,
     activate: async (id) => {
       const next = id === "default" ? null : id;
-      const snapshot = await call("snapshot", {}, next);
+      const snapshot = await call("snapshot", { paged: true }, next);
       const settings = await call("settings", {}, next);
       ensureFree();
+      drafts.set(thread, input.value);
+      agentDrafts.set(activeAgent, { thread, drafts: new Map(drafts) });
       agentEpoch++;
       activeAgent = next;
       state = snapshot;
@@ -387,7 +387,16 @@ function myAgents() {
       runtime();
       if (next) sessionStorage.setItem("hatchAgent", next);
       else sessionStorage.removeItem("hatchAgent");
-      await openChat();
+      const restored = agentDrafts.get(next);
+      for (const [key, value] of restored?.drafts || []) drafts.set(key, value);
+      await openChat(
+        restored?.drafts.get(restored.thread) &&
+          snapshot.threads.some((t) => t.id === restored.thread)
+          ? restored.thread
+          : null,
+      );
+      input.value = restored?.drafts.get(restored.thread) || "";
+      update();
     },
   });
 }
@@ -485,8 +494,9 @@ function sidebar() {
     .forEach((b) => b.classList.toggle("active", b.dataset.act === view));
   act("options").hidden = view !== "chat";
 }
-async function refresh() {
-  state = await call("snapshot");
+async function refresh(before) {
+  const prior = state;
+  state = reconcile(prior, await call("snapshot", pageRequest(prior, before)));
   sidebar();
   if (view !== "chat") renderPage();
 }
@@ -601,7 +611,9 @@ function assistant(text, loading = false) {
 }
 async function history() {
   feed.replaceChildren(el("div", "stream"));
-  const turns = thread ? (await call("history", { id: thread })).turns : [];
+  const turns = thread
+    ? (await call("history", { id: thread, references: true })).turns
+    : [];
   compatible = !thread || (await call("match", { id: thread }));
   $("#chat").classList.toggle("fresh", !turns.length);
   for (const t of turns) {
@@ -610,7 +622,7 @@ async function history() {
       assistant(t.answer);
       if (t.context?.memory) {
         const c = t.context,
-          proposal = state.memory.find(
+          proposal = (t.notes || state.memory).find(
             (m) => m.id === c.suggestion && m.state === "pending",
           );
         const info = row(
@@ -621,7 +633,7 @@ async function history() {
             () => {
               const notes = [...c.preferences, ...c.sources]
                 .map((ref) =>
-                  state.memory.find(
+                  (t.notes || state.memory).find(
                     (n) => n.id === ref.id && n.version === ref.version,
                   ),
                 )
@@ -1129,7 +1141,7 @@ function memoryForm(m) {
             repo: repo.f.value,
             expiresAt: m?.expiresAt,
           });
-          await refresh();
+          await refresh(m ? undefined : null);
           modal.close();
         },
         "primary",
@@ -1323,20 +1335,23 @@ function chooseSkill(skill) {
     skill.example || input.value,
     "textarea",
   );
-  const choices = state.memory
-    .filter(
-      (m) =>
-        m.state === "confirmed" &&
-        m.key?.startsWith("note.") &&
-        (!m.repo || m.repo === repo),
-    )
-    .map((m) => {
-      const label = el("label"),
-        c = el("input");
-      c.type = "checkbox";
-      label.append(c, el("span", "", m.value));
-      return { id: m.id, label, c };
-    });
+  let notesPage = state;
+  const sourceChoices = (rows) =>
+    rows
+      .filter(
+        (m) =>
+          m.state === "confirmed" &&
+          m.key?.startsWith("note.") &&
+          (!m.repo || m.repo === repo),
+      )
+      .map((m) => {
+        const label = el("label"),
+          c = el("input");
+        c.type = "checkbox";
+        label.append(c, el("span", "", m.value));
+        return { id: m.id, label, c };
+      });
+  const choices = sourceChoices(state.memory);
   const render = () =>
     dialog(
       skill.name,
@@ -1350,6 +1365,24 @@ function chooseSkill(skill) {
           : "Add a confirmed note in Memory first.",
       ),
       ...choices.map((c) => c.label),
+      ...(notesPage.memoryPage?.next
+        ? [
+            button("More notes", async () => {
+              notesPage = await call("snapshot", {
+                paged: true,
+                before: notesPage.memoryPage.next,
+              });
+              choices.push(
+                ...sourceChoices(
+                  notesPage.memory.filter(
+                    (m) => !choices.some((c) => c.id === m.id),
+                  ),
+                ),
+              );
+              render();
+            }),
+          ]
+        : []),
       button(
         "Review selection",
         async () => {
@@ -1452,6 +1485,8 @@ function renderPage() {
         button("Add", () => memoryForm(), "primary", "Plus"),
       ),
     );
+    if (state.memoryPage?.before)
+      area.append(button("Latest notes", () => refresh(null)));
     for (const m of state.memory)
       area.append(
         item(
@@ -1462,6 +1497,8 @@ function renderPage() {
           nameOf(m.state),
         ),
       );
+    if (state.memoryPage?.next)
+      area.append(button("Older notes", () => refresh(state.memoryPage.next)));
     if (!state.memory.length) empty("You haven't saved anything yet.", "Brain");
   }
   if (view === "tasks") {
@@ -1543,6 +1580,16 @@ function renderPage() {
         ),
       ),
     );
+    if (state.blockedRun)
+      area.append(
+        p(
+          "Issue triage · " +
+            state.blockedRun.status +
+            " · " +
+            state.blockedRun.id +
+            " · New submissions are blocked. Nothing queued. Check this attempt before retrying.",
+        ),
+      );
     for (const r of state.responsibilities)
       area.append(
         item(
@@ -1589,7 +1636,7 @@ function renderPage() {
     ].sort((a, b) => b[0].localeCompare(a[0]));
     for (const [date, label, status, fn, symbol] of entries)
       area.append(item(label, when(date), fn, symbol, nameOf(status)));
-    if (!entries.length && !state.responsibilities.length)
+    if (!entries.length && !state.responsibilities.length && !state.blockedRun)
       empty("Your activity will appear here.", "Activity");
   }
 }

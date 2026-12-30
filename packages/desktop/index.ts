@@ -1,3 +1,4 @@
+export { AgentRuntimes } from "../agents/runtimes.ts";
 import type { Connector } from "../mcp/index.ts";
 import type { Feeds } from "../skills/index.ts";
 import { enabled, describe, type ModuleId } from "../agents/index.ts";
@@ -70,7 +71,7 @@ export class DesktopSession {
     await this.pending?.catch(() => {});
     this.app.close();
   }
-  private snapshot() {
+  private snapshot(p: Fields) {
     const a = this.app;
     const threads = a.journal.db
       .prepare(
@@ -90,9 +91,16 @@ export class DesktopSession {
       paused: a.journal.paused,
       tasks: this.has("tasks") ? a.tasks.list() : [],
       actions: this.has("tools") ? a.permissions.list() : [],
-      memory: a.memory
-        .list()
-        .filter((m) => ["confirmed", "pending", "contested"].includes(m.state)),
+      ...(p.paged === true
+        ? a.memory.page(p.before, p.known)
+        : {
+            memory: a.memory
+              .list()
+              .filter((m) =>
+                ["confirmed", "pending", "contested"].includes(m.state),
+              ),
+          }),
+      blockedRun: this.has("issues") ? a.journal.unresolved() : undefined,
       responsibilities: this.has("issues") ? a.responsibilities.list() : [],
     };
   }
@@ -106,12 +114,28 @@ export class DesktopSession {
     const id = () => text(p.id);
     switch (command) {
       case "snapshot":
-        return this.snapshot();
-      case "history":
+        return this.snapshot(p);
+      case "history": {
+        const turns = a.chat.history(id());
         return {
-          turns: a.chat.history(id()),
+          turns:
+            p.references === true
+              ? turns.map((t) => {
+                  const c = t.context;
+                  if (!c?.memory) return t;
+                  return {
+                    ...t,
+                    notes: a.memory.references(
+                      [...c.preferences, ...c.sources]
+                        .map((r) => r.id)
+                        .concat(c.suggestion ? [c.suggestion] : []),
+                    ),
+                  };
+                })
+              : turns,
           policy: this.has("tools") ? a.permissions.policy(id()) : null,
         };
+      }
       case "search": {
         const term = text(p.query).toLowerCase();
         return a.journal.db

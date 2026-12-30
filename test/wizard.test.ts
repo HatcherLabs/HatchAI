@@ -183,6 +183,31 @@ test("paired devices need separate, single-use links and keep their original his
   assert.equal((await call(phone, "snapshot")).agent.revision, 0);
   await call(phone, "pause", { paused: true }, id);
   await call(phone, "pause", { paused: false }, id);
+  const invalidated = await call(pc, "agentInvite", { id });
+  const archive = { id, generation: 0, archived: true };
+  await call(phone, "agentLifecycle", archive, null, 400);
+  const old = await call(
+    pc,
+    "remember",
+    { key: "note.stored", value: "Saved" },
+    id,
+  );
+  await call(pc, "agentLifecycle", archive);
+  await call(phone, "snapshot", {}, id, 403);
+  await call(third, "agentLink", invalidated, null, 400);
+  assert.deepEqual((await call(phone, "agentList")).agents, []);
+  assert.equal((await call(pc, "agentList")).management[0].archived, true);
+  const originalPort = Number(new URL(app.url).port);
+  await app.close();
+  app = await mobile({ ...config, port: originalPort });
+  await call(phone, "snapshot", {}, id, 403);
+  await call(pc, "agentLifecycle", { ...archive, archived: false }, null, 400);
+  await call(pc, "agentLifecycle", {
+    ...archive,
+    archived: false,
+    generation: 1,
+  });
+  assert.equal((await call(phone, "snapshot", {}, id)).memory[0].id, old.id);
   const withdrawn = await call(pc, "agentInvite", { id });
   reg.revoke(reg.list().find((d) => d.label === "PC")!.id);
   await call(third, "agentLink", withdrawn, null, 400);

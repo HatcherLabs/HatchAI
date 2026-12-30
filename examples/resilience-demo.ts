@@ -40,9 +40,15 @@ try {
   assert.equal(first.results[0].status, "unknown");
   const second = await triage(issues, journal, executor);
   assert.equal(second.results[0].status, "busy");
+  assert.ok("queued" in second.results[0]);
+  assert.equal(second.results[0].queued, false);
+  assert.equal(second.results[0].blockingRun, first.results[0].id);
+  assert.equal(journal.snapshot().runs.length, 1);
   assert.equal(calls, 1);
   console.log("Outcome unknown · executor calls =", calls);
-  console.log("Automatic replay blocked");
+  console.log(
+    "Second submission blocked. Nothing queued. Check the first attempt before retrying.",
+  );
 } finally {
   journal.close();
 }

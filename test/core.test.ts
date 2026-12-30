@@ -117,10 +117,12 @@ test("interrupted claim blocks a second connection until explicit recovery", asy
   const claim = first.claim(parseIssues([a]), "test");
   first.close();
   assert.ok(typeof claim !== "string");
-  assert.equal(
-    (await triage([a], second, simulator)).results[0].status,
-    "busy",
-  );
+  const [busy] = (await triage([a], second, simulator)).results;
+  assert.equal(busy.status, "busy");
+  assert.ok("queued" in busy);
+  assert.equal(busy.queued, false);
+  assert.equal(busy.blockingRun, claim.id);
+  assert.equal(second.snapshot().runs.length, 1);
   second.resolve(claim.id, "skip");
   assert.equal(
     (await triage([a], second, simulator)).results[0].status,
@@ -199,9 +201,24 @@ test("group accented titles with non-breaking spaces and keep distinct titles se
   t.after(() => db.close());
   const result = await triage(
     [
-      { repo: "Example/App", number: 12, title: "  ÉCHEC\u00A0DE   L’EXPORT  ", blocker: true },
-      { repo: "Example/App", number: 5, title: "Échec de l’export", blocker: true },
-      { repo: "Example/App", number: 18, title: "Import failed", blocker: true },
+      {
+        repo: "Example/App",
+        number: 12,
+        title: "  ÉCHEC\u00A0DE   L’EXPORT  ",
+        blocker: true,
+      },
+      {
+        repo: "Example/App",
+        number: 5,
+        title: "Échec de l’export",
+        blocker: true,
+      },
+      {
+        repo: "Example/App",
+        number: 18,
+        title: "Import failed",
+        blocker: true,
+      },
     ],
     db,
     simulator,
@@ -211,11 +228,15 @@ test("group accented titles with non-breaking spaces and keep distinct titles se
     assert.ok("sources" in entry);
     return entry.sources;
   });
-  assert.deepEqual(sources.find((group) => group.length === 2), [
-    "https://github.com/example/app/issues/5",
-    "https://github.com/example/app/issues/12",
-  ]);
-  assert.deepEqual(sources.find((group) => group.length === 1), [
-    "https://github.com/example/app/issues/18",
-  ]);
+  assert.deepEqual(
+    sources.find((group) => group.length === 2),
+    [
+      "https://github.com/example/app/issues/5",
+      "https://github.com/example/app/issues/12",
+    ],
+  );
+  assert.deepEqual(
+    sources.find((group) => group.length === 1),
+    ["https://github.com/example/app/issues/18"],
+  );
 });

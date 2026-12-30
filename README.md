@@ -14,7 +14,7 @@ cd HatchAI
 npm run demo:resilience
 ~~~
 
-The simulated read recovers in **two attempts**. The interrupted action runs **once**. Look for `Automatic replay blocked`. [How recovery works](docs/resilience.md) · [More offline demos](#more-offline-demos)
+The simulated read recovers in **two attempts**. The interrupted action runs **once**. Look for `Second submission blocked. Nothing queued. Check the first attempt before retrying.`. [How recovery works](docs/resilience.md) · [More offline demos](#more-offline-demos)
 
 ## Build with us
 

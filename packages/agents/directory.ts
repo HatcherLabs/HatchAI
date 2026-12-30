@@ -13,6 +13,9 @@ export type Entry = {
   preset: string;
   model: string;
   identity: string;
+  generation?: number;
+  archived?: number;
+  manager?: string;
 };
 const key = (m: Target) => fingerprint([m.name, m.endpoint]);
 function configured(model: Target) {
@@ -53,6 +56,8 @@ export class AgentDirectory {
     this.db.exec(`PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON;
  CREATE TABLE IF NOT EXISTS agents(id TEXT PRIMARY KEY,label TEXT NOT NULL,preset TEXT NOT NULL,model TEXT NOT NULL,identity TEXT NOT NULL UNIQUE);
  CREATE TABLE IF NOT EXISTS links(device TEXT NOT NULL,agent TEXT REFERENCES agents(id) ON DELETE CASCADE,PRIMARY KEY(device,agent));
+ CREATE TABLE IF NOT EXISTS lifecycle(agent TEXT PRIMARY KEY REFERENCES agents(id),generation INTEGER NOT NULL,archived INTEGER NOT NULL,manager TEXT);
+ INSERT OR IGNORE INTO lifecycle SELECT a.id,0,0,(SELECT device FROM links WHERE agent=a.id ORDER BY rowid LIMIT 1) FROM agents a;
  CREATE TABLE IF NOT EXISTS codes(agent TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,digest TEXT NOT NULL UNIQUE,issuer TEXT NOT NULL,expires INTEGER NOT NULL);`);
   }
   // Only rebuild the agent catalog. Device links and pending invitations
@@ -76,6 +81,9 @@ export class AgentDirectory {
           )
             throw Error("Invalid agent metadata");
           insert.run(row.id, row.label, row.preset, row.model, row.identity);
+          catalog.db
+            .prepare("INSERT INTO lifecycle VALUES(?,?,?,NULL)")
+            .run(row.id, row.generation ?? 0, row.archived ?? 0);
         }
       });
     } finally {
@@ -94,18 +102,27 @@ export class AgentDirectory {
     }
   }
   linkedAgents(device: string) {
-    return this.linked(device).map(visible);
+    return this.linked(device)
+      .filter((r) => !r.archived)
+      .map(visible);
   }
   private linked(device: string) {
     return this.db
       .prepare(
-        "SELECT a.* FROM agents a JOIN links l ON a.id=l.agent WHERE l.device=? ORDER BY l.rowid",
+        "SELECT a.*,s.generation,s.archived,s.manager FROM agents a JOIN lifecycle s ON s.agent=a.id JOIN links l ON a.id=l.agent WHERE l.device=? ORDER BY l.rowid",
       )
       .all(device) as unknown as Entry[];
   }
   list(device: string, models: Target[], sharing: boolean) {
     return {
       agents: this.linkedAgents(device),
+      management: this.linked(device)
+        .filter((r) => r.manager === device)
+        .map((r) => ({
+          ...visible(r),
+          archived: !!r.archived,
+          generation: r.generation,
+        })),
       sharing,
       join: sharing,
       models: models.filter(configured).map((m) => ({
@@ -125,9 +142,29 @@ export class AgentDirectory {
       })),
     };
   }
+  transition(device: string, p: Record<string, unknown>) {
+    return this.atomic(() => {
+      const row = this.linked(device).find((r) => r.id === p.id);
+      if (
+        !row ||
+        row.manager !== device ||
+        p.generation !== row.generation ||
+        typeof p.archived !== "boolean" ||
+        p.archived === !!row.archived
+      )
+        throw Error("Unavailable or stale agent");
+      this.db
+        .prepare(
+          "UPDATE lifecycle SET archived=?,generation=generation+1 WHERE agent=?",
+        )
+        .run(Number(p.archived), row.id);
+      this.db.prepare("DELETE FROM codes WHERE agent=?").run(row.id);
+      return row.id;
+    });
+  }
   private entry(device: string, id: unknown) {
     const row = this.linked(device).find((r) => r.id === id);
-    if (!row) throw Error("Agent unavailable");
+    if (!row || row.archived) throw Error("Agent unavailable");
     return row;
   }
   open(device: string, id: unknown, models: Target[]) {
@@ -135,8 +172,11 @@ export class AgentDirectory {
   }
   // The host can restart scheduled reads before a device reconnects.
   scheduled(id: string, models: Target[]) {
-    const row = this.db.prepare("SELECT * FROM agents WHERE id=?").get(id) as
-      Entry | undefined;
+    const row = this.db
+      .prepare(
+        "SELECT a.* FROM agents a JOIN lifecycle s ON a.id=s.agent WHERE id=? AND s.archived=0",
+      )
+      .get(id) as Entry | undefined;
     if (!row) throw Error("Unknown wizard agent");
     return this.runtime(row, models);
   }
@@ -203,6 +243,9 @@ export class AgentDirectory {
           .prepare("INSERT INTO agents VALUES(?,?,?,?,?)")
           .run(id, name, preset.id, key(model), identity);
         this.db.prepare("INSERT INTO links VALUES(?,?)").run(device, id);
+        this.db
+          .prepare("INSERT INTO lifecycle VALUES(?,0,0,?)")
+          .run(id, device);
         return { id, label: name, template: preset.id };
       } finally {
         journal.close();
@@ -244,6 +287,15 @@ export class AgentDirectory {
       this.db
         .prepare("INSERT OR IGNORE INTO links VALUES(?,?)")
         .run(device, row.id);
+      if (entry.issuer === "operator") {
+        const manager = this.db
+          .prepare("SELECT manager FROM lifecycle WHERE agent=?")
+          .get(row.id)?.manager;
+        if (!manager || !active(String(manager)))
+          this.db
+            .prepare("UPDATE lifecycle SET manager=? WHERE agent=?")
+            .run(device, row.id);
+      }
       this.db.prepare("DELETE FROM codes WHERE agent=?").run(row.id);
       return visible(row);
     });

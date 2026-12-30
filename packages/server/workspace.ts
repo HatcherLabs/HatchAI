@@ -31,7 +31,7 @@ function profileKey(db: DatabaseSync) {
 
 type Member = Entry & { sha: string };
 type Manifest = {
-  format: 1;
+  format: 1 | 2;
   profile: string;
   primary: string;
   agents: Member[];
@@ -48,8 +48,15 @@ function manifest(db: DatabaseSync): Manifest {
     throw Error("Invalid workspace manifest");
   const m: Manifest = JSON.parse(row.body);
   if (
-    m.format !== 1 ||
+    (m.format !== 1 && m.format !== 2) ||
     !Array.isArray(m.agents) ||
+    m.agents.some((e) =>
+      m.format === 1
+        ? e.archived !== undefined || e.generation !== undefined
+        : ![0, 1].includes(e.archived!) ||
+          !Number.isSafeInteger(e.generation) ||
+          e.generation! < 0,
+    ) ||
     !m.agents.length ||
     m.agents.length > 32 ||
     db.prepare("SELECT count(*) n FROM journals").get()?.n !==
@@ -71,7 +78,13 @@ export function archiveIdentity(file: string) {
 function catalogEntries(db: DatabaseSync) {
   const rows = db
     .prepare(
-      "SELECT id,label,preset,model,identity FROM agents ORDER BY id LIMIT 33",
+      db
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='lifecycle'",
+        )
+        .get()
+        ? "SELECT a.id,label,preset,model,identity,coalesce(s.archived,0) archived,coalesce(s.generation,0) generation FROM agents a LEFT JOIN lifecycle s ON a.id=s.agent ORDER BY a.id LIMIT 33"
+        : "SELECT id,label,preset,model,identity,0 archived,0 generation FROM agents ORDER BY id LIMIT 33",
     )
     .all() as unknown as Entry[];
   if (rows.length > 32) throw Error("Agent limit exceeded");
@@ -102,16 +115,23 @@ export function checkCoverage(home: string, file: string) {
   }
   if (
     current.length !== archived.length ||
-    current.some(({ id, identity, model, preset, label }, i) => {
-      const other = archived[i];
-      return (
-        id !== other.id ||
-        identity !== other.identity ||
-        model !== other.model ||
-        preset !== other.preset ||
-        label !== other.label
-      );
-    })
+    current.some(
+      (
+        { id, identity, model, preset, label, archived: flag, generation },
+        i,
+      ) => {
+        const other = archived[i];
+        return (
+          id !== other.id ||
+          identity !== other.identity ||
+          flag !== (other.archived ?? 0) ||
+          generation !== (other.generation ?? 0) ||
+          model !== other.model ||
+          preset !== other.preset ||
+          label !== other.label
+        );
+      },
+    )
   )
     throw Error(
       "Agent catalog changed. Take a new manual backup or wait for the next daily generation.",
@@ -178,7 +198,7 @@ export async function capture(
       return digest(bytes);
     };
     const m: Manifest = {
-      format: 1,
+      format: 2,
       profile: archiveIdentity(primary),
       primary: save("default", primary),
       agents: entries.map((e, i) => ({ ...e, sha: save(e.id, copies[i + 1]) })),

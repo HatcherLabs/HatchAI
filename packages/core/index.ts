@@ -36,7 +36,11 @@ export interface Executor {
   execute(step: Step, signal: AbortSignal): Promise<Result>;
 }
 export interface Store {
-  claim(issues: Issue[], executor: string): Gate | Step;
+  claim(
+    issues: Issue[],
+    executor: string,
+    onBusy?: (id: string) => void,
+  ): Gate | Step;
   finish(id: string, result: Result): boolean | "revoked";
 }
 
@@ -132,10 +136,23 @@ export async function triage(
   for (const issues of groups.values()) {
     signal.throwIfAborted();
     issues.sort((a, b) => a.number - b.number);
-    const step = store.claim(issues, executor.name);
+    let blockingRun: string | undefined;
+    const step = store.claim(issues, executor.name, (id) => {
+      blockingRun = id;
+    });
     if (typeof step === "string") {
       if (step === "ignored") filtered += issues.length;
-      results.push({ status: step });
+      results.push({
+        status: step,
+        ...(step === "busy"
+          ? {
+              queued: false,
+              blockingRun,
+              reason:
+                "Submission blocked. Nothing queued. Check the unresolved attempt before retrying.",
+            }
+          : {}),
+      });
       if (step !== "duplicate" && step !== "ignored") break;
       continue;
     }

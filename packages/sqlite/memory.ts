@@ -319,6 +319,56 @@ export class LocalMemory {
         .all(run);
     });
   }
+  // Keys survive reopens and VACUUM. Forgotten anchors retain their IDs.
+  page(before: unknown, known: unknown) {
+    return this.transaction(() => {
+      if (before != null && (typeof before !== "string" || !uuid.test(before)))
+        throw Error("Invalid cursor");
+      const versions = new Map<string, number>();
+      if (known !== undefined) {
+        if (!Array.isArray(known) || known.length > 50)
+          throw Error("Invalid page");
+        for (const pair of known) {
+          if (
+            !Array.isArray(pair) ||
+            pair.length !== 2 ||
+            typeof pair[0] !== "string" ||
+            !uuid.test(pair[0]) ||
+            !Number.isSafeInteger(pair[1])
+          )
+            throw Error("Invalid version");
+          versions.set(pair[0], pair[1]);
+        }
+      }
+      const anchor = before
+        ? this.db
+            .prepare("SELECT rowid FROM memories WHERE id=?")
+            .get(String(before))
+        : undefined;
+      const rows = this.db
+        .prepare(
+          `SELECT m.*,owner,agent FROM memories m CROSS JOIN local_identity WHERE ${live} ${anchor ? "AND m.rowid<?" : ""} ORDER BY m.rowid DESC LIMIT 51`,
+        )
+        .all(...(anchor ? [anchor.rowid!] : [])) as unknown as MemoryEntry[];
+      const visible = rows.slice(0, 50);
+      return {
+        memory: visible.filter((m) => versions.get(m.id) !== m.version),
+        memoryPage: {
+          before: anchor ? before : null,
+          ids: visible.map((m) => m.id),
+          next: rows.length > 50 ? visible.at(-1)!.id : null,
+        },
+      };
+    });
+  }
+  references(ids: string[]) {
+    const read = this.db.prepare(
+      `SELECT m.*,owner,agent FROM memories m CROSS JOIN local_identity WHERE id=? AND ${live}`,
+    );
+    return [...new Set(ids)].flatMap((id) =>
+      read.all(id),
+    ) as unknown as MemoryEntry[];
+  }
   list() {
     return this.transaction(
       () =>

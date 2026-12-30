@@ -1,3 +1,6 @@
+import { pageRequest, reconcile } from "./memory-page.js";
+const messageDrafts = new Map(),
+  noteDrafts = new Map();
 import { excerpts } from "./excerpts.js";
 import { skillEditor } from "./skill-editor.js";
 import { agents } from "./agents.js";
@@ -202,6 +205,7 @@ function entry(label, desc, fn) {
   return b;
 }
 function show(title, children, back = menu) {
+  delete sheet.dataset.memoryDetail;
   delete sheet.dataset.mcpResult;
   delete sheet.dataset.reply;
   delete sheet.dataset.contextTurn;
@@ -251,8 +255,10 @@ async function api(op, p = {}, stream, signal, agent = activeAgent) {
     sessionStorage.removeItem("hatchAgent");
     activeAgent = null;
     toast("Agent unavailable. Opened the default profile.");
-    return api("snapshot");
+    return api("snapshot", { paged: true });
   }
+  if (res.status === 403 && op === "sync" && activeAgent)
+    return { unavailable: true };
   if (!res.ok) throw Error();
   if (!stream) {
     const result = await res.json();
@@ -299,30 +305,46 @@ function myAgents(briefingId) {
     api,
     briefingId: typeof briefingId === "string" ? briefingId : undefined,
     current: activeAgent || "default",
-    dirty: !!prompt.value.trim(),
-    activate: async (id) => {
-      const next = id === "default" ? null : id;
-      const snapshot = await api("snapshot", {}, undefined, undefined, next);
-      if (busy || requesting) throw Error("Busy");
-      agentEpoch++;
-      activeAgent = next;
-      state = snapshot;
-      model = "auto";
-      thread = undefined;
-      mode = "";
-      lastRevision = undefined;
-      offline = false;
-      $("#sidebar").hidden = true;
-      $("#sidebar nav").replaceChildren();
-      $("#recent").replaceChildren();
-      panel.replaceChildren();
-      $("#toast").hidden = true;
-      if (next) sessionStorage.setItem("hatchAgent", next);
-      else sessionStorage.removeItem("hatchAgent");
-      await openChat();
-      if (typeof briefingId === "string") await inbox();
-    },
+
+    activate: (id) => activateAgent(id, briefingId),
   });
+}
+async function activateAgent(id, briefingId) {
+  const next = id === "default" ? null : id;
+  const snapshot = await api(
+    "snapshot",
+    { paged: true },
+    undefined,
+    undefined,
+    next,
+  );
+  if (busy || requesting) throw Error("Busy");
+  messageDrafts.set(activeAgent, { text: prompt.value, thread });
+  agentEpoch++;
+  activeAgent = next;
+  state = snapshot;
+  model = "auto";
+  thread = undefined;
+  mode = "";
+  lastRevision = undefined;
+  offline = false;
+  $("#sidebar").hidden = true;
+  $("#sidebar nav").replaceChildren();
+  $("#recent").replaceChildren();
+  panel.replaceChildren();
+  $("#toast").hidden = true;
+  if (next) sessionStorage.setItem("hatchAgent", next);
+  else sessionStorage.removeItem("hatchAgent");
+  const draft = messageDrafts.get(next);
+  await openChat(
+    draft?.text && snapshot.threads.some((t) => t.id === draft.thread)
+      ? draft.thread
+      : undefined,
+  );
+  prompt.value = draft?.text || "";
+  resize();
+  update();
+  if (typeof briefingId === "string") await inbox();
 }
 function rebuildNavigation() {
   $("#sidebar").hidden = true;
@@ -353,7 +375,7 @@ async function openWorkspace(screen) {
       sources,
     },
     refresh: async (changed) => {
-      if (changed) state = await api("snapshot");
+      if (changed) await refresh();
       rebuildNavigation();
       update();
       if (!thread) renderTurns([]);
@@ -466,9 +488,11 @@ function update() {
     }
   }
 }
-async function refresh() {
+async function refresh(before) {
   const previous = state?.agent.revision;
-  state = await api("snapshot");
+  const base = state;
+  const result = await api("snapshot", pageRequest(base, before));
+  state = reconcile(base, result);
   if (previous !== undefined && previous !== state.agent.revision) {
     rebuildNavigation();
     if (!thread) renderTurns([]);
@@ -548,19 +572,25 @@ function memoryChat() {
 }
 async function reloadTurns() {
   await refresh();
-  if (thread) renderTurns((await api("history", { id: thread })).turns);
+  if (thread)
+    renderTurns((await api("history", { references: true, id: thread })).turns);
 }
 function memoryInfo(turn) {
   const c = turn.context;
   if (!c?.memory) return;
-  const suggestion = state.memory.find((m) => m.id === c.suggestion);
+  const suggestion = (turn.notes || state.memory).find(
+    (m) => m.id === c.suggestion,
+  );
   if (suggestion?.state === "pending") {
     chat.append(
       btn(
         "Review suggestion",
         async () => {
           await refresh();
-          const m = state.memory.find(
+          const updated = (
+            await api("history", { references: true, id: thread })
+          ).turns.find((t) => t.id === turn.id);
+          const m = (updated?.notes || state.memory).find(
             (item) =>
               item.id === suggestion.id &&
               item.version === suggestion.version &&
@@ -604,7 +634,8 @@ function memoryInfo(turn) {
         (c.summary.length ? " · summary" : ""),
       async () => {
         await refresh();
-        const turns = (await api("history", { id: thread })).turns;
+        const turns = (await api("history", { references: true, id: thread }))
+          .turns;
         const current = turns.find((t) => t.id === turn.id)?.context;
         if (!current) return renderTurns(turns);
         const items = [
@@ -615,7 +646,9 @@ function memoryInfo(turn) {
           ),
         ];
         for (const ref of [...current.preferences, ...current.sources]) {
-          const m = state.memory.find(
+          const m = (
+            turns.find((t) => t.id === turn.id)?.notes || state.memory
+          ).find(
             (n) =>
               n.id === ref.id &&
               n.version === ref.version &&
@@ -664,7 +697,9 @@ function compose(text) {
   prompt.focus();
 }
 async function openChat(id) {
-  const turns = id ? (await api("history", { id })).turns : [];
+  const turns = id
+    ? (await api("history", { references: true, id })).turns
+    : [];
   if (busy && id !== thread) return;
   close();
   thread = id;
@@ -966,15 +1001,19 @@ function chooseSkill(s) {
     row.append(check, copy);
     choices.push({ id, row, check });
   };
-  if (s.kinds.includes("note"))
-    for (const n of state.memory) {
-      if (
-        n.state === "confirmed" &&
-        n.key?.startsWith("note.") &&
-        (!n.repo || n.repo === repo)
-      )
-        add(n.id, n.key, n.value.slice(0, 120));
-    }
+  let notesPage = state;
+  function addNotes(rows) {
+    if (s.kinds.includes("note"))
+      for (const n of rows) {
+        if (
+          n.state === "confirmed" &&
+          n.key?.startsWith("note.") &&
+          (!n.repo || n.repo === repo)
+        )
+          add(n.id, n.key, n.value.slice(0, 120));
+      }
+  }
+  addNotes(state.memory);
   const warnings = [];
   for (const src of state.sources) {
     if (
@@ -993,7 +1032,8 @@ function chooseSkill(s) {
     for (const i of src.items)
       add(i.id, i.subject, src.name + " · " + senderOrTime(src, i));
   }
-  if (!choices.length)
+  const pageable = () => s.kinds.includes("note") && notesPage.memoryPage?.next;
+  if (!choices.length && !pageable())
     return show(
       s.name,
       [
@@ -1073,6 +1113,29 @@ function chooseSkill(s) {
         note("Select up to 6 records."),
         ...warnings,
         list,
+        pageable() &&
+          btn(
+            "More notes",
+            async () => {
+              const cursor = notesPage.memoryPage.next;
+              const result = await api("snapshot", {
+                paged: true,
+                before: cursor,
+              });
+              if (!list.isConnected || cursor !== notesPage.memoryPage.next)
+                return;
+              notesPage = result;
+              addNotes(
+                result.memory.filter(
+                  (m) => !choices.some((c) => c.id === m.id),
+                ),
+              );
+              list.replaceChildren(...choices.map((c) => c.row));
+              search.oninput();
+              draw();
+            },
+            "down",
+          ),
         review,
       ],
       skillMenu,
@@ -1351,8 +1414,13 @@ async function task(id) {
 }
 async function memory() {
   await refresh();
+  drawMemory();
+}
+function drawMemory() {
   const input = el("input");
   input.placeholder = "Private note";
+  input.value = noteDrafts.get(activeAgent) || "";
+  input.oninput = () => noteDrafts.set(activeAgent, input.value);
   input.maxLength = 1000;
   const items = [
     note(
@@ -1367,11 +1435,30 @@ async function memory() {
           key: "note.m" + Date.now(),
           value: input.value,
         });
-        await memory();
+        noteDrafts.delete(activeAgent);
+        await refresh(null);
+        drawMemory();
       },
       "plus",
     ),
   ];
+  const list = el("div");
+  list.id = "memoryList";
+  items.push(list);
+  renderNotes(list);
+  show("Memory", items);
+}
+function renderNotes(list) {
+  const items = [];
+  const move = async (before) => {
+    await refresh(before);
+    if (list.isConnected) {
+      renderNotes(list);
+      sheet.scrollTop = 0;
+    }
+  };
+  if (state.memoryPage?.before)
+    items.push(btn("Latest notes", () => move(null), "up"));
   for (const m of state.memory) {
     const change = async (action) => {
       await api("memory", { id: m.id, version: m.version, action });
@@ -1379,7 +1466,7 @@ async function memory() {
       await memory();
     };
     items.push(
-      entry(m.value, (m.repo || "Personal") + " · " + name(m.state), () =>
+      entry(m.value, (m.repo || "Personal") + " · " + name(m.state), () => {
         show(
           "Memory",
           [
@@ -1389,6 +1476,35 @@ async function memory() {
                 ? "Suggested in chat"
                 : m.key,
             ),
+            m.key.startsWith("note.") &&
+              btn("Edit note", () => {
+                const field = el("textarea");
+                field.value = m.value;
+                field.maxLength = 1000;
+                field.ariaLabel = "Note";
+                show(
+                  "Edit note",
+                  [
+                    field,
+                    note(
+                      "A correction withdraws dependent answers. Confirm the new value in Memory.",
+                    ),
+                    btn("Save correction", async () => {
+                      await api("correct", {
+                        id: m.id,
+                        version: m.version,
+                        key: m.key,
+                        repo: m.repo,
+                        value: field.value,
+                        expiresAt: m.expiresAt,
+                      });
+                      await reloadTurns();
+                      await memory();
+                    }),
+                  ],
+                  memory,
+                );
+              }),
             m.state === "pending" && btn("Dismiss", () => change("reject")),
             ["pending", "contested"].includes(m.state) &&
               btn("Confirm", () => change("confirm")),
@@ -1404,11 +1520,14 @@ async function memory() {
             ),
           ],
           memory,
-        ),
-      ),
+        );
+        sheet.dataset.memoryDetail = m.id + "@" + m.version;
+      }),
     );
   }
-  show("Memory", items);
+  if (state.memoryPage?.next)
+    items.push(btn("Older notes", () => move(state.memoryPage.next), "down"));
+  list.replaceChildren(...items);
 }
 const mcpState = {
   new: "Unchecked",
@@ -2282,6 +2401,14 @@ function agentDetails() {
             ? agent.id + " · Revision " + agent.revision
             : "Default profile"),
       ),
+      state.blockedRun &&
+        box(
+          "Issue triage · " +
+            state.blockedRun.status +
+            "\n" +
+            state.blockedRun.id +
+            "\nNew submissions are blocked. Nothing queued. Check this attempt before retrying.",
+        ),
       note(
         "Chat, memory and skills are built in. Each agent has its own journal and permissions.",
       ),
@@ -2421,17 +2548,28 @@ async function sync() {
   const changed = () =>
     previous !== state || id !== thread || busy || requesting;
   try {
-    const { revision } = await api("sync");
+    const { revision, unavailable } = await api("sync");
+    if (unavailable && !changed()) {
+      await activateAgent("default");
+      document.getElementById("agentWizard")?.close();
+      toast("Agent unavailable. Opened the default profile.");
+      return;
+    }
     if (offline) {
       offline = false;
       sidebar();
       toast("Reconnected");
     }
     if (changed() || revision === lastRevision) return;
-    const next = await api("snapshot");
+    const next = reconcile(
+      previous,
+      await api("snapshot", pageRequest(previous)),
+    );
     if (changed()) return;
     const exists = id && next.threads.some((t) => t.id === id);
-    const turns = exists ? (await api("history", { id })).turns : [];
+    const turns = exists
+      ? (await api("history", { references: true, id })).turns
+      : [];
     if (changed()) return;
     const mcpResult = sheet.dataset.mcpResult;
     if (sheet.open && mcpResult) {
@@ -2491,6 +2629,22 @@ async function sync() {
       toast("Source access changed.");
     }
     state = next;
+    if (
+      sheet.open &&
+      (previous.memory.length !== next.memory.length ||
+        next.memory.some((m, i) => m !== previous.memory[i]) ||
+        next.memoryPage?.next !== previous.memoryPage?.next)
+    ) {
+      const list = $("#memoryList");
+      if (list) renderNotes(list);
+      else if (
+        sheet.dataset.memoryDetail &&
+        !next.memory.some(
+          (m) => m.id + "@" + m.version === sheet.dataset.memoryDetail,
+        )
+      )
+        drawMemory();
+    }
     if (previous.agent.revision !== next.agent.revision) {
       close();
       panel.replaceChildren();
@@ -2505,7 +2659,7 @@ async function sync() {
       ((contextTurn &&
         !turns.some((t) => t.id === contextTurn && t.status === "done")) ||
         (pendingNote &&
-          !next.memory.some(
+          ![...next.memory, ...turns.flatMap((t) => t.notes || [])].some(
             (m) =>
               m.id + "@" + m.version === pendingNote && m.state === "pending",
           )))
