@@ -67,7 +67,8 @@ See [Android setup, model selection and connectors](docs/mobile.md). Run `npm ru
 
 Use **Node.js 24.12 or newer** with npm. The demos run from TypeScript source using Node's built-in type stripping and SQLite. No package installation, HATCHER account, GitHub token or model key is needed.
 
-On Windows, [try the memory demo in PowerShell](docs/windows-quickstart.md) from a fresh checkout.
+Try the memory demo from a fresh checkout with [Bash or zsh on Linux or macOS](docs/unix-quickstart.md)
+or [PowerShell on Windows](docs/windows-quickstart.md).
 
 | Command | What it demonstrates |
 |---|---|
