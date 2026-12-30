@@ -14,6 +14,8 @@ import {
 import type { Metrics } from "../server/metrics.ts";
 import type { Model } from "../engine/index.ts";
 
+export type Withheld = "daily-limit" | "calendar-reserved" | "quiet-hours";
+
 type Feed = {
   source: Source;
   items: Item[];
@@ -347,14 +349,40 @@ export class Briefing {
         ),
     );
     let reserved = upcoming;
+    // Only first observations have an allocation decision. A repeated read
+    // must not turn a prior claim or a quiet-hours omission into a cap hit.
+    const withheld = new Map<string, Withheld>();
     const insert = this.db.prepare(`INSERT OR IGNORE INTO mobile_seen(id,day)
- SELECT ?,CASE WHEN ?=0 AND (SELECT count(*) FROM mobile_seen WHERE day=?)<? THEN ? END`);
+ SELECT ?,CASE WHEN ?=0 AND (SELECT count(*) FROM mobile_seen WHERE day=?)<? THEN ? END RETURNING day`);
     for (const row of all) {
       if (row.kind === "event") reserved = false;
       // A quiet-hours calendar read must not consume the reminder before morning.
-      if (row.kind === "event" && this.quiet()) continue;
-      insert.run(row.id, Number(this.quiet()), day, reserved ? 1 : 2, day);
+      const quiet = this.quiet();
+      if (row.kind === "event" && quiet) {
+        withheld.set(row.id, "quiet-hours");
+        continue;
+      }
+      const result = insert.get(
+        row.id,
+        Number(quiet),
+        day,
+        reserved ? 1 : 2,
+        day,
+      );
+      if (result?.day === null) {
+        const room =
+          !quiet &&
+          reserved &&
+          this.db
+            .prepare("SELECT count(*) < 2 AS room FROM mobile_seen WHERE day=?")
+            .get(day)?.room;
+        withheld.set(
+          row.id,
+          quiet ? "quiet-hours" : room ? "calendar-reserved" : "daily-limit",
+        );
+      }
     }
+    return withheld;
   }
   subscriptions(device: string) {
     return this.db

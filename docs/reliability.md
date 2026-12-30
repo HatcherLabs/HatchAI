@@ -18,7 +18,9 @@ node server/start.mjs evaluate
 node --test test/reliability.test.ts
 ~~~
 
-[The fixture set](../packages/mobile/evaluation.ts) runs isolated briefing rounds with the real daily cap. The three-way priority test expects three useful alerts. The two-slot policy suppresses one. Review individual cases before changing a label or the limit.
+[The fixture set](../packages/mobile/evaluation.ts) runs isolated briefing rounds with the real daily cap. An urgent question and a meeting take both slots. The overdue reply still appears under **Worth a look**. Of 18 examples, seven trigger useful alerts, ten stay correctly quiet and one expected alert is missed. Recall remains 88%.
+
+The CLI records a reason for every case. `alert` means the item received an alert slot. `ineligible` means the ranking rules excluded it. `daily-limit` means an eligible item had no slot left. The allocator also distinguishes `calendar-reserved` and `quiet-hours`. The summary's `limited` count is the subset of missed alerts caused by a full day. It does not change precision or recall. These results measure the host's decision. Use the [Android checklist](android-alerts.md) to check actual delivery.
 
 ## Daily backups
 

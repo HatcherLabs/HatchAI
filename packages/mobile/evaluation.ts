@@ -1,4 +1,4 @@
-import { Briefing } from "./briefing.ts";
+import { Briefing, type Withheld } from "./briefing.ts";
 import type { Item, Source } from "./sources.ts";
 
 // Each group is a separate synthetic day. Labels say whether an interruption
@@ -98,8 +98,14 @@ export async function evaluateAlerts() {
   let useful = 0,
     unnecessary = 0,
     missed = 0,
+    limited = 0,
     quiet = 0;
-  const results: { label: string; expected: boolean; alert: boolean }[] = [];
+  const results: {
+    label: string;
+    expected: boolean;
+    alert: boolean;
+    reason: "alert" | "ineligible" | Withheld;
+  }[] = [];
   const now = new Date(2026, 1, 16, 10);
   for (const group of examples) {
     const sources: Source[] = (["mail", "calendar"] as const).map((kind) => ({
@@ -131,18 +137,28 @@ export async function evaluateAlerts() {
     );
     try {
       for (const s of b.view().sources) b.enable(s.id, true);
-      await b.poll();
+      const withheld = await b.poll();
       const items = b.view().sources.flatMap((s) => s.items);
       for (const { label, expected } of group) {
         const item = items.find((i) => i.subject === label);
         if (!item) throw Error("Missing evaluation fixture");
         const alert = item.alert;
-        results.push({ label, expected, alert });
+        const reason = alert
+          ? "alert"
+          : !item.eligible
+            ? "ineligible"
+            : withheld?.get(item.id);
+        // Each fixture starts with an empty journal. Never guess why an
+        // eligible item was omitted from the first allocation.
+        if (!reason) throw Error("Missing evaluation decision");
+        results.push({ label, expected, alert, reason });
         if (alert) {
           if (expected) useful++;
           else unnecessary++;
-        } else if (expected) missed++;
-        else quiet++;
+        } else if (expected) {
+          missed++;
+          if (reason === "daily-limit") limited++;
+        } else quiet++;
       }
     } finally {
       b.close();
@@ -156,6 +172,7 @@ export async function evaluateAlerts() {
       useful,
       unnecessary,
       missed,
+      limited,
       quiet,
       precision: ratio(useful, useful + unnecessary),
       recall: ratio(useful, useful + missed),

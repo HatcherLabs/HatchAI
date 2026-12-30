@@ -2237,6 +2237,16 @@ async function diagnostics() {
     ),
     el("small", "Precision " + e.precision + "% · Recall " + e.recall + "%"),
   );
+  if (e.limited)
+    evaluation.append(
+      el(
+        "small",
+        e.limited +
+          " of " +
+          e.missed +
+          " missed due to the daily limit. Still in the briefing.",
+      ),
+    );
   show(
     "Diagnostics",
     [

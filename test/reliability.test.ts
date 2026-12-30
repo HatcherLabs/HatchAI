@@ -262,6 +262,7 @@ test("labeled alert examples cover urgent requests, quiet items and daily cap om
     useful: 7,
     unnecessary: 0,
     missed: 1,
+    limited: 1,
     quiet: 10,
     precision: 100,
     recall: 88,
@@ -270,7 +271,18 @@ test("labeled alert examples cover urgent requests, quiet items and daily cap om
     results.filter((r) => r.expected && !r.alert).map((r) => r.label),
     ["late reply"],
   );
-  assert.equal(results.find((r) => r.label === "FYI only")?.alert, false);
+  assert.deepEqual(
+    results.slice(-3).map(({ label, alert, reason }) => [label, alert, reason]),
+    [
+      ["urgent question", true, "alert"],
+      ["late reply", false, "daily-limit"],
+      ["time sensitive meeting", true, "alert"],
+    ],
+  );
+  assert.equal(
+    results.find((r) => r.label === "FYI only")?.reason,
+    "ineligible",
+  );
   assert.equal(
     results.find((r) => r.label === "informational with question")?.alert,
     true,

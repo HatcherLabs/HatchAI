@@ -243,6 +243,11 @@ try {
   await page.setViewportSize({ width: 320, height: 560 });
   await tap("Refresh");
   await page.getByText(/Alert evaluation/).waitFor();
+  await page
+    .getByText("1 of 1 missed due to the daily limit. Still in the briefing.", {
+      exact: true,
+    })
+    .waitFor();
   assert.ok(
     await loc("dialog").evaluate((e) => e.scrollWidth <= e.clientWidth),
   );

@@ -85,6 +85,54 @@ test("calendar eligibility includes three hours and the briefing includes 24 hou
   }
 });
 
+test("a reply outside the daily limit stays in the briefing without another notification", async () => {
+  const b = new Briefing(
+    ":memory:",
+    [source, { ...source, name: "Agenda", kind: "calendar" }],
+    () => false,
+    () => new Date(now),
+    async (s) =>
+      s.kind === "calendar"
+        ? [{ ...row, id: "event", subject: "Meeting", at: now + 2 * hour }]
+        : [
+            {
+              ...row,
+              id: "late",
+              subject: "Late reply",
+              direction: "incoming",
+              at: now - 30 * hour,
+            },
+            { ...row, id: "urgent", subject: "Urgent", important: true },
+            { ...row, id: "newsletter", subject: "Newsletter" },
+          ],
+  );
+  try {
+    for (const f of b.view().sources) b.enable(f.id, true);
+    const decisions = await b.poll();
+    const items = () =>
+      b
+        .view()
+        .sources.flatMap((s) => s.items)
+        .sort(rank);
+    assert.deepEqual(
+      items().map((i) => [i.subject, i.eligible, i.alert]),
+      [
+        ["Urgent", true, true],
+        ["Meeting", true, true],
+        ["Late reply", true, false],
+        ["Newsletter", false, false],
+      ],
+    );
+    assert.deepEqual([...decisions!], [[items()[2].id, "daily-limit"]]);
+    assert.equal(b.claimNotifications("phone"), 2);
+    assert.equal((await b.poll())?.size, 0);
+    assert.equal(b.claimNotifications("phone"), 0);
+    assert.equal(items().find((i) => i.subject === "Late reply")?.alert, false);
+  } finally {
+    b.close();
+  }
+});
+
 test("global priority beats read order, snooze survives restart and background delivery never replays", async () => {
   const folder = mkdtempSync(join(tmpdir(), "proactive-")),
     file = join(folder, "journal.sqlite");
@@ -136,7 +184,7 @@ test("global priority beats read order, snooze survives restart and background d
     assert.equal(b.claimNotifications(), 0);
     b.close();
     b = open();
-    await b.poll();
+    assert.equal((await b.poll())?.size, 0);
     assert.equal(b.claimNotifications(), 0);
     time += hour;
     await b.poll();
@@ -570,7 +618,7 @@ test("today's meeting retains a slot despite inbox traffic, with private deliver
     const [mail, calendar] = b.view().sources;
     b.enable(mail.id, true);
     b.enable(calendar.id, true);
-    await b.poll();
+    assert.deepEqual([...(await b.poll())!.values()], ["calendar-reserved"]);
     assert.equal(b.claimNotifications("phone"), 1);
     assert.equal(b.claimNotifications("phone"), 0);
     time += 2 * hour;
@@ -601,7 +649,7 @@ test("an upcoming event first read in quiet hours can still alert at wake-up", a
   );
   try {
     b.enable(b.view().sources[0].id, true);
-    await b.poll();
+    assert.deepEqual([...(await b.poll())!.values()], ["quiet-hours"]);
     assert.equal(b.claimNotifications(), 0);
     time += hour;
     await b.poll();
