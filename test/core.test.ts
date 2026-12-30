@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -110,6 +110,21 @@ test("no automatic retry after uncertain results", async (t) => {
   assert.equal((await triage([a], db, simulator)).results[0].status, "busy");
   db.resolve(result.results[0].id!, "retry");
   assert.equal((await triage([a], db, simulator)).results[0].status, "done");
+});
+test("CLI help leaves the requested home directory untouched", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "hatch help "));
+  t.after(() => rmSync(cwd, { recursive: true }));
+  const home = join(cwd, "journal home");
+  for (const flag of ["--help", "-h"]) {
+    const result = spawnSync(
+      process.execPath,
+      [join(process.cwd(), "packages/cli/index.ts"), "--home", home, flag],
+      { cwd, encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /agent templates/);
+    assert.equal(existsSync(home), false);
+  }
 });
 test("CLI reopens the journal across independent processes", (t) => {
   const home = mkdtempSync(join(tmpdir(), "hatch-"));
