@@ -28,6 +28,14 @@ npm run demo:memory
 - **After forgetting the style preference** shows a draft starting with
   “Thanks for flagging”. The request for details now follows that greeting.
 
-The [demo](../examples/memory-demo.ts) closes and reopens a temporary SQLite
-database during the run. It removes the temporary directory when it finishes.
-Run `npm run demo:memory` again from the same checkout to start fresh.
+The [demo](../examples/memory-demo.ts) creates `journal.sqlite` inside a new
+`hatch-memory-demo-*` directory under your system's temporary directory.
+To see which temporary directory Node uses, run:
+
+```sh
+node -p "require('node:os').tmpdir()"
+```
+
+The demo reopens the same database during the restart, then removes its
+temporary directory when it finishes. Run `npm run demo:memory` again from
+the same checkout to start fresh.
