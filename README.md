@@ -38,6 +38,8 @@ Hatch trusts the supplied blocker flag. It groups by repository and normalized t
 
 ## Connect a real Hermes gateway
 
+To try the upstream gateway without a model key, follow the [local Hermes integration test](docs/hermes.md). It exercises the real server and agent runtime with a simulated model and checks the number of model requests across two CLI runs.
+
 Use a **dedicated, isolated, tool-disabled test instance** of the [Hermes API server](https://hermes-agent.com/docs/user-guide/features/api-server). The real gateway can send issue data to its configured model and incur charges. Never point it at a privileged personal assistant. Use only synthetic inputs until isolation has been verified.
 
 Configure the gateway separately with its API server enabled. Supply its gateway key as HERMES_API_KEY via your environment when authentication is required. Never pass a HATCHER account key. Then run the following in a POSIX shell.
