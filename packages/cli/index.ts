@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { parseArgs } from "node:util";
 import { simulator, triage } from "../core/index.ts";
 import { Journal } from "../sqlite/index.ts";
-import { hermes } from "../hermes/index.ts";
-import { Responsibilities } from "../responsibilities/index.ts";
+import type { Responsibilities } from "../responsibilities/index.ts";
+import { HatchEngine } from "../engine/index.ts";
+import { memoryCommand, memoryHelp } from "./memory.ts";
 
 const help = `Hatch · local issue triage
   demo                         Replay synthetic issues twice in a temporary directory
@@ -17,6 +18,7 @@ const help = `Hatch · local issue triage
   responsibility activate|pause|resume|stop ID REV
   responsibility list | show ID
   responsibility digest ID | ack ID DIGEST_ID
+${memoryHelp}
   inspect | export             Print journal as JSON
   pause | resume               Stop or allow new steps
   resolve ID retry|skip        Release or dismiss an unresolved step after review
@@ -96,6 +98,7 @@ async function main() {
     ((values.hermes || values.responsibility !== undefined) && cmd !== "run") ||
     values.responsibility === "" ||
     (cmd !== "responsibility" &&
+      cmd !== "memory" &&
       (rest.length > 0 ||
         (cmd === "run"
           ? !arg || decision !== undefined
@@ -115,17 +118,15 @@ async function main() {
   if (cmd === "demo") return demo();
   const home = values.home ?? ".hatch";
   mkdirSync(home, { recursive: true, mode: 0o700 });
-  const db = new Journal(join(home, "journal.sqlite"));
+  const hatch = new HatchEngine(join(home, "journal.sqlite"));
+  const db = hatch.journal;
   try {
-    const engine = new Responsibilities(db);
+    const args = [arg, decision, ...rest].filter((x) => x !== undefined);
     switch (cmd) {
+      case "memory":
+        return print(memoryCommand(hatch.memory, args));
       case "responsibility":
-        return print(
-          manage(
-            engine,
-            [arg, decision, ...rest].filter((x) => x !== undefined),
-          ),
-        );
+        return print(manage(hatch.responsibilities, args));
       case "init":
         return print({ home, paused: db.paused });
       case "inspect":
@@ -139,7 +140,7 @@ async function main() {
         db.resolve(arg, decision === "retry" ? "retry" : "skip");
         return print({ id: arg, decision });
       case "run": {
-        let executor = simulator;
+        let executor;
         if (values.hermes) {
           if (
             process.env.HATCH_ISOLATED_HERMES !== "1" ||
@@ -148,6 +149,7 @@ async function main() {
             throw Error(
               "Use an isolated, tool-disabled gateway. Set HERMES_URL and HATCH_ISOLATED_HERMES=1.",
             );
+          const { hermes } = await import("../hermes/index.ts");
           executor = hermes({
             url: process.env.HERMES_URL,
             key: process.env.HERMES_API_KEY,
@@ -160,26 +162,22 @@ async function main() {
         } catch {
           throw Error("Invalid issues JSON");
         }
-        const output =
-          values.responsibility !== undefined
-            ? await engine.run(
-                values.responsibility,
-                issues,
-                executor,
-                controller.signal,
-              )
-            : await triage(issues, db, executor, controller.signal);
-        print({ executor: executor.name, ...output });
+        const output = await hatch.run(issues, {
+          responsibility: values.responsibility,
+          executor,
+          signal: controller.signal,
+        });
+        print({ executor: executor?.name ?? "offline", ...output });
         if (
           output.results.some(
-            (row) => !["done", "duplicate"].includes(row.status),
+            (row) => !["done", "duplicate", "ignored"].includes(row.status),
           )
         )
           process.exitCode = 2;
       }
     }
   } finally {
-    db.close();
+    hatch.close();
   }
 }
 main().catch((e) => {

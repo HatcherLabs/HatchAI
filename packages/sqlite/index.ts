@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
+import { LocalMemory } from "./memory.ts";
 import {
   observation,
   type Step,
@@ -10,7 +11,8 @@ import {
 
 export class Journal implements Store {
   db: DatabaseSync;
-  constructor(path: string) {
+  readonly memory: LocalMemory;
+  constructor(path: string, clock = () => new Date()) {
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS control(id INTEGER PRIMARY KEY,paused INTEGER NOT NULL);
@@ -44,6 +46,7 @@ export class Journal implements Store {
  CREATE TABLE IF NOT EXISTS digest_items(
    digest TEXT REFERENCES digests(id), run TEXT PRIMARY KEY REFERENCES runs(id)
  );`);
+    this.memory = new LocalMemory(this, clock);
   }
   close() {
     this.db.close();
@@ -102,12 +105,19 @@ export class Journal implements Store {
     batch: Issue[],
     executor: string,
     scope?: { id: string; revision: number; period: string; limit: number },
-  ): Step | "paused" | "busy" | "duplicate" | "limit_reached" {
+  ): Step | "paused" | "busy" | "duplicate" | "ignored" | "limit_reached" {
     if (!this.db.isTransaction) throw Error("Claim requires a transaction");
     if (this.paused) return "paused";
     const existing = this.db.prepare("SELECT 1 FROM seen WHERE key=?");
     const key = (i: Issue) => (scope ? scope.id + ":" : "") + observation(i);
-    const issues = batch.filter((i) => !existing.get(key(i)));
+    if (!batch.length) return "duplicate";
+    const repo = batch[0].repo;
+    if (batch.some((i) => i.repo !== repo))
+      throw Error("A claim must belong to one project");
+    const ignored = this.memory.ignored(repo);
+    const eligible = batch.filter((i) => !ignored.has(i.number));
+    if (!eligible.length) return "ignored";
+    const issues = eligible.filter((i) => !existing.get(key(i)));
     // An interrupted process leaves an unresolved claim. Never replay it implicitly.
     if (
       this.db
@@ -128,17 +138,20 @@ export class Journal implements Store {
       .run(id, executor, JSON.stringify(issues));
     for (const issue of issues)
       this.db.prepare("INSERT INTO seen VALUES(?,?)").run(key(issue), id);
+    const step: Step = { id, issues };
+    if (eligible.length !== batch.length)
+      step.ignoredCount = batch.length - eligible.length;
+    if (executor === "offline") {
+      const prefs = this.memory.forDraft(id, repo);
+      if (Object.keys(prefs).length) step.preferences = prefs;
+    }
     if (scope) {
       this.db
         .prepare("INSERT INTO run_bindings VALUES(?,?,?,?)")
         .run(id, scope.id, scope.revision, scope.period);
-      return {
-        id,
-        issues,
-        responsibility: { id: scope.id, revision: scope.revision },
-      };
+      step.responsibility = { id: scope.id, revision: scope.revision };
     }
-    return { id, issues };
+    return step;
   }
   usage(id: string, period: string) {
     return Number(
@@ -149,7 +162,33 @@ export class Journal implements Store {
         .get(id, period)!.n,
     );
   }
-  finish(id: string, result: Result) {
+  finish(id: string, result: Result): boolean | "revoked" {
+    if (!this.db.isTransaction)
+      return this.atomic(() => this.finish(id, result));
+    const row = this.db
+      .prepare(
+        "SELECT issues,executor FROM runs WHERE id=? AND status='running'",
+      )
+      .get(id);
+    if (!row) return false;
+    const issues: Issue[] = JSON.parse(String(row.issues));
+    const ignored = this.memory.ignored(issues[0].repo);
+    if (
+      result.kind === "done" &&
+      ((row.executor === "offline" && !this.memory.valid(id, issues[0].repo)) ||
+        issues.some((i) => ignored.has(i.number)))
+    ) {
+      this.db
+        .prepare("UPDATE runs SET status='unknown',result=? WHERE id=?")
+        .run(
+          JSON.stringify({
+            kind: "unknown",
+            reason: "Memory changed during execution. Check before retrying.",
+          }),
+          id,
+        );
+      return "revoked";
+    }
     return (
       this.db
         .prepare(
@@ -179,6 +218,7 @@ export class Journal implements Store {
     return this.atomic(() => this.snapshotInTransaction());
   }
   private snapshotInTransaction() {
+    this.memory.expire();
     const runs = this.db
       .prepare(
         "SELECT r.*, b.responsibility,b.revision,b.period FROM runs r LEFT JOIN run_bindings b ON b.run=r.id ORDER BY r.rowid",

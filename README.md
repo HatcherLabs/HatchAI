@@ -1,21 +1,32 @@
 # Hatch
 
-An open-source personal agent harness from HatcherLabs. Give Hatch a repository to triage, a monthly run limit and a review date. The local alpha groups matching GitHub blockers, prepares reply drafts and remembers its work across restarts.
+Hatch is an open-source local assistant engine from HatcherLabs. It remembers your preferences, applies rules you approve and prepares drafts for review. The first workflow groups related GitHub issues from a local file.
+
+The CLI uses [HatchEngine](packages/engine/index.ts) with SQLite and a built-in English and Romanian draft renderer. Hermes is an optional executor. The native workflow runs without a model, gateway or account. Desktop and mobile clients are [planned](docs/architecture.md#client-roadmap).
+
+**Forks are welcome.** You can modify, redistribute and use Hatch commercially under [Apache-2.0](LICENSE). See [contributing](CONTRIBUTING.md) for a clean start.
 
 ## Try it in under a minute
 
 Use **Node.js 24.12 or newer** with npm. The demos run from TypeScript source using Node's built-in type stripping and SQLite. No package installation, HATCHER account, GitHub token or model key is needed.
 
+| Command | What it demonstrates |
+|---|---|
+| `npm run demo:memory` | Remember Romanian, approve a project rule after restart, then forget the preference |
+| `npm run demo` | Group two reports, reopen the journal and skip a duplicate |
+| `npm run demo:responsibility` | Activate a contract and acknowledge a Friday digest in Bucharest |
+| `npm run demo:hermes` | Exercise the optional HTTP adapter against a simulated loopback gateway |
+| `npm test` | Run the offline suite including loopback transport tests |
+
+## Remember a preference
+
 ~~~sh
-npm run demo
-npm run demo:hermes
-npm run demo:responsibility
-npm test
+npm start -- memory remember examples/reply-language.json
+npm start -- memory recall
+npm start -- run examples/issues.json
 ~~~
 
-The first demo creates a temporary journal, emits one draft linked to #42 and #43, then reopens the journal and prints `duplicate`. The second runs the real HTTP adapter against a **simulated Hermes server** on loopback with a canned response. It never uses your credentials. The HTTP demo and tests require permission to listen on localhost.
-
-The third demo uses a simulated Friday in Bucharest. It activates a responsibility, generates one draft, restarts Hatch and confirms receipt of a weekly digest.
+The example selects Romanian for future offline drafts. Replaying a previously processed batch still skips duplicates. Use a fresh home for an independent demo. See [Persistent memory](docs/memory.md) for project rules, corrections, expiry, transfer and deletion.
 
 ## Give Hatch a responsibility
 

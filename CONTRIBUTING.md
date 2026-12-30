@@ -1,5 +1,13 @@
 # Build Hatch with us
 
+## Start a fork
+
+Fork [HatcherLabs/HatchAI](https://github.com/HatcherLabs/HatchAI), clone your fork and run `npm run demo:memory` with Node.js 24.12 or later. No private services or gateway are required. To run the compiler, install the locked development dependencies with `npm ci --ignore-scripts`.
+
+The [Apache License 2.0](LICENSE) permits forks, modifications and redistribution, including commercial use. When redistributing, include the license, mark changed files and retain the applicable notices as described in section 4. Use your own branding for an independent release. The package's `private` flag prevents accidental npm publication.
+
+## Contribute upstream
+
 We welcome first-time contributors. Start with a synthetic issue batch, the behavior you expect and an example where Hatch should stay quiet. Run the demos in the README and use npm test, npm run check and npm run build before submitting a change.
 
 ## Starter ideas

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Preferences } from "../memory/index.ts";
 
 export type Issue = {
   repo: string;
@@ -11,10 +12,13 @@ export type Step = {
   id: string;
   issues: Issue[];
   responsibility?: { id: string; revision: number };
+  preferences?: Preferences;
+  ignoredCount?: number;
 };
 export type Gate =
   | "paused"
   | "duplicate"
+  | "ignored"
   | "busy"
   | "draft"
   | "stopped"
@@ -81,18 +85,26 @@ export function fingerprint(value: unknown) {
 export function observation(i: Issue) {
   return fingerprint([i.repo, i.number, i.title.toLowerCase(), i.blocker]);
 }
-export const simulator: Executor = {
+export const nativeDrafts: Executor = {
   name: "offline",
-  async execute({ issues }) {
+  async execute({ issues, preferences }) {
+    const ro = preferences?.language === "ro";
+    const question = ro
+      ? "Poți descrie pașii de reproducere și versiunea afectată?"
+      : "Could you share the steps to reproduce it and the affected version?";
+    const intro = ro
+      ? "Mulțumesc pentru sesizare. Problema raportată este „" +
+        issues[0].title +
+        "”."
+      : "Thanks for flagging “" + issues[0].title + "”.";
     return {
       kind: "done",
-      draft:
-        "Thanks for flagging “" +
-        issues[0].title +
-        "”. Could you share the steps to reproduce it and the affected version?",
+      draft: preferences?.style === "brief" ? question : intro + " " + question,
     };
   },
 };
+// Compatibility for callers using the original fixture executor.
+export const simulator = nativeDrafts;
 export async function triage(
   input: unknown,
   store: Store,
@@ -118,13 +130,16 @@ export async function triage(
     issues.sort((a, b) => a.number - b.number);
     const step = store.claim(issues, executor.name);
     if (typeof step === "string") {
+      if (step === "ignored") filtered += issues.length;
       results.push({ status: step });
-      if (step !== "duplicate") break;
+      if (step !== "duplicate" && step !== "ignored") break;
       continue;
     }
+    const { ignoredCount = 0, ...inputStep } = step;
+    filtered += ignoredCount;
     let result: Result;
     try {
-      result = await executor.execute(structuredClone(step), signal);
+      result = await executor.execute(structuredClone(inputStep), signal);
       if (signal.aborted) result = { kind: "unknown", reason: "Interrupted" };
       if (
         result.kind === "done" &&

@@ -8,9 +8,18 @@ The Store commits the running record before network I/O. An Executor receives a 
 
 A blocked, uncertain or interrupted step requires a human decision. Skip retains deduplication, retry releases only that attempt's observations. Historical rows survive either choice. The CLI has no authority to send external replies.
 
+## Client roadmap
+
+The CLI opens a [HatchEngine](../packages/engine/index.ts) per private SQLite journal. This is the local application interface for responsibilities, memory and execution. Only the CLI's explicit `--hermes` path loads the Hermes adapter. The default executor renders deterministic drafts locally.
+
+The [memory policy](../packages/memory/index.ts) uses plain TypeScript data and has no Node, SQLite or provider imports. [SQLite storage](../packages/sqlite/memory.ts) handles identity, transactions, approvals, expiration, deletion and draft dependencies. Model providers have no direct access to either component.
+
+The planned desktop app can host the same Node engine in a local process. A future mobile client can use the portable contracts with a device storage adapter or an authenticated service. Device pairing, account authentication and conflict resolution for synchronization remain open work. A copied database carries its original identity. Do not share a live SQLite file between devices.
+
 ## Next milestones
 
-- Portable, validated snapshot import
+- Private note transfer with explicit consent and full journal recovery
+- Model adapters for the native engine, with provider-independent tool and permission checks
 - Gateway compatibility matrix with isolated Hermes releases
 - Cloud SDK, scoped account access, usage attribution and budget checks
 - Event ingestion, scheduling and opt-in notifications

@@ -306,6 +306,7 @@ export class Responsibilities {
   }
   digest(id: string) {
     return this.journal.atomic(() => {
+      this.journal.memory.expire();
       const now = this.clock();
       const current = this.current(id);
       const blocked = this.gate(current, now);
