@@ -1,0 +1,11 @@
+{
+  "goal": "Group matching export blockers and prepare a reply with links for review.",
+  "repo": "example/atlas",
+  "policy": "draft_first",
+  "executor": "offline",
+  "monthlyRunLimit": 30,
+  "reviewAt": "2030-01-01T00:00:00Z",
+  "timezone": "Europe/Bucharest",
+  "digest": { "day": 5, "time": "16:00" },
+  "ignoreIssues": []
+}

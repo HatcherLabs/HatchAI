@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import {
   observation,
+  type Step,
   type Result,
   type Issue,
   type Store,
@@ -15,7 +16,34 @@ export class Journal implements Store {
  CREATE TABLE IF NOT EXISTS control(id INTEGER PRIMARY KEY,paused INTEGER NOT NULL);
  INSERT OR IGNORE INTO control VALUES(1,0);
  CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,executor TEXT,status TEXT,issues TEXT,result TEXT,started TEXT DEFAULT CURRENT_TIMESTAMP);
- CREATE TABLE IF NOT EXISTS seen(key TEXT PRIMARY KEY,run TEXT REFERENCES runs(id));`);
+ CREATE TABLE IF NOT EXISTS seen(key TEXT PRIMARY KEY,run TEXT REFERENCES runs(id));
+ CREATE TABLE IF NOT EXISTS responsibilities(
+   id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('draft','active','paused','stopped')),
+   generation INTEGER NOT NULL DEFAULT 1
+ );
+ CREATE TABLE IF NOT EXISTS revisions(
+   responsibility TEXT REFERENCES responsibilities(id), revision INTEGER NOT NULL,
+   contract TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY(responsibility,revision)
+ );
+ CREATE TABLE IF NOT EXISTS run_bindings(
+   run TEXT PRIMARY KEY REFERENCES runs(id), responsibility TEXT NOT NULL, revision INTEGER NOT NULL, period TEXT NOT NULL,
+   FOREIGN KEY(responsibility,revision) REFERENCES revisions(responsibility,revision)
+ );
+ CREATE INDEX IF NOT EXISTS usage_by_month ON run_bindings(responsibility,period);
+ CREATE TABLE IF NOT EXISTS source_heads(
+   responsibility TEXT REFERENCES responsibilities(id), number INTEGER NOT NULL,
+   updated TEXT NOT NULL, content TEXT NOT NULL, PRIMARY KEY(responsibility,number)
+ );
+ CREATE INDEX IF NOT EXISTS unresolved_runs ON runs(status) WHERE status IN ('running','unknown','blocked');
+ CREATE TABLE IF NOT EXISTS digests(
+   id TEXT PRIMARY KEY, responsibility TEXT NOT NULL, revision INTEGER NOT NULL, day TEXT NOT NULL,
+   payload TEXT NOT NULL, acknowledged TEXT,
+   UNIQUE(responsibility,day),
+   FOREIGN KEY(responsibility,revision) REFERENCES revisions(responsibility,revision)
+ );
+ CREATE TABLE IF NOT EXISTS digest_items(
+   digest TEXT REFERENCES digests(id), run TEXT PRIMARY KEY REFERENCES runs(id)
+ );`);
   }
   close() {
     this.db.close();
@@ -27,11 +55,36 @@ export class Journal implements Store {
     );
   }
   pause(value: boolean) {
-    this.db
-      .prepare("UPDATE control SET paused=? WHERE id=1")
-      .run(Number(value));
+    this.atomic(() => {
+      if (value) {
+        this.db
+          .prepare(
+            "UPDATE responsibilities SET generation=generation+1 WHERE state='active'",
+          )
+          .run();
+        this.revoke();
+      }
+      this.db
+        .prepare("UPDATE control SET paused=? WHERE id=1")
+        .run(Number(value));
+    });
   }
-  private atomic<T>(fn: () => T) {
+  revoke(id?: string) {
+    this.db
+      .prepare(
+        `UPDATE runs SET status='unknown',result=? WHERE status='running'
+      AND id IN (SELECT run FROM run_bindings WHERE ? IS NULL OR responsibility=?)`,
+      )
+      .run(
+        JSON.stringify({
+          kind: "unknown",
+          reason: "Run revoked. Review before retrying.",
+        }),
+        id ?? null,
+        id ?? null,
+      );
+  }
+  atomic<T>(fn: () => T) {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const value = fn();
@@ -43,32 +96,58 @@ export class Journal implements Store {
     }
   }
   claim(batch: Issue[], executor: string) {
-    return this.atomic<ReturnType<Store["claim"]>>(() => {
-      if (this.paused) return "paused";
-      const existing = this.db.prepare("SELECT 1 FROM seen WHERE key=?");
-      const issues = batch.filter((i) => !existing.get(observation(i)));
-      // An interrupted process leaves an unresolved claim. Never replay it implicitly.
-      if (
-        this.db
-          .prepare(
-            "SELECT 1 FROM runs WHERE status IN ('running','unknown','blocked')",
-          )
-          .get()
-      )
-        return "busy";
-      if (!issues.length) return "duplicate";
-      const id = randomUUID();
+    return this.atomic(() => this.claimInTransaction(batch, executor));
+  }
+  claimInTransaction(
+    batch: Issue[],
+    executor: string,
+    scope?: { id: string; revision: number; period: string; limit: number },
+  ): Step | "paused" | "busy" | "duplicate" | "limit_reached" {
+    if (!this.db.isTransaction) throw Error("Claim requires a transaction");
+    if (this.paused) return "paused";
+    const existing = this.db.prepare("SELECT 1 FROM seen WHERE key=?");
+    const key = (i: Issue) => (scope ? scope.id + ":" : "") + observation(i);
+    const issues = batch.filter((i) => !existing.get(key(i)));
+    // An interrupted process leaves an unresolved claim. Never replay it implicitly.
+    if (
       this.db
         .prepare(
-          "INSERT INTO runs(id,executor,status,issues) VALUES(?,?,'running',?)",
+          "SELECT 1 FROM runs r LEFT JOIN run_bindings b ON b.run=r.id WHERE b.responsibility IS ? AND r.status IN ('running','unknown','blocked')",
         )
-        .run(id, executor, JSON.stringify(issues));
-      for (const issue of issues)
-        this.db
-          .prepare("INSERT INTO seen VALUES(?,?)")
-          .run(observation(issue), id);
-      return { id, issues };
-    });
+        .get(scope?.id ?? null)
+    )
+      return "busy";
+    if (!issues.length) return "duplicate";
+    if (scope && this.usage(scope.id, scope.period) >= scope.limit)
+      return "limit_reached";
+    const id = randomUUID();
+    this.db
+      .prepare(
+        "INSERT INTO runs(id,executor,status,issues) VALUES(?,?,'running',?)",
+      )
+      .run(id, executor, JSON.stringify(issues));
+    for (const issue of issues)
+      this.db.prepare("INSERT INTO seen VALUES(?,?)").run(key(issue), id);
+    if (scope) {
+      this.db
+        .prepare("INSERT INTO run_bindings VALUES(?,?,?,?)")
+        .run(id, scope.id, scope.revision, scope.period);
+      return {
+        id,
+        issues,
+        responsibility: { id: scope.id, revision: scope.revision },
+      };
+    }
+    return { id, issues };
+  }
+  usage(id: string, period: string) {
+    return Number(
+      this.db
+        .prepare(
+          "SELECT count(*) AS n FROM run_bindings WHERE responsibility=? AND period=?",
+        )
+        .get(id, period)!.n,
+    );
   }
   finish(id: string, result: Result) {
     return (
@@ -97,15 +176,46 @@ export class Journal implements Store {
     });
   }
   snapshot() {
+    return this.atomic(() => this.snapshotInTransaction());
+  }
+  private snapshotInTransaction() {
     const runs = this.db
-      .prepare("SELECT * FROM runs ORDER BY rowid")
+      .prepare(
+        "SELECT r.*, b.responsibility,b.revision,b.period FROM runs r LEFT JOIN run_bindings b ON b.run=r.id ORDER BY r.rowid",
+      )
       .all()
-      .map((row) => ({
+      .map(({ responsibility, revision, period, ...row }) => ({
         ...row,
+        ...(responsibility === null
+          ? {}
+          : { responsibility, revision, period }),
         status: String(row.status),
         issues: JSON.parse(String(row.issues)),
         result: JSON.parse(String(row.result)),
       }));
-    return { version: 1, paused: this.paused, runs };
+    const responsibilities = this.db
+      .prepare("SELECT id,revision,state FROM responsibilities ORDER BY id")
+      .all();
+    if (!responsibilities.length)
+      return { version: 1, paused: this.paused, runs };
+    const revisions = this.db
+      .prepare("SELECT * FROM revisions ORDER BY responsibility,revision")
+      .all()
+      .map((row) => ({ ...row, contract: JSON.parse(String(row.contract)) }));
+    const digests = this.db
+      .prepare("SELECT payload,acknowledged FROM digests ORDER BY rowid")
+      .all()
+      .map((row) => ({
+        ...JSON.parse(String(row.payload)),
+        acknowledged: row.acknowledged,
+      }));
+    return {
+      version: 2,
+      paused: this.paused,
+      runs,
+      responsibilities,
+      revisions,
+      digests,
+    };
   }
 }

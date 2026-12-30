@@ -1,6 +1,6 @@
 # Hatch
 
-An open-source personal agent harness from HatcherLabs. This first local alpha takes a batch of synthetic GitHub issues, groups matching blockers, prepares reply drafts and remembers what it processed across restarts.
+An open-source personal agent harness from HatcherLabs. Give Hatch a repository to triage, a monthly run limit and a review date. The local alpha groups matching GitHub blockers, prepares reply drafts and remembers its work across restarts.
 
 ## Try it in under a minute
 
@@ -9,10 +9,24 @@ Use **Node.js 24.12 or newer** with npm. The demos run from TypeScript source us
 ~~~sh
 npm run demo
 npm run demo:hermes
+npm run demo:responsibility
 npm test
 ~~~
 
 The first demo creates a temporary journal, emits one draft linked to #42 and #43, then reopens the journal and prints `duplicate`. The second runs the real HTTP adapter against a **simulated Hermes server** on loopback with a canned response. It never uses your credentials. The HTTP demo and tests require permission to listen on localhost.
+
+The third demo uses a simulated Friday in Bucharest. It activates a responsibility, generates one draft, restarts Hatch and confirms receipt of a weekly digest.
+
+## Give Hatch a responsibility
+
+~~~sh
+npm start -- responsibility create atlas examples/responsibility.json
+npm start -- responsibility activate atlas 1
+npm start -- run examples/issues.json --responsibility atlas
+npm start -- responsibility show atlas
+~~~
+
+Review the draft contract before activation. Each edit requires confirmation of the new revision. See [Responsibilities](docs/responsibilities.md) for limits, quiet hours, pause, recovery and the weekly digest.
 
 ## Keep your own journal
 
@@ -26,7 +40,7 @@ npm start -- run examples/issues.json
 node packages/cli/index.ts export > snapshot.json
 ~~~
 
-Use `--home PATH` on each command for a separate state directory. Each directory represents one local triage responsibility. The default is `.hatch`. Use a private path outside source control for real data. The SQLite database and JSON export contain plaintext titles and drafts. Export is for inspection only.
+Use `--home PATH` on each command for a separate state directory. The default is `.hatch`. A directory holds multiple named responsibilities alongside an independent unnamed journal for plain `run` calls. Use a private path outside source control for real data. The SQLite database and JSON export contain plaintext contracts, titles and drafts. Export is for inspection only.
 
 Copy [the fixture](examples/issues.json) to try your own batch. Input is a JSON array with up to 100 entries of this shape.
 

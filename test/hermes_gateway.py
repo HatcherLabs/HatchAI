@@ -8,6 +8,7 @@ import os
 import secrets
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import time
@@ -154,12 +155,34 @@ async def main():
     if not await adapter.connect():
         raise RuntimeError("Could not start the test gateway")
     try:
+        contract = json.loads((root / "examples/responsibility.json").read_text())
+        contract.update(executor="hermes", reviewAt="2099-01-01T00:00:00Z")
+        spec = home / "contract.json"
+        spec.write_text(json.dumps(contract))
+        for args in (["create", "atlas", str(spec)], ["activate", "atlas", "1"]):
+            await asyncio.to_thread(
+                subprocess.run,
+                [
+                    node,
+                    "packages/cli/index.ts",
+                    "responsibility",
+                    *args,
+                    "--home",
+                    str(home / "journal"),
+                ],
+                cwd=root,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                timeout=30,
+            )
         for expected in ["done", "duplicate"]:
             proc = await asyncio.create_subprocess_exec(
                 node,
                 "packages/cli/index.ts",
                 "run",
                 "examples/issues.json",
+                "--responsibility",
+                "atlas",
                 "--hermes",
                 "--home",
                 str(home / "journal"),
@@ -180,7 +203,9 @@ async def main():
                 raise
             print(out.decode())
             assert proc.returncode == 0
-            results = json.loads(out)["results"]
+            payload = json.loads(out)
+            assert payload["id"] == "atlas" and payload["revision"] == 1
+            results = payload["results"]
             assert len(results) == 1 and results[0]["status"] == expected
             if expected == "done":
                 assert results[0]["draft"] == "Which export size causes the freeze?"

@@ -29,7 +29,7 @@ The tested Hermes revision is [d8778557](https://github.com/NousResearch/hermes-
 ## Expected result
 
 - The model fixture receives the issue text and draft instructions in one request with zero tools.
-- The first CLI process returns `done`, the canned draft and links to issues 42 and 43.
+- The test creates and activates revision 1 of a temporary Hermes responsibility. The first run returns `done`, the canned draft and links to issues 42 and 43.
 - A second CLI process reopens the same journal and returns `duplicate`. The total stays at one model request.
 
 Hermes uses a temporary profile, an ephemeral gateway key, disabled memory and an empty API server toolset. The test also sets `auxiliary.title_generation.enabled` to `false`. With title generation enabled we observed a second model request for a single draft. Measure actual provider calls when evaluating costs.

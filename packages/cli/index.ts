@@ -6,11 +6,17 @@ import { parseArgs } from "node:util";
 import { simulator, triage } from "../core/index.ts";
 import { Journal } from "../sqlite/index.ts";
 import { hermes } from "../hermes/index.ts";
+import { Responsibilities } from "../responsibilities/index.ts";
 
 const help = `Hatch · local issue triage
   demo                         Replay synthetic issues twice in a temporary directory
   init                         Create the local journal
-  run FILE [--hermes]          Read a JSON array and prepare drafts
+  run FILE [--responsibility ID] [--hermes]   Prepare drafts
+  responsibility create ID FILE              Save a draft contract
+  responsibility edit ID REV FILE            Replace the current revision with a draft
+  responsibility activate|pause|resume|stop ID REV
+  responsibility list | show ID
+  responsibility digest ID | ack ID DIGEST_ID
   inspect | export             Print journal as JSON
   pause | resume               Stop or allow new steps
   resolve ID retry|skip        Release or dismiss an unresolved step after review
@@ -19,6 +25,29 @@ const help = `Hatch · local issue triage
 Hermes requires HERMES_URL, HATCH_ISOLATED_HERMES=1 and optionally HERMES_API_KEY.
 Use an isolated gateway without external tools. A request may incur model charges.`;
 const print = (value: unknown) => console.log(JSON.stringify(value, null, 2));
+function manage(engine: Responsibilities, args: string[]) {
+  const [action, id, version, file] = args;
+  const revision = Number(version);
+  if (action === "list" && args.length === 1) return engine.list();
+  if (action === "show" && args.length === 2) return engine.show(id);
+  if (action === "create" && args.length === 3)
+    return engine.save(id, JSON.parse(readFileSync(version, "utf8")));
+  if (action === "digest" && args.length === 2) return engine.digest(id);
+  if (action === "ack" && args.length === 3) return engine.ack(id, version);
+  if (!/^[1-9]\d*$/.test(version) || !Number.isSafeInteger(revision))
+    throw Error(help);
+  if (action === "edit" && args.length === 4)
+    return engine.save(id, JSON.parse(readFileSync(file, "utf8")), revision);
+  if (
+    (action === "activate" ||
+      action === "pause" ||
+      action === "resume" ||
+      action === "stop") &&
+    args.length === 3
+  )
+    return engine.transition(id, action, revision);
+  throw Error(help);
+}
 const controller = new AbortController();
 process.once("SIGINT", () => controller.abort());
 process.once("SIGTERM", () => controller.abort());
@@ -55,6 +84,7 @@ async function main() {
     options: {
       home: { type: "string" },
       hermes: { type: "boolean" },
+      responsibility: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -63,16 +93,23 @@ async function main() {
     return;
   }
   if (
-    rest.length ||
-    (values.hermes && cmd !== "run") ||
-    (cmd === "run"
-      ? !arg || decision !== undefined
-      : cmd === "resolve"
-        ? !arg || !["retry", "skip"].includes(decision)
-        : arg !== undefined ||
-          !["demo", "init", "inspect", "export", "pause", "resume"].includes(
-            cmd,
-          ))
+    ((values.hermes || values.responsibility !== undefined) && cmd !== "run") ||
+    values.responsibility === "" ||
+    (cmd !== "responsibility" &&
+      (rest.length > 0 ||
+        (cmd === "run"
+          ? !arg || decision !== undefined
+          : cmd === "resolve"
+            ? !arg || !["retry", "skip"].includes(decision)
+            : arg !== undefined ||
+              ![
+                "demo",
+                "init",
+                "inspect",
+                "export",
+                "pause",
+                "resume",
+              ].includes(cmd))))
   )
     throw Error(help);
   if (cmd === "demo") return demo();
@@ -80,7 +117,15 @@ async function main() {
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const db = new Journal(join(home, "journal.sqlite"));
   try {
+    const engine = new Responsibilities(db);
     switch (cmd) {
+      case "responsibility":
+        return print(
+          manage(
+            engine,
+            [arg, decision, ...rest].filter((x) => x !== undefined),
+          ),
+        );
       case "init":
         return print({ home, paused: db.paused });
       case "inspect":
@@ -115,7 +160,15 @@ async function main() {
         } catch {
           throw Error("Invalid issues JSON");
         }
-        const output = await triage(issues, db, executor, controller.signal);
+        const output =
+          values.responsibility !== undefined
+            ? await engine.run(
+                values.responsibility,
+                issues,
+                executor,
+                controller.signal,
+              )
+            : await triage(issues, db, executor, controller.signal);
         print({ executor: executor.name, ...output });
         if (
           output.results.some(

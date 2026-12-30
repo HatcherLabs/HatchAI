@@ -5,8 +5,24 @@ export type Issue = {
   number: number;
   title: string;
   blocker: boolean;
+  updatedAt?: string;
 };
-export type Step = { id: string; issues: Issue[] };
+export type Step = {
+  id: string;
+  issues: Issue[];
+  responsibility?: { id: string; revision: number };
+};
+export type Gate =
+  | "paused"
+  | "duplicate"
+  | "busy"
+  | "draft"
+  | "stopped"
+  | "changed"
+  | "review_due"
+  | "quiet_hours"
+  | "limit_reached"
+  | "executor_mismatch";
 export type Result =
   | { kind: "done"; draft: string }
   | { kind: "unknown" | "blocked"; reason: string };
@@ -15,11 +31,8 @@ export interface Executor {
   execute(step: Step, signal: AbortSignal): Promise<Result>;
 }
 export interface Store {
-  claim(
-    issues: Issue[],
-    executor: string,
-  ): "paused" | "duplicate" | "busy" | Step;
-  finish(id: string, result: Result): boolean;
+  claim(issues: Issue[], executor: string): Gate | Step;
+  finish(id: string, result: Result): boolean | "revoked";
 }
 
 export function parseIssues(input: unknown): Issue[] {
@@ -35,6 +48,7 @@ export function parseIssues(input: unknown): Issue[] {
       !Number.isSafeInteger(row.number) ||
       row.number < 1 ||
       typeof row.blocker !== "boolean" ||
+      (row.updatedAt !== undefined && !utcSecond(row.updatedAt)) ||
       typeof row.title !== "string" ||
       !row.title.trim() ||
       row.title.length > 250 ||
@@ -46,8 +60,17 @@ export function parseIssues(input: unknown): Issue[] {
       number: row.number,
       title: row.title.trim().replace(/\s+/g, " "),
       blocker: row.blocker,
+      ...(row.updatedAt === undefined ? {} : { updatedAt: row.updatedAt }),
     };
   });
+}
+export function utcSecond(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString() === value.replace("Z", ".000Z")
+  );
 }
 export function source(i: Issue) {
   return "https://github.com/" + i.repo + "/issues/" + i.number;
@@ -116,8 +139,16 @@ export async function triage(
         reason: "Executor interrupted. Check before retrying.",
       };
     }
-    if (!store.finish(step.id, result))
-      throw Error("Run changed while executing");
+    const saved = store.finish(step.id, result);
+    if (saved === "revoked") {
+      results.push({
+        id: step.id,
+        status: "unknown",
+        reason: "Run revoked. Review before retrying.",
+      });
+      break;
+    }
+    if (!saved) throw Error("Run changed while executing");
     results.push({
       id: step.id,
       status: result.kind,
