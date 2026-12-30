@@ -3,7 +3,7 @@
   "productName": "HatchAI",
   "description": "HatchAI personal assistant",
   "author": "HatcherLabs",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "Apache-2.0",
   "private": true,
   "main": "main.cjs",
@@ -32,6 +32,7 @@
     },
     "files": [
       "main.cjs",
+      "private.cjs",
       "preload.cjs",
       "local.cjs",
       "ui/**",

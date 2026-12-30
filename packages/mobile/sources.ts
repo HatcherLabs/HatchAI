@@ -11,6 +11,7 @@ export type Source = {
   args?: Record<string, unknown>;
   key?: string;
   followUps?: boolean;
+  google?: boolean;
   authorize?: (signal: AbortSignal) => Promise<string>;
   disconnect?: () => void;
 };
@@ -20,7 +21,17 @@ export function identity(source: Source) {
   const { key, ...config } = source;
   if (!config.account?.trim() || !config.name?.trim())
     throw Error("Name the account and source");
-  if (config.kind === "gmail") {
+  if (config.google) {
+    if (
+      !["calendar", "gmail"].includes(config.kind) ||
+      typeof config.authorize !== "function" ||
+      key ||
+      config.url ||
+      config.tool ||
+      config.args
+    )
+      throw Error("Expected managed Google source");
+  } else if (config.kind === "gmail") {
     if ((!key && !config.authorize) || config.url || config.tool)
       throw Error("Gmail requires a read-only token");
   } else {
@@ -265,7 +276,7 @@ async function gmail(s: Source, signal: AbortSignal) {
         "?format=metadata&metadataHeaders=Subject&metadataHeaders=From",
     );
     const header = (name: string) =>
-      message.payload.headers.find(
+      message.payload?.headers?.find(
         (h: { name: string }) => h.name.toLowerCase() === name,
       )?.value;
     results.push(
@@ -282,14 +293,63 @@ async function gmail(s: Source, signal: AbortSignal) {
   return results;
 }
 
+async function googleCalendar(key: string, signal: AbortSignal) {
+  const now = Date.now();
+  const url = new URL(
+    "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+  );
+  url.search = new URLSearchParams({
+    singleEvents: "true",
+    orderBy: "startTime",
+    timeMin: new Date(now).toISOString(),
+    timeMax: new Date(now + 7 * 86400000).toISOString(),
+    maxResults: "20",
+    showDeleted: "false",
+    fields: "items(id,status,summary,start,location)",
+  }).toString();
+  const events = await payload(
+    await fetch(url, {
+      headers: { Authorization: "Bearer " + key },
+      signal,
+      redirect: "error",
+    }),
+  );
+  const items: Item[] = [];
+  if (!Array.isArray(events.items))
+    throw Error("Invalid Google Calendar response");
+  for (const event of events.items.slice(0, 20)) {
+    if (event.status === "cancelled") continue;
+    const time = event.start?.dateTime,
+      date = event.start?.date;
+    if (!time && !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const item = normalize({
+      id: event.id,
+      subject: event.summary?.trim() || "(fără titlu)",
+      start: time,
+      from: time || date + " · toată ziua",
+      text: event.location,
+    });
+    if (!time || item.at !== undefined) items.push(item);
+  }
+  return items;
+}
+
 export async function readSource(source: Source, signal: AbortSignal) {
   identity(source);
-  if (source.kind === "gmail" && source.authorize) {
-    source = { ...source, key: await source.authorize(signal) };
-    signal.throwIfAborted();
-  }
   const bound = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
-  return source.kind === "gmail" ? gmail(source, bound) : mcp(source, bound);
+  // Interactive desktop sign-in has its own, longer deadline.
+  if ((source.kind === "gmail" || source.google) && source.authorize) {
+    const key = await source.authorize(source.google ? bound : signal);
+    signal.throwIfAborted();
+    if (!key) throw Error("Missing token");
+    source = { ...source, key };
+  }
+  const readSignal = source.google
+    ? bound
+    : AbortSignal.any([signal, AbortSignal.timeout(20000)]);
+  if (source.kind === "gmail") return gmail(source, readSignal);
+  if (source.google) return googleCalendar(source.key!, readSignal);
+  return mcp(source, readSignal);
 }
 
 export async function suggest(item: Item, model: Model, signal: AbortSignal) {

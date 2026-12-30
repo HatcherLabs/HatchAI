@@ -226,6 +226,7 @@ export class Briefing {
         name,
         kind,
         account,
+        google: f.source.google === true,
         followUps: f.source.followUps === true,
         enabled,
         checked: f.checked,

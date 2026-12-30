@@ -19,6 +19,10 @@ The desktop package has its own lockfile. Its first launch downloads the pinned 
 
 Choose the model name in the top bar or the profile at the bottom of the sidebar. Enter the API base including the version path, the model ID and an optional session key. Remote services require HTTPS. The app saves the address and model name in `model.json`. Enter a key again after restarting. `HATCH_MODEL_URL`, `HATCH_MODEL` and `HATCH_MODEL_KEY` can set the initial connection from the launch environment. A thread stays bound to its original endpoint. Start another conversation to switch endpoints.
 
+## Connect to a personal server
+
+Version 0.3.0 can open the same profile as Android on startup. Follow the [Windows enrollment guide](private-server.md#windows-enrollment). This opens the server interface in an isolated window without the local engine, IPC bridge or local model. Local history stays separate. Close the app and start `HatchAI.exe --local` for the standalone profile. An explicit `HATCH_DESKTOP_SERVER` environment variable takes priority over both modes. Remove it before using private enrollment.
+
 ## Local startup on Windows
 
 A trusted local operator can configure automatic startup of an existing CPU llama.cpp installation with a Qwen3 GGUF model. Close the app and create `%APPDATA%\HatchAI\runtime.json` with absolute paths. For example, use the following structure.

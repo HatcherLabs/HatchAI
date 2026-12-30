@@ -9,7 +9,7 @@ function withKey({ keyEnv, key, ...rest }) {
   return { ...rest, key: keyEnv ? process.env[keyEnv] : undefined };
 }
 
-export async function configuration(file) {
+export async function configuration(file, grantFile) {
   const settings = file ? load(file) : {};
   const sources = await Promise.all(
     (settings.sources ?? []).map(async (source) =>
@@ -18,6 +18,8 @@ export async function configuration(file) {
         : withKey(source),
     ),
   );
+  if (grantFile)
+    sources.push(...(await import("./gmail/grant.mjs")).googleFeeds(grantFile));
   const models = (settings.models ?? []).map((m) => httpModel(withKey(m)));
   if (process.env.HATCH_MODEL)
     models.push(

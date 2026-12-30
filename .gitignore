@@ -16,3 +16,9 @@ server.env
 *.csr
 *.gguf
 *.apk
+# Personal server enrollment and OAuth
+personal.json
+google-desktop.json
+client_secret*.json
+google-grant.json
+*.enc

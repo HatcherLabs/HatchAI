@@ -12,7 +12,7 @@ Hatch is an open-source local assistant engine from HatcherLabs. It remembers yo
 
 Run the assistant on an always-on host and connect Windows, Android and browser clients to one profile. Pair devices individually, continue a conversation across screens and back up the journal. [Set up the personal server](docs/server.md) or try `npm run demo:server` without a model or account.
 
-For always-on CPU inference and a dedicated Android client with mutual TLS, see [private server installation](docs/private-server.md).
+For always-on CPU inference and Windows and Android clients with mutual TLS, see [private server installation](docs/private-server.md).
 
 ## HatchAI Desktop
 
@@ -29,7 +29,7 @@ See [desktop setup and packaging](docs/desktop.md) for model configuration, the 
 
 ## HatchAI for Android
 
-Pair a phone with a running host, switch between model providers, search conversations, review plans and approve actions. The [Proactive Intelligence Engine](docs/proactive.md) ranks Gmail and read-only MCP sources, explains follow-ups and can notify Android in the background. Request a suggested email reply, edit it and copy it. HatchAI does not send mail.
+Pair a phone with a running host, switch between model providers, search conversations, review plans and approve actions. The [Proactive Intelligence Engine](docs/proactive.md) ranks [Gmail and Google Calendar](docs/proactive.md#google-on-the-personal-server) alongside read-only MCP sources, explains follow-ups and can notify Android in the background. Request a suggested email reply, edit it and copy it. HatchAI does not send mail.
 
 <img src="docs/android.png" width="270" alt="Android chat screen with daily briefing and planning shortcuts">
 

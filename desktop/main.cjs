@@ -98,7 +98,7 @@ async function request(method, p = {}) {
   const model = needsModel && options.model ? httpModel(options) : undefined;
   return host.request(method, p, model, emit);
 }
-async function launchRemote(origin) {
+async function launchRemote(origin, personal) {
   const target = new URL(origin);
   if (
     target.origin !== origin ||
@@ -112,6 +112,10 @@ async function launchRemote(origin) {
     );
   // No local engine, IPC handler or privileged preload in the remote window.
   const isolated = session.fromPartition("persist:hatch-personal");
+  const privateHost = personal
+    ? require("./private.cjs").identity(personal)
+    : null;
+  if (privateHost) isolated.setCertificateVerifyProc(privateHost.verify);
   isolated.setPermissionRequestHandler((web, permission, done) => done(false));
   isolated.setPermissionCheckHandler(() => false);
   isolated.on("will-download", (event) => event.preventDefault());
@@ -133,6 +137,8 @@ async function launchRemote(origin) {
       webSecurity: true,
     },
   });
+  if (privateHost)
+    win.webContents.on("select-client-certificate", privateHost.select);
   win.removeMenu();
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   for (const event of ["will-navigate", "will-redirect", "will-attach-webview"])
@@ -147,6 +153,8 @@ async function launchRemote(origin) {
 async function launch() {
   if (process.env.HATCH_DESKTOP_SERVER)
     return launchRemote(process.env.HATCH_DESKTOP_SERVER);
+  const personal = !process.argv.includes("--local") && read("personal.json");
+  if (personal) return launchRemote(personal.origin, personal);
   const cfg = read("runtime.json") || {};
   const home =
     process.env.HATCH_DESKTOP_HOME || cfg.home || join(root, "profile");

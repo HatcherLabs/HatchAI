@@ -4,6 +4,17 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const scope = "https://www.googleapis.com/auth/gmail.readonly";
+export const readScopes = [
+  scope,
+  "https://www.googleapis.com/auth/calendar.events.owned.readonly",
+];
+export function verifyScopes(granted, expected) {
+  const actual = new Set(
+    typeof granted === "string" ? granted.trim().split(/\s+/) : [],
+  );
+  if (actual.size !== expected.length || !expected.every((s) => actual.has(s)))
+    throw Error("Expected only requested Google read access");
+}
 
 // Desktop OAuth only. The client secret and refresh token never enter the mobile API or the journal.
 export async function connect(
@@ -12,6 +23,7 @@ export async function connect(
   signal,
   notify = console.log,
   Client = OAuth2Client,
+  both = false,
 ) {
   const state = randomBytes(32).toString("base64url");
   const callback = Promise.withResolvers();
@@ -59,10 +71,12 @@ export async function connect(
     signal.throwIfAborted();
     signal.addEventListener("abort", abort, { once: true });
     notify(
-      "Autorizează Gmail din browserul gazdei",
+      both
+        ? "Autorizează Gmail și Calendar în browser"
+        : "Autorizează Gmail din browserul gazdei",
       client.generateAuthUrl({
         state,
-        scope,
+        scope: both ? readScopes : scope,
         login_hint: account,
         access_type: "offline",
         prompt: "consent",
@@ -73,8 +87,8 @@ export async function connect(
     const code = await callback.promise;
     const { tokens } = await client.getToken({ code, codeVerifier });
     signal.throwIfAborted();
-    if (!tokens.access_token || tokens.scope !== scope)
-      throw Error("Expected only Gmail read access");
+    if (!tokens.access_token) throw Error("Missing Google token");
+    verifyScopes(tokens.scope, both ? readScopes : [scope]);
     client.setCredentials(tokens);
     return client;
   } finally {

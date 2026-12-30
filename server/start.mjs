@@ -25,7 +25,10 @@ if (command === "serve") {
       process.env.HATCH_MODEL_KEY_FILE,
       "utf8",
     ).trim();
-  const config = await configuration(process.env.HATCH_SERVER_CONFIG);
+  const config = await configuration(
+    process.env.HATCH_SERVER_CONFIG,
+    process.env.HATCH_GOOGLE_GRANT_FILE,
+  );
   mkdirSync(home, { recursive: true, mode: 0o700 });
   // A dedicated SQLite lock is released by the OS even after a crash.
   const lock = new DatabaseSync(join(home, "service.sqlite"));

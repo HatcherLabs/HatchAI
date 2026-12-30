@@ -1,6 +1,6 @@
 # Proactive Intelligence Engine
 
-HatchAI 0.2.0 ranks each successful [mobile host](mobile.md) read locally. The ranking rules run without inference. An email draft is a separate, user-confirmed call. The same host can serve a phone over a private HTTPS origin or an Android USB connection.
+HatchAI ranks each successful [mobile host](mobile.md) read locally. The ranking rules run without inference. An email draft is a separate, user-confirmed call. The same host can serve a phone over a private HTTPS origin or an Android USB connection.
 
 <img src="proactive.png" width="300" alt="Android test inbox showing two prioritized conversations and a newsletter in the digest">
 
@@ -54,3 +54,23 @@ On a dedicated trusted HTTPS origin only, the pairing screen offers to remember 
 ## Verify
 
 Run `npm run demo:proactive`, `node --test test/proactive.test.ts` and the [mobile tests](mobile.md#tests). These use synthetic data. For Android, enable notifications on a paired test profile, enable a fixture source outside quiet hours, leave the app and verify a single generic alert. Disable notifications and confirm the scheduled jobs are removed.
+
+## Google on the Personal Server
+
+The optional Google integration shares one read-only account across paired devices. Each device with profile access can see the data. Use a dedicated Google Cloud project or a dedicated Desktop OAuth client with the Gmail and Google Calendar APIs enabled. Configure the consent screen and eligible users for your deployment. For Google projects in external testing mode, refresh tokens can expire after seven days. See [Google's token expiration rules](https://developers.google.com/identity/protocols/oauth2#expiration).
+
+1. On a trusted workstation install the optional dependencies with `npm ci --prefix mobile/gmail --ignore-scripts`. Store the downloaded Desktop client JSON outside the checkout in a private directory.
+2. Run `node mobile/gmail/authorize.mjs alice@example.org /private/client.json /private/google-grant.json`. Open the printed link on that computer and approve both read permissions. The loopback callback uses PKCE and a random state value. The command checks the Gmail address and Calendar access before creating a new file. Protect this file like a password. Keep the link and file out of logs, source control and chat.
+3. Install the same optional dependencies in the server release. Deliver the grant securely. With systemd you can pipe the file over SSH to `systemd-creds encrypt --with-key=host --name=google.json - /etc/hatchai/google.enc` running as root. Restrict access to the host key and ciphertext. Remove temporary plaintext copies. Add the following service override and reload systemd.
+
+```ini
+[Service]
+LoadCredentialEncrypted=google.json:/etc/hatchai/google.enc
+Environment=HATCH_GOOGLE_GRANT_FILE=%d/google.json
+```
+
+4. Restart the service. Enable Gmail and Google Calendar separately in **Conexiuni** and check the last successful read time. The server refreshes credentials without the laptop. For a test host, `HATCH_GOOGLE_GRANT_FILE` can point directly at a protected grant file.
+5. The host checks enabled sources every five minutes. It reads up to ten unread inbox messages and up to twenty primary calendar events over the next seven days. It requests event titles, starts, locations, status and IDs. All-day events stay in the digest without a timed reminder. Creating a reply suggestion requires a separate action. The scopes are `gmail.readonly` and `calendar.events.owned.readonly`. The integration cannot send, mark mail as read or edit events.
+6. Stop either feed from **Conexiuni**. Both share the same Google grant. For full removal, revoke the connection in your Google account, remove the service override, reload systemd, restart the service and delete the stored grant. Repeat authorization if Google revokes access.
+
+Run `node mobile/gmail/check.mjs` after installing the optional dependency to exercise the loopback and refresh checks with synthetic data.

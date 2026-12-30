@@ -848,12 +848,20 @@ async function sources() {
         s.name + " · " + (s.enabled ? "Oprește" : "Activează"),
         s.account +
           " · " +
-          (s.kind === "gmail" ? "Gmail" : "MCP") +
+          (s.kind === "gmail"
+            ? "Gmail"
+            : s.google
+              ? "Google Calendar"
+              : "MCP") +
           (s.signingIn
-            ? " · Verifică gazda"
+            ? s.google
+              ? " · Se verifică…"
+              : " · Verifică gazda"
             : s.failed
               ? " · Citire eșuată"
-              : ""),
+              : s.enabled && s.checked
+                ? " · Verificat " + new Date(s.checked).toLocaleString("ro-RO")
+                : ""),
         () =>
           confirmAction(
             (s.enabled
@@ -865,7 +873,7 @@ async function sources() {
                 ? " Include firele primite și trimise în ultimele 7 zile."
                 : ""),
             async () => {
-              if (!s.enabled && s.kind === "gmail")
+              if (!s.enabled && !s.google && s.kind === "gmail")
                 show(
                   "Gmail",
                   [
@@ -885,17 +893,25 @@ async function sources() {
   if (!state.sources.length)
     items.push(
       box(
-        "Adaugă Gmail sau un server MCP în configurația gazdei. Cheile rămân pe gazdă.",
+        "Adaugă Gmail, Google Calendar sau un server MCP în configurația gazdei. Cheile rămân pe gazdă.",
       ),
     );
   items.push(btn("Vezi rezumatul", inbox, "mail"));
   show("Conexiuni", items);
 }
+function senderOrTime(s, item) {
+  if (s.google && s.kind === "calendar" && item.at !== undefined)
+    return new Date(item.at).toLocaleString("ro-RO", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  return (item.direction === "outgoing" ? "Către " : "") + item.from;
+}
 async function inbox() {
   await refresh();
   const items = [
     note(
-      "Gmail și MCP · " +
+      "Surse conectate · " +
         (state.quiet ? "Ore de liniște" : "Cel mult două alerte pe zi"),
     ),
   ];
@@ -908,13 +924,8 @@ async function inbox() {
       items.push(el("strong", title, "digest-title"));
       section = title;
     }
-    const b = entry(
-      item.subject,
-      (item.direction === "outgoing" ? "Către " : "") +
-        item.from +
-        " · " +
-        s.name,
-      () => detail(s, item),
+    const b = entry(item.subject, senderOrTime(s, item) + " · " + s.name, () =>
+      detail(s, item),
     );
     b.append(el("small", item.reason, "reason"));
     if (item.alert) b.classList.add("priority");
@@ -938,7 +949,7 @@ async function detail(s, item) {
   const items = [
     note(s.name + " · " + item.reason),
     el("strong", item.subject),
-    note((item.direction === "outgoing" ? "Către " : "") + item.from),
+    note(senderOrTime(s, item)),
     box(item.text || "Fără fragment disponibil"),
   ];
   if (!calendar)

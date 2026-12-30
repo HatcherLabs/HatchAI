@@ -2,7 +2,7 @@
 
 Run one server per owner on a machine that stays online. Windows, Android and browsers can use the same conversations, memory, tasks, approvals and briefing. The service runs the native HatchEngine, keeps model keys on the host and polls enabled sources every five minutes even when clients close. Model requests still need a working inference endpoint. For use with the laptop off, put the model on the always-on host or configure a provider reachable from there.
 
-For a directly reachable server with a dedicated HTTPS port, a per-device certificate and local CPU inference, see [Private HTTPS and Android enrollment](private-server.md). The reverse proxy instructions below describe the other deployment mode.
+For a directly reachable server with a dedicated HTTPS port, a per-device certificate and local CPU inference, see [Private HTTPS and device enrollment](private-server.md). The reverse proxy instructions below describe the other deployment mode.
 
 ## Local trial
 
@@ -32,7 +32,7 @@ The default private directory is `.hatch/server`. Set `HATCH_SERVER_HOME` to an 
 
 ## Connect clients
 
-- **Windows**. Close HatchAI before changing mode. In PowerShell, set `$env:HATCH_DESKTOP_SERVER = "http://127.0.0.1:58207"` for local testing, or use your dedicated HTTPS origin. Run `npm run desktop` after the [desktop setup](desktop.md), or start the 0.2.0 executable from that shell. This opens an isolated window without the local preload bridge. Remove the variable and restart to return to the independent local profile.
+- **Windows**. Close HatchAI before changing mode. In PowerShell, set `$env:HATCH_DESKTOP_SERVER = "http://127.0.0.1:58207"` for local testing, or use your dedicated HTTPS origin. Run `npm run desktop` after the [desktop setup](desktop.md), or start the installed executable from that shell. This opens an isolated window without the local preload bridge. Remove the variable and restart to return to the independent local profile.
 - **Android**. Use [HatchAI 0.2.0](mobile.md) or newer. From Back, enter the dedicated HTTPS origin. For authorized USB testing, forward the phone's loopback port 58207 to the same port on the PC and use the USB address. Run only one launcher on that port.
 - **Browser**. Open the same origin. On wide screens a sidebar shows recent conversations and the device name. **Setări** shows the host and access expiry. Select **Deconectează dispozitivul** to revoke this device.
 
@@ -45,7 +45,7 @@ Visible clients check for changes every three seconds while idle. They refresh t
 Install the checkout under `/opt/hatchai` as read-only application code. Create a dedicated system user and group named `hatchai`. Install Node.js 24.12+ system-wide. Check the executable path in [hatchai.service](../server/hatchai.service). The example uses `/usr/bin/node` and restricts access to home directories.
 
 1. Copy [server.env.example](../server/server.env.example) to `/etc/hatchai/server.env` with mode 0600 owned by root. Set the origin and inference configuration. Use the exact lowercase HTTPS origin without a trailing slash. Use `HATCH_MODEL_KEY` for a provider key. Set `TZ` for the owner's quiet hours.
-2. For multiple models, routing, read-only MCP or Gmail, set `HATCH_SERVER_CONFIG` to a private JSON file readable by the service user. It uses the [same format as the mobile host](mobile.md#models-and-connections). Provide referenced environment variables in the service environment. Follow the [Gmail setup](proactive.md) separately, including installation of its optional dependencies. Enable sources individually in **Conexiuni**.
+2. For multiple models, routing, read-only MCP or Gmail, set `HATCH_SERVER_CONFIG` to a private JSON file readable by the service user. It uses the [same format as the mobile host](mobile.md#models-and-connections). Provide referenced environment variables in the service environment. For persistent Google access, follow the [Personal Server setup for Gmail and Calendar](proactive.md#google-on-the-personal-server). Enable sources individually in **Conexiuni**.
 3. Put a TLS reverse proxy on the same host, reachable over a private network or VPN. Use a dedicated hostname with a certificate trusted by your devices. The [Caddy example](../server/Caddyfile) needs your hostname and network access controls. Preserve Host and Origin and stream responses without buffering. Keep HTTP port 58207 on loopback. Do not log request bodies, authorization headers or cookies.
 4. Install and start the system service. The service manager creates `/var/lib/hatchai` and restarts the process after failure or reboot.
 

@@ -1,4 +1,4 @@
-# Private HTTPS with an Android device certificate
+# Private HTTPS with Windows and Android device certificates
 
 Use this mode for a personal server with a stable IPv4 address and a dedicated TCP port. It runs the existing [Personal Server](server.md) directly over mutually authenticated TLS. The application and model run independently of the laptop. The HTTPS listener is reachable over the network. A client must present an enrolled certificate before receiving any page, including health checks. Pairing is a separate step. Every paired device has full owner access.
 
@@ -65,3 +65,18 @@ Align and sign the release APK with Android SDK tools and your own private app s
 5. Check a real chat, restart the application and verify access. On loss, revoke the pairing by ID, remove the corresponding public certificate and restart the service. Pair again with a fresh certificate after reinstalling the app.
 
 Track expiry of the root, server and device certificates separately from pairing. Renew the server certificate under the same root before it expires. A change to the trusted root or address requires a new private build. Back up the journal and protect configuration and signing material separately. To roll back, close the dedicated firewall rule, stop the application and model services and keep the profile intact.
+
+## Windows enrollment
+
+Use the installed Windows client version 0.3.0 or later. Close the app and clear any `HATCH_DESKTOP_SERVER` override. Use a dedicated self-signed CA that directly signs the server leaf with the server authentication extended key usage and the correct IP subject alternative name. Verify the public CA fingerprint with your server administrator over a trusted channel. Run this in Windows PowerShell as the intended user, substituting your own address and public certificate path.
+
+```powershell
+.\desktop\enroll.ps1 -Origin https://192.0.2.10:58443 -RootCertificate C:\private\ca.pem
+```
+
+The script generates a non-exportable three-year key in the current user's certificate store. The app reads the public CA, client certificate and address from `%APPDATA%\HatchAI\personal.json`. The app checks the server certificate in its own session. Windows system trust stays unchanged.
+
+1. Copy only `%APPDATA%\HatchAI\windows-client.pem` to the server. Compare its SHA-256 certificate fingerprint with the script's output using `openssl x509 -in windows-client.pem -noout -fingerprint -sha256`.
+2. Install the verified file as `/etc/hatchai/tls/devices/windows.pem` with owner root, group hatchai and mode 0640. Restart the service when idle.
+3. Launch HatchAI normally, generate a fresh pairing code on the server for Windows and enter it in the app. Each remembered session grants full profile access for up to 30 days.
+4. To retire the device, revoke its pairing and remove its public certificate from the server enrollment directory. Restart the service. Keep the local profile and key until you have verified any replacement.

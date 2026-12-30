@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:https";
@@ -131,5 +133,122 @@ test("private HTTPS requires a registered client and binds sessions to that cert
     await app?.close();
     admin.close();
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Windows selects one enrolled client for the exact authority and verifies the server CA, IP and usage", () => {
+  const { identity } = createRequire(import.meta.url)("../desktop/private.cjs");
+  const dir = mkdtempSync(join(tmpdir(), "hatch-win-"));
+  const run = (...args: string[]) =>
+    execFileSync("openssl", args, {
+      cwd: dir,
+      stdio: "pipe",
+      windowsHide: true,
+    });
+  const read = (name: string) => readFileSync(join(dir, name + ".pem"), "utf8");
+  try {
+    const key = (name: string, ca = false) =>
+      run(
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=" + name,
+        "-addext",
+        "basicConstraints=critical,CA:" + (ca ? "TRUE" : "FALSE"),
+        "-keyout",
+        name + ".key",
+        "-out",
+        name + ".pem",
+      );
+    key("root", true);
+    key("other", true);
+    key("device");
+    run(
+      "req",
+      "-new",
+      "-key",
+      "device.key",
+      "-subj",
+      "/CN=server",
+      "-out",
+      "leaf.csr",
+    );
+    writeFileSync(
+      join(dir, "ext"),
+      "basicConstraints=critical,CA:FALSE\nsubjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n",
+    );
+    run(
+      "x509",
+      "-req",
+      "-in",
+      "leaf.csr",
+      "-CA",
+      "root.pem",
+      "-CAkey",
+      "root.key",
+      "-set_serial",
+      "5",
+      "-days",
+      "1",
+      "-extfile",
+      "ext",
+      "-out",
+      "leaf.pem",
+    );
+    const origin = "https://127.0.0.1:58443";
+    const config = { origin, ca: read("root"), device: read("device") };
+    const host = identity(config);
+    const verify = (
+      ctx: typeof host,
+      hostname: string,
+      data: string,
+      expected: number,
+    ) => {
+      let result;
+      ctx.verify(
+        { hostname, certificate: { data } },
+        (n: number) => (result = n),
+      );
+      assert.equal(result, expected);
+    };
+    verify(host, "127.0.0.1", read("leaf"), 0);
+    verify(host, "127.0.0.2", read("leaf"), -2);
+    verify(
+      identity({ ...config, ca: read("other") }),
+      "127.0.0.1",
+      read("leaf"),
+      -2,
+    );
+    verify(host, "127.0.0.1", read("device"), -2);
+    assert.throws(() => identity({ ...config, origin: "http://127.0.0.1" }));
+    for (const [authority, ok] of [
+      ["127.0.0.1:58443", true],
+      [origin, true],
+      ["127.0.0.1:443", false],
+      [origin + ".example", false],
+    ]) {
+      let prevented = false,
+        selected;
+      const expected = { data: config.device };
+      host.select(
+        {
+          preventDefault() {
+            prevented = true;
+          },
+        },
+        authority,
+        [{ data: read("leaf") }, expected],
+        (v: unknown) => (selected = v),
+      );
+      assert.equal(prevented, true);
+      assert.equal(selected, ok ? expected : undefined);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
