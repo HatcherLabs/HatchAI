@@ -6,8 +6,10 @@
     <string name="hint">%1$s\n\nFolosește adresa HTTPS a gazdei tale sau conectează PC-ul prin USB.</string>
     <string name="connect">Conectează</string>
     <string name="alert_channel">Rezumat proactiv</string>
-    <string name="alert_text">Ai noutăți în rezumatul zilei. Deschide HatchAI pentru detalii.</string>
+    <string name="alert_text">Ai o noutate în rezumatul zilei.</string>
+    <string name="alert_many">Ai %1$d noutăți în rezumatul zilei.</string>
+    <string name="view_briefing">Vezi rezumatul</string>
     <string name="alert_title">Activezi notificările?</string>
-    <string name="alert_info">Android va verifica periodic gazda %1$s timp de cel mult 30 de zile. Expeditorul și textul mesajului rămân ascunse.</string>
+    <string name="alert_info">Android va verifica periodic gazda %1$s timp de cel mult 30 de zile. Notificările continuă după repornire. Mesajele, evenimentele și sugestiile rămân ascunse până deschizi aplicația.</string>
     <string name="enable">Activează</string>
 </resources>

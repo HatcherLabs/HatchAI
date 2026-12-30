@@ -14,7 +14,7 @@ public final class MainActivity extends Activity {
     private WebMessagePort port;
     private boolean approved;
     private boolean briefing;
-    private String fingerprint;
+    private String fingerprint, alertFingerprint;
     private boolean personal() { return !getString(R.string.private_origin).isEmpty(); }
 
     private void post(String message) {
@@ -107,6 +107,8 @@ public final class MainActivity extends Activity {
         if (personal()) {
             try {
                 fingerprint = DeviceIdentity.prepare(this);
+                try { alertFingerprint = DeviceIdentity.prepareAlerts(this); }
+                catch (Exception unavailable) { alertFingerprint = null; }
                 connect(getString(R.string.private_origin));
             } catch (Exception problem) {
                 setup("Certificatul dispozitivului nu este disponibil.");
@@ -117,6 +119,7 @@ public final class MainActivity extends Activity {
     private void connect(String origin) {
         detach();
         if (!AlertJob.enabled(this, origin)) AlertJob.clear(this);
+        else AlertJob.restore(this, origin);
         root.removeAllViews();
         if (web != null) web.destroy();
         web = new WebView(this);
@@ -186,6 +189,13 @@ public final class MainActivity extends Activity {
                 id.setPadding(0, gap, 0, gap);
                 id.setText(fingerprint.substring(0,32) + "\n" + fingerprint.substring(32));
                 form.addView(id);
+                if (alertFingerprint != null) {
+                    TextView alerts = new TextView(this);
+                    alerts.setTypeface(android.graphics.Typeface.MONOSPACE);
+                    alerts.setTextIsSelectable(true);
+                    alerts.setText("Notificări\n" + alertFingerprint.substring(0,32) + "\n" + alertFingerprint.substring(32));
+                    form.addView(alerts);
+                }
                 Button retry = new Button(this);
                 retry.setText(R.string.retry);
                 retry.setOnClickListener(v -> connect(getString(R.string.private_origin)));

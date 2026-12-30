@@ -1,6 +1,6 @@
 # Proactive Intelligence Engine
 
-HatchAI ranks each successful [mobile host](mobile.md) read locally. The ranking rules run without inference. An email draft is a separate, user-confirmed call. The same host can serve a phone over a private HTTPS origin or an Android USB connection.
+HatchAI ranks each successful [mobile host](mobile.md) read locally. The ranking rules run without inference. Manual drafts require confirmation. Automatic Gmail suggestions are optional on the Personal Server. The same host can serve a phone over a private HTTPS origin or an Android USB connection.
 
 <img src="proactive.png" width="300" alt="Android test inbox showing two prioritized conversations and a newsletter in the digest">
 
@@ -11,7 +11,7 @@ The [policy](../packages/proactive/index.ts) scores explicit questions, urgency 
 - An incoming thread last updated at least 24 hours ago receives a priority boost. An outgoing thread becomes a follow-up candidate after 48 hours without a later message. The window ends after seven days.
 - Automated senders, newsletter markers and threads marked answered stay in the digest. A newer message changes the decision. Mail history is limited to the data returned by the source.
 - Calendar events within three hours are eligible. The final hour receives the highest score. Include a timezone in the start time. A past event or an ambiguous start time cannot trigger a notification.
-- The host waits for pending reads before allocating at most two new alert slots per local day across sources. It never replaces an alert already issued that day. Unseen items encountered during quiet hours or after the limit stay in the digest. Reading an item acknowledges it. **Amână o oră** hides it for an hour. It returns if the source still supplies it. Snoozing cannot issue another Android notification for the same item. Two dismissals disable a source until explicit reactivation.
+- The host waits for pending reads before allocating at most two new alert slots per local day across sources. It never replaces an alert already issued that day. A timed event later today reserves room for a calendar reminder. Mail first seen during quiet hours stays in the digest. Upcoming events are checked again after quiet hours. Reading an item acknowledges it. **Amână o oră** hides it for an hour. It returns if the source still supplies it. An explicit snooze permits one more notification per device if the item still qualifies that day. Two dismissals disable a source until explicit reactivation.
 - Source polling runs at startup, on activation and every five minutes. A failed read clears the cached items for that source. Global pause blocks reads, drafting and delivery. A changed item requires a fresh review.
 
 ## Configure follow-ups and models
@@ -41,11 +41,21 @@ Thread tracking is optional. Enabling it changes the source identity and require
 
 For MCP mail, return a stable message ID, `direction` of `incoming` or `outgoing`, `from` or `to`, `subject`, `text`, and `receivedAt` or `sentAt`. Times can be Unix milliseconds or ISO 8601 timestamps with a timezone. The optional booleans `important` and `answered` affect ranking. Supply the latest message per thread. MCP calendar items use `start`.
 
-Select **Automat** in the model menu for role-based routing. The host rejects ambiguous or missing configured names. A manual selection overrides all roles. Threads retain their original provider boundary. Start a fresh plan when it needs a different endpoint. HatchAI never retries on a different provider automatically. The draft confirmation identifies the model and provider. The draft receives only the reviewed peer, subject and available text. It cannot call tools or send email.
+Select **Automat** in the model menu for role-based routing. The host rejects ambiguous or missing configured names. A manual selection overrides the model for user-initiated actions. Threads retain their original provider boundary. Start a fresh plan when it needs a different endpoint. HatchAI never retries on a different provider automatically. The draft confirmation identifies the model and provider. The draft receives only the reviewed peer, subject and available text. It cannot call tools or send email.
+
+## Suggested replies
+
+With [Google on the Personal Server](#google-on-the-personal-server), open **Conexiuni → Activează sugestiile automate** under Gmail. The draft model must use a loopback address (`127.0.0.1` or `[::1]`). Use a trusted local inference service. A loopback proxy could forward data elsewhere. Consent is specific to the source, model name and endpoint. Disabling the source clears that preference. Journal backups exclude it.
+
+The host can prepare replies for unseen Gmail alerts with a snippet while idle outside quiet hours. It uses the sender, subject and snippet without any tools. A foreground chat interrupts preparation. Failed generation leaves manual drafting available. Suggestions live in memory and disappear if the item changes or vanishes, on a read failure, pause, opt-out or restart. Once restarted, the host may prepare pending suggestions again.
+
+Open **Rezumatul zilei** and choose a message marked **Răspuns pregătit**. All paired devices can review, edit and copy the suggestion. Check facts, commitments and recipients before using any generated text. Selecting **Generează altă variantă** requests confirmation for the selected model. Calendar entries offer editable Romanian templates for requesting the agenda or proposing a different time. No action sends mail or updates an invitation.
 
 ## Android delivery and pairing
 
-Choose **Setări → Activează notificările Android**, review the host and grant Android notification permission. The app creates a local notification channel and a [scheduled job](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setPeriodic(long)) that requests a count after leaving the app and periodically at a requested interval of 15 minutes. Android controls timing. The job can run with the activity closed. Force-stopping the app, rebooting, losing USB or network connectivity or Android power restrictions can interrupt delivery. After a reboot, re-enable notifications if necessary. There is no third-party push service.
+For the private APK, [enroll the notification certificate](private-server.md#android-background-alerts) before enabling delivery.
+
+Choose **Setări → Activează notificările Android**, review the host and grant Android notification permission. The app creates a local notification channel and a [scheduled job](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setPeriodic(long)) that requests a count after leaving the app and periodically at a requested interval of 15 minutes. Android controls timing. The job can run with the activity closed. The periodic job is persisted across reboots. Force-stopping the app, losing USB or network connectivity or Android power restrictions can interrupt delivery. There is no third-party push service.
 
 The notification grant is valid for up to 30 days. It is bound to the origin and can read a count only. The host records claimed alert IDs before responding, favoring no duplicates over retry after a broken connection. The generic notification contains no sender, subject or body. Tap it to open the briefing after authentication. **Oprește notificările Android** removes the job and revokes that grant.
 
@@ -70,7 +80,7 @@ Environment=HATCH_GOOGLE_GRANT_FILE=%d/google.json
 ```
 
 4. Restart the service. Enable Gmail and Google Calendar separately in **Conexiuni** and check the last successful read time. The server refreshes credentials without the laptop. For a test host, `HATCH_GOOGLE_GRANT_FILE` can point directly at a protected grant file.
-5. The host checks enabled sources every five minutes. It reads up to ten unread inbox messages and up to twenty primary calendar events over the next seven days. It requests event titles, starts, locations, status and IDs. All-day events stay in the digest without a timed reminder. Creating a reply suggestion requires a separate action. The scopes are `gmail.readonly` and `calendar.events.owned.readonly`. The integration cannot send, mark mail as read or edit events.
+5. The host checks enabled sources every five minutes. It reads up to ten unread inbox messages and up to twenty primary calendar events over the next seven days. It requests event titles, starts, locations, status and IDs. All-day events stay in the digest without a timed reminder. Automatic suggestions require separate opt-in. The scopes are `gmail.readonly` and `calendar.events.owned.readonly`. The integration cannot send, mark mail as read or edit events.
 6. Stop either feed from **Conexiuni**. Both share the same Google grant. For full removal, revoke the connection in your Google account, remove the service override, reload systemd, restart the service and delete the stored grant. Repeat authorization if Google revokes access.
 
 Run `node mobile/gmail/check.mjs` after installing the optional dependency to exercise the loopback and refresh checks with synthetic data.

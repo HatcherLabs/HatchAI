@@ -202,6 +202,7 @@ function ranked() {
     .flatMap((source) => source.items.map((item) => ({ source, item })))
     .sort(
       (a, b) =>
+        Number(b.item.alert) - Number(a.item.alert) ||
         Number(b.item.eligible) - Number(a.item.eligible) ||
         b.item.score - a.item.score ||
         a.item.id.localeCompare(b.item.id),
@@ -272,10 +273,12 @@ function update() {
       const { source, item } = alerts()[0];
       const message =
         source.kind === "calendar"
-          ? "Vezi evenimentul"
+          ? item.reason
           : item.kind === "followup"
             ? "Revino asupra mesajului"
-            : "Pregătește un răspuns";
+            : item.prepared
+              ? "Răspuns pregătit"
+              : "Pregătește un răspuns";
       $("#notice").append(
         btn(
           message +
@@ -889,6 +892,27 @@ async function sources() {
           ),
       ),
     );
+    if (s.enabled && s.writer)
+      items.push(
+        btn(
+          s.automatic
+            ? "Oprește sugestiile automate"
+            : "Activează sugestiile automate",
+          () =>
+            confirmAction(
+              s.automatic
+                ? "Ștergi sugestiile pregătite pentru acest cont?"
+                : "Pregătesc răspunsuri pentru alertele Gmail folosind " +
+                    s.writer +
+                    " pe gazdă. Modelul primește expeditorul, subiectul și fragmentul mesajului. Sugestiile sunt temporare și vizibile pe dispozitivele asociate. Nu trimit emailuri.",
+              async () => {
+                await api("automatic", { id: s.id, enabled: !s.automatic });
+                await sources();
+              },
+            ),
+          "spark",
+        ),
+      );
   }
   if (!state.sources.length)
     items.push(
@@ -919,7 +943,11 @@ async function inbox() {
     items.push(note(s.name + " · Conexiune indisponibilă"));
   let section = "";
   for (const { source: s, item } of ranked()) {
-    const title = item.eligible ? "Merită atenție" : "În rezumat";
+    const title = item.alert
+      ? "Alerte"
+      : item.eligible
+        ? "Merită atenție"
+        : "În rezumat";
     if (section !== title) {
       items.push(el("strong", title, "digest-title"));
       section = title;
@@ -927,7 +955,13 @@ async function inbox() {
     const b = entry(item.subject, senderOrTime(s, item) + " · " + s.name, () =>
       detail(s, item),
     );
-    b.append(el("small", item.reason, "reason"));
+    b.append(
+      el(
+        "small",
+        item.reason + (item.prepared ? " · Răspuns pregătit" : ""),
+        "reason",
+      ),
+    );
     if (item.alert) b.classList.add("priority");
     items.push(b);
   }
@@ -939,6 +973,42 @@ async function inbox() {
     );
   items.push(btn("Conexiuni", sources, "link"));
   show("Rezumatul zilei", items);
+}
+function editor(text, caption) {
+  const edit = el("textarea");
+  edit.rows = 6;
+  edit.value = text;
+  edit.ariaLabel = "Ciornă";
+  return [
+    note(caption),
+    edit,
+    btn(
+      "Copiază răspunsul",
+      async () => {
+        await navigator.clipboard.writeText(edit.value);
+        toast("Copiat");
+      },
+      "copy",
+    ),
+  ];
+}
+function calendarReply(item, reschedule) {
+  const subject = "„" + item.subject + "”";
+  const text = reschedule
+    ? "Bună! Putem găsi o altă oră pentru " +
+      subject +
+      "? Ce variante ți-ar conveni?"
+    : "Bună! Îmi poți trimite, te rog, agenda pentru " +
+      subject +
+      " și ce ar trebui să pregătesc? Mulțumesc!";
+  show(
+    "Mesaj pentru organizator",
+    editor(
+      text,
+      "Text editabil. Nu trimite un mesaj și nu modifică evenimentul.",
+    ),
+    inbox,
+  );
 }
 async function detail(s, item) {
   const p = { id: s.id, item: item.id, revision: item.revision };
@@ -952,12 +1022,37 @@ async function detail(s, item) {
     note(senderOrTime(s, item)),
     box(item.text || "Fără fragment disponibil"),
   ];
+  if (calendar) {
+    items.push(
+      btn("Cere agenda", () => calendarReply(item, false), "mail"),
+      btn("Propune reprogramarea", () => calendarReply(item, true), "plan"),
+    );
+  } else if (item.prepared) {
+    try {
+      const cached = await api("prepared", p);
+      items.push(
+        el("strong", "Răspuns sugerat"),
+        ...editor(
+          cached,
+          "Pregătit pe gazdă · " +
+            s.writer +
+            ". Verifică textul înainte de copiere.",
+        ),
+      );
+    } catch {
+      items.push(
+        note("Sugestia a expirat. Redeschide mesajul pentru datele actuale."),
+      );
+    }
+  }
   if (!calendar)
     items.push(
       btn(
-        item.direction === "outgoing"
-          ? "Sugerează o revenire"
-          : "Sugerează un răspuns",
+        item.prepared
+          ? "Generează altă variantă"
+          : item.direction === "outgoing"
+            ? "Sugerează o revenire"
+            : "Sugerează un răspuns",
         () =>
           confirmAction(
             "Trimiți adresa, subiectul și fragmentul către " +
@@ -985,24 +1080,12 @@ async function detail(s, item) {
                 return;
               }
               if (!sheet.open || $("h2").textContent !== "Redactare") return;
-              const edit = el("textarea");
-              edit.rows = 7;
-              edit.value = draft;
-              edit.ariaLabel = "Ciornă";
               show(
                 "Răspuns sugerat",
-                [
-                  note("Revizuiește textul. HatchAI nu trimite emailuri."),
-                  edit,
-                  btn(
-                    "Copiază răspunsul",
-                    async () => {
-                      await navigator.clipboard.writeText(edit.value);
-                      toast("Copiat");
-                    },
-                    "copy",
-                  ),
-                ],
+                editor(
+                  draft,
+                  "Revizuiește textul. HatchAI nu trimite emailuri.",
+                ),
                 inbox,
               );
             },
@@ -1057,6 +1140,12 @@ function settings() {
           new Date(state.server.expires).toLocaleString("ro-RO"),
       ),
     notificationButton(),
+    android &&
+      nativeEnabled &&
+      state.notifications &&
+      note(
+        "Alerte active · Android verifică periodic rezumatul. Doar numărul de noutăți apare în notificare.",
+      ),
     btn(
       "Schimbă tema",
       () => {

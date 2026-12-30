@@ -103,6 +103,9 @@ export async function mobile(config: Config) {
     config.path,
     config.sources ?? [],
     () => host.paused,
+    () => new Date(now()),
+    undefined,
+    config.registry ? config.models[routes.draft] : undefined,
   );
   const personal = config.registry
     ? new Registry(config.registry, now)
@@ -112,6 +115,13 @@ export async function mobile(config: Config) {
     closing = false,
     active: string | undefined,
     activeScope = "";
+  const prepare = () =>
+    void briefing
+      .prepare(() => !host.busy && !active)
+      .then(() => {
+        polls++;
+      })
+      .catch(() => console.warn("Local suggestions unavailable"));
   function revision() {
     return [epoch, devices.version(), polls, Math.floor(now() / 60000)].join(
       ".",
@@ -156,7 +166,7 @@ export async function mobile(config: Config) {
     try {
       if (!origin || req.headers.host !== new URL(origin).host)
         return json(null, 403);
-      const scope = deviceScope(origin, req.socket);
+      const scope = deviceScope(origin, req.socket, config.tls);
       const path = req.url || "";
       if (personal && req.method === "GET" && path === "/healthz")
         return json({ ok: true });
@@ -271,6 +281,13 @@ export async function mobile(config: Config) {
         (op === "create" || op === "match") && p.plan === true ? "plan" : op;
       const selected =
         config.models[select(routes, role, model, config.models.length)];
+      if (op === "automatic") {
+        briefing.setAutomatic(p.id, p.enabled);
+        if (p.enabled) prepare();
+        return json(briefing.view());
+      }
+      if (op === "prepared")
+        return json(briefing.prepared(p.id, p.item, p.revision));
       if (op === "briefing") return json(briefing.view());
       if (op === "source") {
         briefing.enable(p.id, p.enabled);
@@ -292,6 +309,7 @@ export async function mobile(config: Config) {
       }
       if (op === "draft") {
         if (typeof p.revision !== "string") return json(null, 400);
+        briefing.interrupt();
         const text = await briefing.draft(p.id, p.item, selected, p.revision);
         return valid(req.headers.authorization, scope)
           ? json(text)
@@ -322,6 +340,7 @@ export async function mobile(config: Config) {
       if (!["send", "run", "plan"].includes(op))
         return json(await host.request(op, p, selected));
       if (host.busy || active) return json(null, 409);
+      briefing.interrupt();
       active = auth;
       activeScope = scope;
       if (op !== "send") {
@@ -391,6 +410,7 @@ export async function mobile(config: Config) {
       .poll()
       .then(() => {
         polls++;
+        prepare();
       })
       .catch(() => console.warn("Briefing unavailable"));
   void check();

@@ -33,6 +33,8 @@ Pair a phone with a running host, switch between model providers, search convers
 
 <img src="docs/android.png" width="270" alt="Android chat screen with daily briefing and planning shortcuts">
 
+The Personal Server can [prepare Gmail reply suggestions](docs/proactive.md#suggested-replies) using a local model. Android 0.4.0 supports private background alerts for messages and calendar events. Open the digest to review suggestions and edit them before copying.
+
 See [Android setup, model selection and connectors](docs/mobile.md). Run `npm run demo:mobile` and `npm run demo:proactive` to check the host and ranking without an account or model.
 
 ## Try it in under a minute

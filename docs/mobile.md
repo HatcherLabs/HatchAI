@@ -1,6 +1,6 @@
 # HatchAI for Android
 
-HatchAI Mobile 0.3.0 is a Romanian-language Android client for a running HatchAI host. The Android app presents the host's UI in a WebView. The host runs the native TypeScript engine, calls models and owns the SQLite profile. It can run on a PC or a personal server. The phone needs a connection to that host. Android can check for [background alerts](proactive.md#android-delivery-and-pairing) while the app is closed. Use [Personal Server](server.md) for connected multi-device synchronization. The single-phone instructions below use the original mobile launcher. Offline replication remains future work.
+HatchAI Mobile 0.4.0 is a Romanian-language Android client for a running HatchAI host. The Android app presents the host's UI in a WebView. The host runs the native TypeScript engine, calls models and owns the SQLite profile. It can run on a PC or a personal server. The phone needs a connection to that host. Android can check for [background alerts](proactive.md#android-delivery-and-pairing) while the app is closed. Use [Personal Server](server.md) for connected multi-device synchronization. The single-phone instructions below use the original mobile launcher. Offline replication remains future work.
 
 <img src="android.png" width="300" alt="HatchAI on the Android emulator showing the chat composer and daily briefing shortcut">
 
@@ -55,6 +55,8 @@ Tap the model name to choose a model or enable [automatic routing by role](proac
 
 ### Gmail
 
+For the always-on server see [Google Calendar and Gmail](proactive.md#google-on-the-personal-server), [suggested replies](proactive.md#suggested-replies) and [private Android notification enrollment](private-server.md#android-background-alerts).
+
 For interactive Google authorization, install the optional adapter with `npm ci --prefix mobile/gmail --ignore-scripts`. Enable Gmail API in your Google project, create a Desktop OAuth client and set `GOOGLE_DESKTOP_CLIENT` to the absolute path of the downloaded client JSON. Keep it private. When enabling the source under **Conexiuni**, open the Google link printed on the host **in a browser on the host**. The temporary loopback callback expires after three minutes. The client requests only [gmail.readonly](https://developers.google.com/workspace/gmail/api/auth/scopes) and rejects additional scopes. The library refreshes access while running. Tokens are held in memory. Authorize again after a restart. Disconnecting discards this client's credentials. Revoke the grant from your Google account to withdraw it at Google.
 
 Alternatively, replace `oauthClientEnv` with `"keyEnv": "GMAIL_READ_TOKEN"` for a pre-authorized read-only access token. This mode requires a new token when it expires. By default, the adapter checks the account address before fetching up to ten unread inbox messages. It reads From, Subject and available snippets. It does not retrieve attachments, mark messages as read, create provider drafts or send email.
@@ -75,7 +77,7 @@ Calendar rows accept `id`, `summary`, `start` and `description` as strings. Each
 
 New sources are off until enabled under **Conexiuni**. The host checks enabled sources at startup and every five minutes even when the phone is closed. **Rezumatul zilei** shows the latest items. Up to two new items per host-local day can prompt the owner inside the app. Other items remain in the digest. Quiet hours default to 22–08 and can be changed in **Setări**. Two dismissals disable that source until explicitly re-enabled. Global pause suspends reads and cancels outstanding authorizations. Logging out of the phone leaves the host's configured responsibilities active. Disable sources or stop the host to end polling.
 
-Enable [thread tracking](proactive.md) separately for follow-ups. The host keeps mail content in memory. SQLite stores consent, hashed item identifiers, alert dates and dismissal state. The browser displays the latest snapshot. Copying a draft puts it on the phone clipboard. A draft request asks for confirmation before sharing the sender, subject and available text with the selected model. The isolated draft call receives no tools, chat history or memory. Treat drafts as suggestions, check accuracy and send outside HatchAI if appropriate.
+Enable [thread tracking](proactive.md) separately for follow-ups. The host keeps mail content in memory. SQLite stores consent, hashed item identifiers, alert dates and dismissal state. The browser displays the latest snapshot. Copying a draft puts it on the phone clipboard. A manual draft request asks for confirmation before sharing the sender, subject and available text with the selected model. The isolated draft call receives no tools, chat history or memory. Treat drafts as suggestions, check accuracy and send outside HatchAI if appropriate.
 
 **Sarcini** and **Aprobări** reuse the [native execution rules](tasks.md). A write requires review of the exact destination and content followed by separate execution. Local outbox messages stay local.
 

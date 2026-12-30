@@ -16,7 +16,11 @@ import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
 import java.util.Date;
 import javax.net.ssl.HttpsURLConnection;
-import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.KeyManager;
+import javax.net.ssl.X509ExtendedKeyManager;
+import java.security.Principal;
+import java.net.Socket;
+import java.security.spec.ECGenParameterSpec;
 import javax.net.ssl.SSLContext;
 import javax.security.auth.x500.X500Principal;
 
@@ -24,6 +28,7 @@ import javax.security.auth.x500.X500Principal;
 // key on the phone and exports just the public certificate for enrollment.
 final class DeviceIdentity {
     private static final String ALIAS = "hatch-personal-device";
+    private static final String ALERTS = "hatch-personal-alerts";
     private static KeyStore store() throws Exception {
         KeyStore keys = KeyStore.getInstance("AndroidKeyStore");
         keys.load(null);
@@ -46,7 +51,32 @@ final class DeviceIdentity {
                 .build());
             generator.generateKeyPair();
         }
-        X509Certificate cert = (X509Certificate) keys.getCertificate(ALIAS);
+        return exportPublic(context, keys, ALIAS, "hatch-client.pem");
+    }
+
+    // Conscrypt signs a precomputed TLS digest. Keep this identity independent
+    // of the WebView owner key and enroll it for the count endpoint only.
+    static synchronized String prepareAlerts(Context context) throws Exception {
+        KeyStore keys = store();
+        if (!keys.containsAlias(ALERTS)) {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", "AndroidKeyStore");
+            long now = System.currentTimeMillis();
+            generator.initialize(new KeyGenParameterSpec.Builder(ALERTS,
+                    KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
+                .setCertificateSubject(new X500Principal("CN=HatchAI Alerts"))
+                .setCertificateNotBefore(new Date(now - 86400000L))
+                .setCertificateNotAfter(new Date(now + 3L * 365 * 86400000))
+                .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256,
+                    KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                .build());
+            generator.generateKeyPair();
+        }
+        return exportPublic(context, keys, ALERTS, "hatch-alerts.pem");
+    }
+
+    private static String exportPublic(Context context, KeyStore keys, String alias, String filename) throws Exception {
+        X509Certificate cert = (X509Certificate) keys.getCertificate(alias);
         cert.verify(cert.getPublicKey());
         cert.checkValidity();
         byte[] der = cert.getEncoded();
@@ -54,7 +84,7 @@ final class DeviceIdentity {
                 + "-----END CERTIFICATE-----\n";
         File folder = context.getExternalFilesDir(null);
         if (folder == null) throw new IllegalStateException();
-        try (FileOutputStream out = new FileOutputStream(new File(folder,"hatch-client.pem"))) {
+        try (FileOutputStream out = new FileOutputStream(new File(folder,filename))) {
             out.write(pem.getBytes(StandardCharsets.US_ASCII));
         }
         StringBuilder id = new StringBuilder();
@@ -79,10 +109,27 @@ final class DeviceIdentity {
 
     static void alerts(Context context, String origin, HttpsURLConnection conn) throws Exception {
         if (!origin.equals(context.getString(R.string.private_origin))) return;
-        KeyManagerFactory managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        managers.init(store(), null);
+        KeyStore keys = store();
+        PrivateKey key = (PrivateKey) keys.getKey(ALERTS, null);
+        X509Certificate cert = (X509Certificate) keys.getCertificate(ALERTS);
+        cert.checkValidity();
+        X509ExtendedKeyManager manager = new X509ExtendedKeyManager() {
+            @Override public String chooseClientAlias(String[] types, Principal[] issuers, Socket socket) {
+                for (String type : types) if ("EC".equals(type)) return ALERTS;
+                return null;
+            }
+            @Override public String[] getClientAliases(String type, Principal[] issuers) {
+                return "EC".equals(type) ? new String[]{ALERTS} : null;
+            }
+            @Override public String chooseServerAlias(String type, Principal[] issuers, Socket socket) { return null; }
+            @Override public String[] getServerAliases(String type, Principal[] issuers) { return null; }
+            @Override public X509Certificate[] getCertificateChain(String alias) {
+                return ALERTS.equals(alias) ? new X509Certificate[]{cert} : null;
+            }
+            @Override public PrivateKey getPrivateKey(String alias) { return ALERTS.equals(alias) ? key : null; }
+        };
         SSLContext ssl = SSLContext.getInstance("TLS");
-        ssl.init(managers.getKeyManagers(), null, null);
+        ssl.init(new KeyManager[]{manager}, null, null);
         conn.setSSLSocketFactory(ssl.getSocketFactory());
     }
 }

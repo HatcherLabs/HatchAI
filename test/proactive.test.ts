@@ -398,3 +398,194 @@ test("an opt-in to unread mail never grants thread history and outgoing mail", a
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+const gmail: Source = {
+  kind: "gmail",
+  google: true,
+  name: "Gmail",
+  account: "sam@example.org",
+  authorize: async () => "fixture",
+};
+const local: Model = {
+  name: "writer",
+  endpoint: "http://127.0.0.1:8080/v1/chat/completions",
+  async complete() {
+    return { text: "temporary suggestion", calls: [] };
+  },
+};
+
+test("automatic replies require a managed account and explicit approval for the local writer", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "replies-")),
+    file = join(folder, "journal.sqlite");
+  let text = "private snippet",
+    calls = 0;
+  const model: Model = {
+    ...local,
+    async complete(messages, tools) {
+      calls++;
+      assert.deepEqual(tools, []);
+      assert.match(messages[1].content, /private snippet/);
+      return { text: "temporary suggestion", calls: [] };
+    },
+  };
+  const open = (writer: Model) =>
+    new Briefing(
+      file,
+      [gmail, source],
+      () => false,
+      () => new Date(now),
+      async (s) =>
+        s.kind === "gmail"
+          ? [
+              { ...row, text },
+              { ...row, id: "auto", from: "noreply@example.org" },
+              { ...row, id: "blank", text: "" },
+            ]
+          : [],
+      writer,
+    );
+  let b = open(model);
+  try {
+    const [feed, mcp] = b.view().sources;
+    assert.throws(() => b.setAutomatic(mcp.id, true));
+    assert.throws(() => b.setAutomatic(feed.id, true));
+    b.enable(feed.id, true);
+    await b.poll();
+    await b.prepare(() => true);
+    assert.equal(calls, 0);
+    b.setAutomatic(feed.id, true);
+    assert.equal(b.view().sources[0].automatic, true);
+    await b.prepare(() => false);
+    assert.equal(calls, 0);
+    await Promise.all([b.prepare(() => true), b.prepare(() => true)]);
+    await b.poll();
+    await b.prepare(() => true);
+    assert.equal(calls, 1);
+    const item = b.view().sources[0].items.find((i) => i.prepared)!;
+    assert.equal(
+      b.prepared(feed.id, item.id, item.revision),
+      "temporary suggestion",
+    );
+    assert.throws(() => b.prepared(feed.id, item.id, "stale"));
+    assert.ok(!JSON.stringify(b.view()).includes("temporary suggestion"));
+    text = "changed";
+    await b.poll();
+    assert.throws(() => b.prepared(feed.id, item.id, item.revision));
+    b.close();
+    for (const secret of ["private snippet", "temporary suggestion"])
+      assert.equal(readFileSync(file).includes(Buffer.from(secret)), false);
+    b = open({ ...model, name: "new writer" });
+    assert.equal(b.view().sources[0].automatic, false);
+    b.close();
+    b = open({ ...model, endpoint: "https://api.example.org/v1" });
+    assert.throws(() => b.setAutomatic(feed.id, true));
+    assert.equal(b.view().sources[0].writer, undefined);
+    b.close();
+    b = open(model);
+    assert.equal(b.view().sources[0].automatic, true);
+    b.enable(feed.id, false);
+    b.enable(feed.id, true);
+    assert.equal(b.view().sources[0].automatic, false);
+  } finally {
+    b.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("in-flight automatic suggestions are discarded on interrupt, pause, opt-out or dismissal", async () => {
+  for (const mode of ["interrupt", "pause", "off", "dismiss"]) {
+    let signal: AbortSignal | undefined;
+    const pending = Promise.withResolvers<void>();
+    const b = new Briefing(
+      ":memory:",
+      [gmail],
+      () => false,
+      () => new Date(now),
+      async () => [row],
+      {
+        ...local,
+        async complete(_m, _t, s) {
+          signal = s;
+          await pending.promise;
+          return { text: "obsolete", calls: [] };
+        },
+      },
+    );
+    try {
+      const id = b.view().sources[0].id;
+      b.enable(id, true);
+      b.setAutomatic(id, true);
+      await b.poll();
+      const item = b.view().sources[0].items[0];
+      const task = b.prepare(() => true);
+      assert.equal(signal?.aborted, false);
+      if (mode === "interrupt") b.interrupt();
+      if (mode === "pause") b.pause();
+      if (mode === "off") b.setAutomatic(id, false);
+      if (mode === "dismiss") b.seen(id, item.id, true);
+      assert.equal(signal?.aborted, true);
+      pending.resolve();
+      await task;
+      assert.throws(() => b.prepared(id, item.id, item.revision));
+    } finally {
+      b.close();
+    }
+  }
+});
+
+test("today's meeting retains a slot despite inbox traffic, with private delivery and one reminder after snooze", async () => {
+  let time = now;
+  const b = new Briefing(
+    ":memory:",
+    [gmail, { ...source, kind: "calendar", name: "Calendar" }],
+    () => false,
+    () => new Date(time),
+    async (s) =>
+      s.kind === "calendar"
+        ? [{ ...row, id: "event", at: now + 5 * hour }]
+        : [row, { ...row, id: "two" }],
+  );
+  try {
+    const [mail, calendar] = b.view().sources;
+    b.enable(mail.id, true);
+    b.enable(calendar.id, true);
+    await b.poll();
+    assert.equal(b.claimNotifications("phone"), 1);
+    assert.equal(b.claimNotifications("phone"), 0);
+    time += 2 * hour;
+    await b.poll();
+    const item = b.view().sources[1].items[0];
+    assert.equal(item.alert, true);
+    assert.equal(b.claimNotifications("phone"), 1);
+    b.later(calendar.id, item.id);
+    assert.equal(b.claimNotifications("phone"), 0);
+    time += hour;
+    assert.equal(b.claimNotifications("phone"), 1);
+    assert.equal(b.claimNotifications("phone"), 0);
+    time += 2 * hour;
+    assert.equal(b.view().sources[1].items[0].alert, false);
+  } finally {
+    b.close();
+  }
+});
+
+test("an upcoming event first read in quiet hours can still alert at wake-up", async () => {
+  let time = now - 3 * hour;
+  const b = new Briefing(
+    ":memory:",
+    [{ ...source, kind: "calendar" }],
+    () => false,
+    () => new Date(time),
+    async () => [{ ...row, at: now - hour }],
+  );
+  try {
+    b.enable(b.view().sources[0].id, true);
+    await b.poll();
+    assert.equal(b.claimNotifications(), 0);
+    time += hour;
+    await b.poll();
+    assert.equal(b.claimNotifications(), 1);
+  } finally {
+    b.close();
+  }
+});

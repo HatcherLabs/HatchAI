@@ -66,7 +66,7 @@ if (command === "serve") {
     try {
       // Exclude legacy grants too, even if an operator imported a mobile profile.
       copy.exec(
-        "PRAGMA secure_delete=ON; DROP TABLE IF EXISTS mobile_grants; VACUUM",
+        "PRAGMA secure_delete=ON; DROP TABLE IF EXISTS mobile_grants; DROP TABLE IF EXISTS local_replies; VACUUM",
       );
       if (copy.prepare("PRAGMA quick_check").get().quick_check !== "ok")
         throw Error("Backup failed verification");

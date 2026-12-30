@@ -3,7 +3,7 @@ import { createServer as https } from "node:https";
 import { TLSSocket } from "node:tls";
 import { X509Certificate, constants } from "node:crypto";
 import { isIPv4 } from "node:net";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 export type PrivateListener = {
@@ -11,6 +11,7 @@ export type PrivateListener = {
   key: Buffer;
   cert: Buffer;
   devices: Buffer[];
+  alertOwners: Map<string, string>;
 };
 
 export function privateListener(
@@ -33,9 +34,20 @@ export function privateListener(
       "Set a TLS directory, IPv4 bind address and matching HTTPS origin and port",
     );
   const peers = join(directory, "devices");
-  const devices = readdirSync(peers)
-    .filter((name) => name.endsWith(".pem"))
-    .map((name) => readFileSync(join(peers, name)));
+  const names = readdirSync(peers).filter((name) => name.endsWith(".pem"));
+  const devices = names.map((name) => readFileSync(join(peers, name)));
+  const owners = devices.map((pem) => new X509Certificate(pem).fingerprint256);
+  const alertOwners = new Map<string, string>();
+  for (const [index, name] of names.entries()) {
+    const path = join(directory, "alerts", name);
+    if (!existsSync(path)) continue;
+    const pem = readFileSync(path);
+    const id = new X509Certificate(pem).fingerprint256;
+    if (owners.includes(id) || alertOwners.has(id))
+      throw Error("Use a distinct alert certificate per device");
+    alertOwners.set(id, owners[index]);
+    devices.push(pem);
+  }
   if (!devices.length)
     throw Error("Enroll a device certificate before serving");
   return {
@@ -43,6 +55,7 @@ export function privateListener(
     key: readFileSync(join(directory, "server.key")),
     cert: readFileSync(join(directory, "server.pem")),
     devices,
+    alertOwners,
   };
 }
 
@@ -93,12 +106,25 @@ export function listener(
         res.end();
         return;
       }
+      // A companion certificate can only poll the count for its paired owner.
+      if (
+        tls.alertOwners.has(socket.getPeerCertificate().fingerprint256) &&
+        (req.method !== "POST" || req.url !== "/alerts")
+      ) {
+        res.writeHead(403, { "Content-Type": "application/json" });
+        res.end("null");
+        return;
+      }
       handle(req, res);
     },
   );
 }
-export function deviceScope(origin: string, socket: unknown) {
-  return socket instanceof TLSSocket
-    ? origin + "#" + socket.getPeerCertificate().fingerprint256
-    : origin;
+export function deviceScope(
+  origin: string,
+  socket: unknown,
+  tls?: PrivateListener,
+) {
+  if (!(socket instanceof TLSSocket)) return origin;
+  const id = socket.getPeerCertificate().fingerprint256;
+  return origin + "#" + (tls?.alertOwners.get(id) ?? id);
 }

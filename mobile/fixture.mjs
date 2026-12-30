@@ -8,7 +8,7 @@ export async function fixture(port = 0) {
   const server = createServer(async (req, res) => {
     let raw = "";
     for await (const data of req) raw += data;
-    const { method, id } = JSON.parse(raw);
+    const { method, id, params } = JSON.parse(raw);
     if (!id) {
       res.writeHead(202);
       res.end();
@@ -20,36 +20,51 @@ export async function fixture(port = 0) {
         capabilities: { tools: {} },
       },
       "tools/list": {
-        tools: [{ name: "inbox", annotations: { readOnlyHint: true } }],
+        tools: ["inbox", "agenda"].map((name) => ({
+          name,
+          annotations: { readOnlyHint: true },
+        })),
       },
       "tools/call": {
-        structuredContent: {
-          messages: [
-            {
-              id: "1",
-              important: true,
-              direction: "incoming",
-              receivedAt: current - 27 * 3600000,
-              subject: "Întâlnirea de joi",
-              from: "Ana Pop · Echipa Atlas",
-              text: "Salut! Îți convine să mutăm întâlnirea la ora 11? Mulțumesc.",
-            },
-            {
-              id: "2",
-              direction: "outgoing",
-              sentAt: current - 52 * 3600000,
-              subject: "Materiale pentru prezentare",
-              from: "Mihai · Design",
-              text: "Poți verifica textul?",
-            },
-            {
-              id: "3",
-              from: "no-reply@example.org",
-              subject: "Noutăți săptămânale",
-              text: "Newsletter",
-            },
-          ],
-        },
+        structuredContent:
+          params?.name === "agenda"
+            ? {
+                events: [
+                  {
+                    id: "event-1",
+                    start: current + 3600000,
+                    subject: "Demo calendar",
+                    from: "Echipa Atlas",
+                  },
+                ],
+              }
+            : {
+                messages: [
+                  {
+                    id: "1",
+                    important: true,
+                    direction: "incoming",
+                    receivedAt: current - 27 * 3600000,
+                    subject: "Întâlnirea de joi",
+                    from: "Ana Pop · Echipa Atlas",
+                    text: "Salut! Îți convine să mutăm întâlnirea la ora 11? Mulțumesc.",
+                  },
+                  {
+                    id: "2",
+                    direction: "outgoing",
+                    sentAt: current - 52 * 3600000,
+                    subject: "Materiale pentru prezentare",
+                    from: "Mihai · Design",
+                    text: "Poți verifica textul?",
+                  },
+                  {
+                    id: "3",
+                    from: "no-reply@example.org",
+                    subject: "Noutăți săptămânale",
+                    text: "Newsletter",
+                  },
+                ],
+              },
       },
     };
     res.setHeader("Content-Type", "application/json");
@@ -105,6 +120,13 @@ export async function fixture(port = 0) {
         account: "ana@example.org",
         kind: "mail",
         tool: "inbox",
+        url,
+      },
+      {
+        name: "Calendar test",
+        account: "ana@example.org",
+        kind: "calendar",
+        tool: "agenda",
         url,
       },
     ],

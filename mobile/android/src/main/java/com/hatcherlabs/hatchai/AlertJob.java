@@ -43,10 +43,20 @@ public final class AlertJob extends JobService {
             c.getString(R.string.alert_channel), NotificationManager.IMPORTANCE_DEFAULT));
         if (!allowed(c)) return false;
         prefs(c).edit().putString("origin", origin).putString("key", key).apply();
-        int result = c.getSystemService(JobScheduler.class).schedule(
-            job(c, PERIODIC).setPeriodic(15 * 60_000L).build());
+        int result = schedule(c);
         if (result != JobScheduler.RESULT_SUCCESS) clear(c);
         return result == JobScheduler.RESULT_SUCCESS;
+    }
+
+    private static int schedule(Context c) {
+        return c.getSystemService(JobScheduler.class).schedule(
+            job(c, PERIODIC).setPeriodic(15 * 60_000L).setPersisted(true).build());
+    }
+
+    static void restore(Context c, String origin) {
+        if (!enabled(c, origin) || !allowed(c)) return;
+        JobInfo existing = c.getSystemService(JobScheduler.class).getPendingJob(PERIODIC);
+        if (existing == null || !existing.isPersisted()) schedule(c);
     }
 
     static void onLeave(Context c) {
@@ -71,7 +81,7 @@ public final class AlertJob extends JobService {
             main.post(() -> {
                 if (!active.remove(params.getJobId(), params)) return;
                 boolean current = key.equals(prefs(this).getString("key", ""));
-                if (current && count > 0 && allowed(this)) showBriefing();
+                if (current && count > 0 && allowed(this)) showBriefing(count);
                 jobFinished(params, false);
                 if (current && count == -1) clear(this);
             });
@@ -112,7 +122,7 @@ public final class AlertJob extends JobService {
         finally { if (conn != null) conn.disconnect(); }
     }
 
-    private void showBriefing() {
+    private void showBriefing(int count) {
         Intent open = new Intent(this, MainActivity.class)
             .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .setAction("com.hatcherlabs.hatchai.BRIEFING");
@@ -120,7 +130,11 @@ public final class AlertJob extends JobService {
         Notification notification = new Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.alert)
             .setContentTitle(getString(R.string.title))
-            .setContentText(getString(R.string.alert_text))
+            .setContentText(count == 1 ? getString(R.string.alert_text) : getString(R.string.alert_many, count))
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .addAction(new Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, R.drawable.alert),
+                getString(R.string.view_briefing), tap).build())
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(tap).setAutoCancel(true).build();
         if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)

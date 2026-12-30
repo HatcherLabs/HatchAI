@@ -66,6 +66,15 @@ Align and sign the release APK with Android SDK tools and your own private app s
 
 Track expiry of the root, server and device certificates separately from pairing. Renew the server certificate under the same root before it expires. A change to the trusted root or address requires a new private build. Back up the journal and protect configuration and signing material separately. To roll back, close the dedicated firewall rule, stop the application and model services and keep the profile intact.
 
+## Android background alerts
+
+The private APK from version 0.4.0 creates a second Android Keystore identity specifically for the background job. Use a matching Personal Server version. Updating an existing APK in place preserves the original WebView identity and pairing.
+
+1. Open the private app. Press Back from chat to see both fingerprints. Transfer the public `hatch-alerts.pem` from the same directory as `hatch-client.pem`. Verify its SHA-256 certificate fingerprint against **Notificări** on the phone.
+2. Create `/etc/hatchai/tls/alerts` with owner root, group hatchai and mode 0750. If the owner certificate is `devices/phone.pem`, install the verified companion certificate at `alerts/phone.pem` with mode 0640 and the same ownership. Keep companion certificates out of the owner directory. Restart the service when idle.
+3. Choose **Reconectează**, then **Setări → Activează notificările Android**. Allow notifications on Android. A newly eligible alert can trigger a generic notification after leaving the app. Check [delivery timing and privacy](proactive.md#android-delivery-and-pairing) before testing.
+4. The companion certificate can only access `POST /alerts`, which also requires a valid count-only grant from the paired device. Revoking the grant stops polling access. On retirement remove both certificate files and revoke the pairing before reusing a device name.
+
 ## Windows enrollment
 
 Use the installed Windows client version 0.3.0 or later. Close the app and clear any `HATCH_DESKTOP_SERVER` override. Use a dedicated self-signed CA that directly signs the server leaf with the server authentication extended key usage and the correct IP subject alternative name. Verify the public CA fingerprint with your server administrator over a trusted channel. Run this in Windows PowerShell as the intended user, substituting your own address and public certificate path.

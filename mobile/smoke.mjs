@@ -65,6 +65,17 @@ try {
   await tap("Amână o oră");
   await tap("Rezumatul zilei");
   assert.doesNotMatch(await loc("#body").innerText(), /Întâlnirea de joi/);
+  await tap("Conexiuni");
+  await tap("Calendar test · Activează");
+  await tap("Confirmă");
+  await tap("Vezi rezumatul");
+  await tap("Demo calendar");
+  await tap("Cere agenda");
+  assert.match(await loc("#body textarea").inputValue(), /agenda/);
+  await click("#back");
+  await tap("Demo calendar");
+  await tap("Propune reprogramarea");
+  assert.match(await loc("#body textarea").inputValue(), /altă oră/);
   await click("#close");
   await tap("Organizează o sarcină");
   await send("plan-test");

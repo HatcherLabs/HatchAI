@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { writeFileSync } from "node:fs";
+import { copyFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:https";
@@ -63,6 +63,17 @@ test("private HTTPS requires a registered client and binds sessions to that cert
     const server = cert("server", true),
       a = cert("one"),
       b = cert("two");
+    const companion = cert("companion");
+    mkdirSync(join(root, "alerts"));
+    copyFileSync(
+      join(root, "devices", "companion.pem"),
+      join(root, "alerts", "one.pem"),
+    );
+    assert.throws(
+      () => privateListener(root, "127.0.0.1", origin, 58443),
+      /distinct/,
+    );
+    rmSync(join(root, "devices", "companion.pem"));
     const tls = privateListener(root, "127.0.0.1", origin, 58443)!;
     const unregistered = cert("other");
     app = await mobile({
@@ -89,7 +100,7 @@ test("private HTTPS requires a registered client and binds sessions to that cert
             hostname: "127.0.0.1",
             port,
             method: op ? "POST" : "GET",
-            path: op ? "/api" : "/healthz",
+            path: op === "alerts" ? "/alerts" : op ? "/api" : "/healthz",
             agent: false,
             ca: server.cert,
             ...device,
@@ -127,6 +138,25 @@ test("private HTTPS requires a registered client and binds sessions to that cert
     assert.equal(login.status, 200);
     assert.equal((await send(a, "snapshot", login.data.session)).status, 200);
     assert.equal((await send(b, "snapshot", login.data.session)).status, 401);
+    const alertKey = (
+      await send(a, "notifications", login.data.session, { enabled: true })
+    ).data.key;
+    assert.equal(
+      (await send(companion, "snapshot", login.data.session)).status,
+      403,
+    );
+    assert.equal((await send(companion, "pair")).status, 403);
+    assert.equal((await send(companion)).status, 403);
+    assert.equal(
+      (await send(companion, "alerts", login.data.session)).status,
+      401,
+    );
+    assert.deepEqual((await send(companion, "alerts", alertKey)).data, {
+      count: 0,
+    });
+    assert.equal((await send(b, "alerts", alertKey)).status, 401);
+    await send(a, "notifications", login.data.session, { enabled: false });
+    assert.equal((await send(companion, "alerts", alertKey)).status, 401);
     assert.equal((await send(b, "resume", "", {}, login.cookie)).status, 401);
     assert.equal((await send(a, "resume", "", {}, login.cookie)).status, 200);
   } finally {

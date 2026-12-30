@@ -17,10 +17,14 @@ type Feed = {
   failed?: boolean;
   reading?: AbortController;
   draft?: AbortController;
+  replies: Map<string, { revision: string; text: string }>;
+  preparing?: { item: string; controller: AbortController };
 };
 export class Briefing {
   private db: DatabaseSync;
   private closed = false;
+  private writer?: Model;
+  private preparing = false;
   private feeds = new Map<string, Feed>();
   private paused: () => boolean;
   private clock: () => Date;
@@ -31,15 +35,26 @@ export class Briefing {
     paused: () => boolean,
     clock = () => new Date(),
     read = readSource,
+    writer?: Model,
   ) {
     this.paused = paused;
     this.clock = clock;
     this.read = read;
+    if (
+      writer &&
+      ["127.0.0.1", "[::1]"].includes(new URL(writer.endpoint).hostname)
+    )
+      this.writer = writer;
     for (const source of sources)
-      this.feeds.set(identity(source), { source, items: [] });
+      this.feeds.set(identity(source), {
+        source,
+        items: [],
+        replies: new Map(),
+      });
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS mobile_sources(id TEXT PRIMARY KEY, enabled INTEGER DEFAULT 0, refusals INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS local_replies(id TEXT PRIMARY KEY, model TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS mobile_seen(id TEXT PRIMARY KEY, day TEXT, dismissed INTEGER DEFAULT 0, seen INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS mobile_hours(id INTEGER PRIMARY KEY, start INTEGER, end INTEGER);
  CREATE INDEX IF NOT EXISTS mobile_alert_day ON mobile_seen(day);
@@ -75,7 +90,116 @@ export class Briefing {
     const now = this.clock();
     return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join("-");
   }
+  private canPrepare(f: Feed) {
+    return this.writer && f.source.google && f.source.kind === "gmail"
+      ? this.writer
+      : undefined;
+  }
+  private automatic(id: string) {
+    return (
+      !!this.writer &&
+      !!this.db
+        .prepare("SELECT 1 FROM local_replies WHERE id=? AND model=?")
+        .get(id, fingerprint([this.writer.name, this.writer.endpoint]))
+    );
+  }
+  setAutomatic(id: string, enabled: boolean) {
+    const f = this.feed(id),
+      model = this.canPrepare(f);
+    if (
+      typeof enabled !== "boolean" ||
+      !model ||
+      (enabled && (this.paused() || !this.enabled(id)))
+    )
+      throw Error("Unavailable");
+    if (enabled)
+      this.db
+        .prepare("INSERT OR REPLACE INTO local_replies(id,model) VALUES(?,?)")
+        .run(id, fingerprint([model.name, model.endpoint]));
+    else {
+      this.db.prepare("DELETE FROM local_replies WHERE id=?").run(id);
+      f.preparing?.controller.abort();
+      f.replies.clear();
+    }
+  }
+  prepared(id: string, item: string, revision: string) {
+    const { row, f } = this.item(id, item);
+    const cached = f.replies.get(item);
+    if (
+      !this.automatic(id) ||
+      !cached ||
+      cached.revision !== revision ||
+      fingerprint(row) !== revision
+    )
+      throw Error("Unavailable");
+    return cached.text;
+  }
+  interrupt() {
+    for (const f of this.feeds.values()) f.preparing?.controller.abort();
+  }
+  // Serialize background work. Foreground chat always has priority.
+  async prepare(idle: () => boolean) {
+    if (
+      !this.writer ||
+      this.closed ||
+      this.preparing ||
+      this.paused() ||
+      this.quiet() ||
+      !idle()
+    )
+      return;
+    this.preparing = true;
+    try {
+      const jobs = this.view()
+        .sources.flatMap((s) =>
+          s.items
+            .filter(
+              (i) =>
+                s.automatic &&
+                i.alert &&
+                i.text &&
+                i.kind === "reply" &&
+                !i.prepared,
+            )
+            .map((i) => ({ ...i, source: s.id })),
+        )
+        .sort(rank);
+      for (const job of jobs) {
+        if (this.closed || this.paused() || this.quiet() || !idle()) break;
+        const f = this.feed(job.source);
+        if (f.draft || !this.automatic(job.source)) continue;
+        const candidate = this.view()
+          .sources.find((s) => s.id === job.source)
+          ?.items.find((i) => i.id === job.id);
+        if (!candidate?.alert || candidate.revision !== job.revision) continue;
+        const controller = new AbortController();
+        f.preparing = { item: job.id, controller };
+        try {
+          const text = await suggest(
+            this.item(job.source, job.id).row,
+            this.writer,
+            controller.signal,
+          );
+          if (
+            !controller.signal.aborted &&
+            !this.closed &&
+            this.automatic(job.source) &&
+            fingerprint(this.item(job.source, job.id).row) === job.revision
+          )
+            f.replies.set(job.id, { revision: job.revision, text });
+        } catch {
+          // A failed suggestion leaves the alert and manual drafting available.
+        } finally {
+          f.preparing = undefined;
+        }
+        if (controller.signal.aborted) break;
+      }
+    } finally {
+      this.preparing = false;
+    }
+  }
   cancelDrafts() {
+    this.interrupt();
     for (const f of this.feeds.values()) f.draft?.abort();
   }
   private quiet() {
@@ -87,6 +211,8 @@ export class Briefing {
   }
   private clear(f: Feed) {
     f.reading?.abort();
+    f.preparing?.controller.abort();
+    f.replies.clear();
     f.source.disconnect?.();
     f.draft?.abort();
     f.reading = undefined;
@@ -102,6 +228,7 @@ export class Briefing {
     if (typeof on !== "boolean") throw Error("Invalid setting");
     const f = this.feed(id);
     this.clear(f);
+    if (!on) this.db.prepare("DELETE FROM local_replies WHERE id=?").run(id);
     this.db
       .prepare("UPDATE mobile_sources SET enabled=?,refusals=0 WHERE id=?")
       .run(Number(on), id);
@@ -124,10 +251,17 @@ export class Briefing {
           f.items = [...unique.values()]
             .slice(0, 20)
             .map((r) => ({ ...r, id: fingerprint([id, r.id]) }));
+          for (const [item, cached] of f.replies) {
+            const row = f.items.find((r) => r.id === item);
+            if (!row || fingerprint(row) !== cached.revision)
+              f.replies.delete(item);
+          }
           f.checked = now.toISOString();
           f.failed = false;
         } catch {
           if (!controller.signal.aborted) {
+            f.preparing?.controller.abort();
+            f.replies.clear();
             f.failed = true;
             f.items = [];
           }
@@ -155,9 +289,27 @@ export class Briefing {
       )
       .filter((r) => r.eligible)
       .sort(rank);
+    // Reserve room for a timed event later today before inbox traffic consumes both slots.
+    const today = this.clock();
+    const upcoming = [...this.feeds.values()].some(
+      (f) =>
+        f.source.kind === "calendar" &&
+        f.items.some(
+          (row) =>
+            row.at !== undefined &&
+            row.at > now &&
+            new Date(row.at).toDateString() === today.toDateString(),
+        ),
+    );
+    let reserved = upcoming;
     const insert = this.db.prepare(`INSERT OR IGNORE INTO mobile_seen(id,day)
- SELECT ?,CASE WHEN ?=0 AND (SELECT count(*) FROM mobile_seen WHERE day=?)<2 THEN ? END`);
-    for (const row of all) insert.run(row.id, Number(this.quiet()), day, day);
+ SELECT ?,CASE WHEN ?=0 AND (SELECT count(*) FROM mobile_seen WHERE day=?)<? THEN ? END`);
+    for (const row of all) {
+      if (row.kind === "event") reserved = false;
+      // A quiet-hours calendar read must not consume the reminder before morning.
+      if (row.kind === "event" && this.quiet()) continue;
+      insert.run(row.id, Number(this.quiet()), day, reserved ? 1 : 2, day);
+    }
   }
   // Narrow, at-most-once notification channel. No mail content leaves through it.
   claimNotifications(device?: string) {
@@ -168,17 +320,21 @@ export class Briefing {
       .sort(rank);
     let count = 0;
     for (const item of items) {
+      const due = this.db
+        .prepare("SELECT due FROM proactive_later WHERE id=?")
+        .get(item.id)?.due;
+      const key = due ? fingerprint([item.id, due]) : item.id;
       count += Number(
         this.db
           .prepare("INSERT OR IGNORE INTO proactive_sent(id,day) VALUES(?,?)")
-          .run(device ? fingerprint([device, item.id]) : item.id, this.date())
-          .changes,
+          .run(device ? fingerprint([device, key]) : key, this.date()).changes,
       );
     }
     return count;
   }
   later(id: string, item: string) {
-    this.item(id, item);
+    const { f } = this.item(id, item);
+    if (f.preparing?.item === item) f.preparing.controller.abort();
     this.db
       .prepare("INSERT OR REPLACE INTO proactive_later VALUES(?,?)")
       .run(item, this.clock().getTime() + 3600000);
@@ -211,6 +367,7 @@ export class Briefing {
                         ...row,
                         ...signal,
                         revision: fingerprint(row),
+                        prepared: f.replies.has(row.id),
                         alert:
                           signal.eligible &&
                           info.day === this.date() &&
@@ -227,6 +384,8 @@ export class Briefing {
         kind,
         account,
         google: f.source.google === true,
+        writer: this.canPrepare(f)?.name,
+        automatic: !!this.canPrepare(f) && this.automatic(id),
         followUps: f.source.followUps === true,
         enabled,
         checked: f.checked,
@@ -258,6 +417,8 @@ export class Briefing {
       )
       .run(Number(dismiss), item);
     if (dismiss) {
+      f.replies.delete(item);
+      if (f.preparing?.item === item) f.preparing.controller.abort();
       f.draft?.abort();
       const r = this.db
         .prepare(
