@@ -64,6 +64,8 @@ Open **+ → MCP tools** or send `/mcp` to discover registered tools, review the
 
 Enable **Chat with memory** in the composer or use `chat --memory` in the CLI with a local model. Hatch finds relevant confirmed notes across chats, suggests new notes for review and links answers to their sources. [Memory Intelligence](docs/memory.md#memory-intelligence) explains limits and deletion.
 
+Run the [bilingual quality checks](docs/reliability.md#bilingual-quality-checks) offline or with a local model. The [memory benchmark](docs/memory.md#lookup-index-and-benchmark) compares search order and latency on up to 10,000 synthetic notes.
+
 Open **Skills** in the shared Windows or Android interface, or type `/skills`. Ask about confirmed notes, prioritize mail, prepare an agenda or plan the day. Review the selected context before running the local model. [See the guide](docs/skills.md) or try `npm run demo:skills` offline.
 
 ## HatchAI Desktop

@@ -50,7 +50,7 @@ export function reviewReply(item: Observation, output: string): Suggestion {
   const intent = label?.[2].toLowerCase();
   const ro =
     /[ăâîșțşţ]/iu.test(item.text) ||
-    /\b(poti|puteti|multumesc|multumim|sedinta|intalnire|disponibil|esti|sunteti|trimis|parere|despre|pentru|te rog|buna|salut|aveti|maine|astazi|noutati)\b/.test(
+    /\b(care este|unde este|poti|puteti|multumesc|multumim|sedinta|intalnire|disponibil|esti|sunteti|trimis|parere|despre|pentru|te rog|buna|salut|aveti|maine|astazi|noutati)\b/.test(
       content,
     );
   const en =

@@ -22,6 +22,26 @@ node --test test/reliability.test.ts
 
 The CLI records a reason for every case. `alert` means the item received an alert slot. `ineligible` means the ranking rules excluded it. `daily-limit` means an eligible item had no slot left. The allocator also distinguishes `calendar-reserved` and `quiet-hours`. The summary's `limited` count is the subset of missed alerts caused by a full day. It does not change precision or recall. These results measure the host's decision. Use the [Android checklist](android-alerts.md) to check actual delivery.
 
+## Bilingual quality checks
+
+[English and Romanian fixtures](../test/quality-cases.ts) use 10 development pairs and a separate evaluation set of 40 pairs. Each pair shares an ID, task and split. Each language supplies a synthetic source, a question or draft intent, required facts, forbidden claims and an optional abstention flag. A vertical bar separates accepted alternatives for one fact. Both languages cover names, dates, locations, quotations, missing facts, follow-ups and decisions that require the owner.
+
+~~~sh
+npm run evaluate:quality -- --development
+npm run evaluate:quality
+~~~
+
+These offline checks inspect what the memory-enabled chat and daily planning skill send to a recording model. They also test the final reply review with an unclassified model response. They require no account, download or external connection. Passing verifies evidence delivery and local policy. It cannot establish how well a real model answers.
+
+For inference, start a trusted loopback Chat Completions server. Set `HATCH_QUALITY_URL` to its API base on 127.0.0.1 or [::1] and `HATCH_QUALITY_MODEL` to the model ID. Supply `HATCH_QUALITY_KEY` privately if required. The default context and output budgets are 8192 and 256. Override with `HATCH_QUALITY_CONTEXT` and `HATCH_QUALITY_OUTPUT`. Keep the model revision, quantization, sampling settings, seed and hardware fixed when comparing runs.
+
+~~~sh
+npm run evaluate:quality -- --local --development
+npm run evaluate:quality -- --local
+~~~
+
+The JSON report lists the mode, split, model limits, pass counts, failure IDs and end-to-end median and p95 latency in milliseconds by language and task. Any failed case produces a nonzero exit. The scorer checks facts and abstention phrases in free-form answers and checks intent, language and owner decisions in the final reply flow. It can miss paraphrases, negation, extra unsupported claims or an incorrect language in a free-form answer. Inspect failures and sample successes before drawing conclusions. Treat any split used for tuning as development data for future comparisons.
+
 ## Daily backups
 
 For an additional copy on separate infrastructure, follow [Encrypted backups through a PC](encrypted-backups.md) after installing the daily service.
