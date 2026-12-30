@@ -1,0 +1,149 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import {
+  triage,
+  simulator,
+  parseIssues,
+  type Executor,
+} from "../packages/core/index.ts";
+import { Journal } from "../packages/sqlite/index.ts";
+
+const a = {
+  repo: "Example/App",
+  number: 1,
+  title: "Report fails",
+  blocker: true,
+};
+const b = { ...a, number: 2, title: " REPORT   fails " };
+const memory = () => new Journal(":memory:");
+
+test("group by normalized title inside the same repository and attach authoritative sources", async (t) => {
+  const db = memory();
+  t.after(() => db.close());
+  const result = await triage(
+    [b, a, a, { ...a, repo: "example/other" }, { ...a, blocker: false }],
+    db,
+    simulator,
+  );
+  assert.equal(result.filtered, 2);
+  assert.equal(result.results.length, 2);
+  assert.ok("sources" in result.results[0]);
+  assert.deepEqual(result.results[0].sources, [
+    "https://github.com/example/app/issues/1",
+    "https://github.com/example/app/issues/2",
+  ]);
+});
+test("validate entire batch before executing", async (t) => {
+  const db = memory();
+  t.after(() => db.close());
+  for (const bad of [
+    { number: 0 },
+    { repo: "x/.." },
+    { title: " " },
+    { blocker: "true" },
+    { repo: "x/y/z" },
+  ])
+    await assert.rejects(triage([a, { ...a, ...bad }], db, simulator));
+  assert.equal(db.snapshot().runs.length, 0);
+});
+test("100 redeliveries and a changed observation", async (t) => {
+  const db = memory();
+  t.after(() => db.close());
+  let count = 0;
+  const executor: Executor = {
+    name: "counter",
+    async execute() {
+      count++;
+      return { kind: "done", draft: "OK" };
+    },
+  };
+  for (let i = 0; i < 100; i++) await triage([a], db, executor);
+  assert.equal(count, 1);
+  await triage([{ ...a, title: "New error" }], db, executor);
+  assert.equal(count, 2);
+});
+test("pause blocks new work without losing events", async (t) => {
+  const db = memory();
+  t.after(() => db.close());
+  db.pause(true);
+  assert.equal((await triage([a], db, simulator)).results[0].status, "paused");
+  db.pause(false);
+  assert.equal((await triage([a], db, simulator)).results[0].status, "done");
+});
+test("interrupted claim blocks a second connection until explicit recovery", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "hatch-"));
+  const file = join(home, "db");
+  const first = new Journal(file),
+    second = new Journal(file);
+  t.after(() => {
+    second.close();
+    rmSync(home, { recursive: true });
+  });
+  const claim = first.claim(parseIssues([a]), "test");
+  first.close();
+  assert.ok(typeof claim !== "string");
+  assert.equal(
+    (await triage([a], second, simulator)).results[0].status,
+    "busy",
+  );
+  second.resolve(claim.id, "skip");
+  assert.equal(
+    (await triage([a], second, simulator)).results[0].status,
+    "duplicate",
+  );
+});
+test("no automatic retry after uncertain results", async (t) => {
+  const db = memory();
+  t.after(() => db.close());
+  const result = await triage([a], db, {
+    name: "missing",
+    async execute() {
+      throw Error("private data");
+    },
+  });
+  assert.equal(result.results[0].status, "unknown");
+  assert.doesNotMatch(JSON.stringify(db.snapshot()), /private data/);
+  assert.equal((await triage([a], db, simulator)).results[0].status, "busy");
+  db.resolve(result.results[0].id!, "retry");
+  assert.equal((await triage([a], db, simulator)).results[0].status, "done");
+});
+test("CLI reopens the journal across independent processes", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "hatch-"));
+  t.after(() => rmSync(home, { recursive: true }));
+  function cmd(...args: string[]) {
+    const result = spawnSync(
+      process.execPath,
+      ["packages/cli/index.ts", "--home", home, ...args],
+      { encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  cmd("init");
+  assert.equal(cmd("run", "examples/issues.json").results[0].status, "done");
+  assert.equal(
+    cmd("run", "examples/issues.json").results[0].status,
+    "duplicate",
+  );
+  assert.equal(cmd("export").runs.length, 1);
+});
+test("a late response cannot overwrite a retry", (t) => {
+  const db = memory();
+  t.after(() => db.close());
+  const original = db.claim([a], "test");
+  assert.ok(typeof original !== "string");
+  db.resolve(original.id, "retry");
+  const retry = db.claim([a], "test");
+  assert.ok(typeof retry !== "string");
+  assert.notEqual(original.id, retry.id);
+  assert.equal(db.finish(original.id, { kind: "done", draft: "late" }), false);
+  assert.equal(db.finish(retry.id, { kind: "done", draft: "valid" }), true);
+  assert.deepEqual(
+    db.snapshot().runs.map((row) => row.status),
+    ["released", "done"],
+  );
+});

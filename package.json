@@ -1,0 +1,26 @@
+{
+  "name": "@hatcherlabs/hatch",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "start": "node packages/cli/index.ts",
+    "demo": "node packages/cli/index.ts demo",
+    "test": "node --test test/*.test.ts",
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit false --rewriteRelativeImportExtensions --outDir dist && node -e \"require('fs').cpSync('examples','dist/examples',{recursive:true})\"",
+    "demo:hermes": "node examples/hermes-demo.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3"
+  },
+  "bin": {
+    "hatch-agent": "dist/packages/cli/index.js"
+  }
+}

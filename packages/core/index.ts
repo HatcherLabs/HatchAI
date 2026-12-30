@@ -1,0 +1,132 @@
+import { createHash } from "node:crypto";
+
+export type Issue = {
+  repo: string;
+  number: number;
+  title: string;
+  blocker: boolean;
+};
+export type Step = { id: string; issues: Issue[] };
+export type Result =
+  | { kind: "done"; draft: string }
+  | { kind: "unknown" | "blocked"; reason: string };
+export interface Executor {
+  name: string;
+  execute(step: Step, signal: AbortSignal): Promise<Result>;
+}
+export interface Store {
+  claim(
+    issues: Issue[],
+    executor: string,
+  ): "paused" | "duplicate" | "busy" | Step;
+  finish(id: string, result: Result): boolean;
+}
+
+export function parseIssues(input: unknown): Issue[] {
+  if (!Array.isArray(input) || input.length > 100)
+    throw Error("Expected an array of up to 100 issues");
+  return input.map((row, i) => {
+    if (
+      !row ||
+      typeof row.repo !== "string" ||
+      !/^[\w-]+\/[\w.-]+$/.test(row.repo) ||
+      row.repo.length > 150 ||
+      /\/(\.|\.\.)$/.test(row.repo) ||
+      !Number.isSafeInteger(row.number) ||
+      row.number < 1 ||
+      typeof row.blocker !== "boolean" ||
+      typeof row.title !== "string" ||
+      !row.title.trim() ||
+      row.title.length > 250 ||
+      /[\x00-\x1f\x7f-\x9f]/.test(row.title)
+    )
+      throw Error("Invalid issue at index " + i);
+    return {
+      repo: row.repo.toLowerCase(),
+      number: row.number,
+      title: row.title.trim().replace(/\s+/g, " "),
+      blocker: row.blocker,
+    };
+  });
+}
+export function source(i: Issue) {
+  return "https://github.com/" + i.repo + "/issues/" + i.number;
+}
+export function fingerprint(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+export function observation(i: Issue) {
+  return fingerprint([i.repo, i.number, i.title.toLowerCase(), i.blocker]);
+}
+export const simulator: Executor = {
+  name: "offline",
+  async execute({ issues }) {
+    return {
+      kind: "done",
+      draft:
+        "Thanks for flagging “" +
+        issues[0].title +
+        "”. Could you share the steps to reproduce it and the affected version?",
+    };
+  },
+};
+export async function triage(
+  input: unknown,
+  store: Store,
+  executor: Executor,
+  signal = new AbortController().signal,
+) {
+  const groups = new Map<string, Issue[]>();
+  let filtered = 0;
+  for (const issue of parseIssues(input)) {
+    if (!issue.blocker) {
+      filtered++;
+      continue;
+    }
+    const key = issue.repo + " " + issue.title.toLowerCase();
+    if (!groups.has(key)) groups.set(key, []);
+    const group = groups.get(key)!;
+    if (!group.some((i) => i.number === issue.number)) group.push(issue);
+    else filtered++;
+  }
+  const results = [];
+  for (const issues of groups.values()) {
+    signal.throwIfAborted();
+    issues.sort((a, b) => a.number - b.number);
+    const step = store.claim(issues, executor.name);
+    if (typeof step === "string") {
+      results.push({ status: step });
+      if (step !== "duplicate") break;
+      continue;
+    }
+    let result: Result;
+    try {
+      result = await executor.execute(structuredClone(step), signal);
+      if (signal.aborted) result = { kind: "unknown", reason: "Interrupted" };
+      if (
+        result.kind === "done" &&
+        (typeof result.draft !== "string" ||
+          !result.draft.trim() ||
+          result.draft.length > 4000)
+      )
+        result = { kind: "blocked", reason: "Invalid draft" };
+    } catch {
+      result = {
+        kind: "unknown",
+        reason: "Executor interrupted. Check before retrying.",
+      };
+    }
+    if (!store.finish(step.id, result))
+      throw Error("Run changed while executing");
+    results.push({
+      id: step.id,
+      status: result.kind,
+      sources: step.issues.map(source),
+      ...(result.kind === "done"
+        ? { draft: result.draft }
+        : { reason: result.reason }),
+    });
+    if (result.kind !== "done") break;
+  }
+  return { filtered, results };
+}

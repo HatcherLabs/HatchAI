@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.hatch/
+.env*
+*.sqlite*
+*.db*
+snapshot.json
