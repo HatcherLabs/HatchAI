@@ -1,8 +1,33 @@
 # HatchAI
 
-[Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md)
+**Build a local-first AI assistant for Windows, Android and the CLI.** Choose the modules each agent needs, keep its memory in a separate SQLite journal and review proposed actions before they run. Run the [TypeScript engine](packages/engine/index.ts) locally or connect your devices to a [self-hosted Personal Server](docs/server.md).
 
-HatchAI is a local-first personal AI assistant for Windows, Android and the CLI. Keep memory across conversations, connect Gmail, Calendar and read-only MCP tools, and review actions before they run. The [TypeScript engine](packages/engine/index.ts) stores history in SQLite. You can run it on your own machine or [self-host a shared profile](docs/server.md).
+[Try the alpha](https://github.com/HatcherLabs/HatchAI/issues/8) · [Roadmap](ROADMAP.md) · [Good first issues](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md)
+
+## Try it offline
+
+What happens if the connection drops just after an action starts? With **Node.js 24.12 or newer**, run this simulation from a fresh checkout. After cloning, you can run it offline without installing dependencies, downloading a model or creating an account.
+
+~~~sh
+git clone https://github.com/HatcherLabs/HatchAI.git
+cd HatchAI
+npm run demo:resilience
+~~~
+
+The simulated read recovers in **two attempts**. The interrupted action runs **once**. Look for `Automatic replay blocked`. [How recovery works](docs/resilience.md) · [More offline demos](#more-offline-demos)
+
+## Build with us
+
+Our next goal is a second assistant that can use just the calendar you choose and recover its workspace on a fresh host. We're also improving long conversations and making reply suggestions more reliable.
+
+| How you can help | Where to start |
+|---|---|
+| Try the demo and tell us what happened | [Share a test result](https://github.com/HatcherLabs/HatchAI/issues/8) or [report a reproducible problem](https://github.com/HatcherLabs/HatchAI/issues/new?template=bug_report.md) |
+| Write a test, improve a guide or fix a small problem | [Good first issues](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) and [ready-to-start work](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22ready%20to%20start%22) |
+| Help design the next feature | [Core priorities](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22priority%3A%20core%22) and [open design discussions](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22design%20first%22) |
+| Review a change on your platform | [Open pull requests](https://github.com/HatcherLabs/HatchAI/pulls) and [review guide](CONTRIBUTING.md#how-review-works) |
+
+Maintainers and community contributors work from the same [roadmap](ROADMAP.md). Check for an existing PR and leave a comment before starting. Forks are welcome under [Apache-2.0](LICENSE).
 
 ## Create a specialized agent
 
@@ -19,25 +44,11 @@ node packages/cli/index.ts skills list --agent nova
 
 [Explore templates and modules](docs/agents.md) to add capabilities or connect a named agent to Windows and Android. The specialist skills work from selected notes. Live blockchain access and media rendering are outside these starter templates.
 
-## Help test the alpha
-
-What should an agent do if it loses the confirmation for an action? Try this offline simulation with Node.js 24.12 or later. Once cloned, it needs no package install, model or account.
-
-~~~sh
-git clone https://github.com/HatcherLabs/HatchAI.git
-cd HatchAI
-npm run demo:resilience
-~~~
-
-The simulated read should recover in **two attempts**. The interrupted action should run **once**. Look for `Automatic replay blocked`. See [how recovery works](docs/resilience.md).
-
-[Report a different result](https://github.com/HatcherLabs/HatchAI/issues/new?template=bug_report.md) with your OS, Node version and synthetic steps. For a first contribution, [try the memory demo on Linux or macOS](https://github.com/HatcherLabs/HatchAI/issues/5), [test leap days](https://github.com/HatcherLabs/HatchAI/issues/6) or [check CLI help](https://github.com/HatcherLabs/HatchAI/issues/7). [Browse open starter tasks](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
-
-**Forks are welcome.** You can modify, redistribute and use Hatch commercially under [Apache-2.0](LICENSE). See [contributing](CONTRIBUTING.md) for a clean start.
+New agents start without linked accounts. The default profile can use configured Gmail, Calendar and read-only MCP tools. Connecting sources directly to agents created in the wizard is [planned work](https://github.com/HatcherLabs/HatchAI/issues/20).
 
 ## HatchAI Personal Server
 
-Run the assistant on an always-on host and connect Windows, Android and browser clients. Pair devices individually, link selected agents, continue conversations across screens and back up each journal. [Set up the personal server](docs/server.md) or try `npm run demo:server` without a model or account.
+Run the assistant on an always-on host and connect Windows, Android and browser clients. Pair devices individually, link selected agents, continue conversations across screens and review suggested replies. The default backup covers one journal. Additional agents need separate backups until [workspace recovery](https://github.com/HatcherLabs/HatchAI/issues/18) is available. [Set up the personal server](docs/server.md) or try `npm run demo:server` without a model or account.
 
 For always-on CPU inference and Windows and Android clients with mutual TLS, see [private server installation](docs/private-server.md).
 
@@ -74,11 +85,11 @@ Pair a phone with a running host, switch between model providers, search convers
 
 <img src="docs/android.png" width="270" alt="Android chat screen with daily briefing and planning shortcuts">
 
-The Personal Server can [prepare Gmail reply suggestions](docs/proactive.md#suggested-replies) using a local model. Android 0.4.0 supports private background alerts for messages and calendar events. Open the digest to review suggestions and edit them before copying.
+The Personal Server can [prepare Gmail reply suggestions](docs/proactive.md#suggested-replies) using a local model. Android supports private background alerts for messages and calendar events. Open the digest to review suggestions and edit them before copying.
 
 See [Android setup, model selection and connectors](docs/mobile.md). Run `npm run demo:mobile` and `npm run demo:proactive` to check the host and ranking without an account or model.
 
-## Try it in under a minute
+## More offline demos
 
 Use **Node.js 24.12 or newer** with npm. The demos run from TypeScript source using Node's built-in type stripping and SQLite. No package installation, HATCHER account, GitHub token or model key is needed.
 

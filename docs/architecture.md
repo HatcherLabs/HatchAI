@@ -1,4 +1,8 @@
-# Local protocol v0
+# HatchAI architecture
+
+The [engine](../packages/engine/index.ts) binds chat, memory, skills and optional services to an agent journal. [Built-in modules](../packages/agents/index.ts) determine which services an agent can use. The [workspace](agents.md) lets owners customize the view on each device. Hiding a widget leaves module permissions unchanged.
+
+## Local issue protocol
 
 The CLI validates a complete input batch before any executor runs. The core filters non-blockers, groups titles and asks its Store to claim unseen observations. The SQLite implementation uses BEGIN IMMEDIATE so concurrent writers serialize. A unique observation key is stable across input order. Each attempt has its own UUID. An unresolved attempt blocks claims in its own responsibility. Plain runs retain their own independent scope.
 
@@ -12,7 +16,7 @@ A blocked, uncertain or interrupted step requires a human decision. Skip retains
 
 The [planner](../packages/execution/plan.ts) accepts bounded instructions from a model or a local file. The [runner](../packages/sqlite/tasks.ts) rechecks permissions, resolves earlier outputs and commits each local step in a separate transaction. Action proposals use the owner inbox. Issue tasks reuse the responsibility's source and usage ledger. A generation counter stops stale callers after another process advances or pauses a task. See [execution and recovery](tasks.md).
 
-## Client roadmap
+## Clients and runtime
 
 The CLI opens a [HatchEngine](../packages/engine/index.ts) per private SQLite journal. It exposes conversations, responsibilities, memory and issue triage. The default issue executor renders deterministic drafts locally.
 
@@ -26,15 +30,12 @@ The [desktop app](desktop.md) hosts the Node engine in the Electron main process
 
 The [Proactive Intelligence Engine](proactive.md) ranks a read round before allocating alert slots. A revocable Android grant can retrieve a count only. HTTPS hosts can optionally remember one owner device. Host-selected chat, plan and draft routes are independent of alert ranking.
 
-[Personal Server](server.md) uses one host-owned journal, a separate per-device registry and an exclusive service lock. Desktop server mode loads the shared UI in a separate sandboxed session. Connected devices observe a change token derived from the running instance, SQLite commits, source refreshes and clock. The regular mobile launcher retains its single-device behavior.
+[Personal Server](server.md) owns the default journal, a device registry and an exclusive service lock. The [agent directory](../packages/agents/directory.ts) links enrolled devices to additional agents. Each has a separate journal and a selected model. A backup of the default journal excludes additional agents. Desktop server mode loads the shared UI in a separate sandboxed session. Connected devices observe a change token derived from the running instance, SQLite commits, source refreshes and clock. The regular mobile launcher retains its single-device behavior.
 
 ## Skills
 
-[Native skills](skills.md) share the local engine and its memory policy. The client supplies a question and selected IDs. The engine resolves current records, binds a preview to the model and evidence, and performs a cancellable read-only inference. Source reads have an independent host deadline so a stalled connector cannot indefinitely block a briefing round. The existing MCP adapter accepts configured mail and calendar tools only.
+[Native skills](skills.md) share the local engine and its memory policy. The client supplies a question and selected IDs. The engine resolves current records, binds a preview to the model and evidence, and performs a cancellable read-only inference. Source reads have an independent host deadline so a stalled connector cannot indefinitely block a briefing round. The briefing adapter accepts configured mail and calendar tools. The separate [MCP client](mcp.md) lets owners discover and approve manual reads from registered servers.
 
-## Next milestones
+## Planned work
 
-- Private note transfer with explicit consent and full journal recovery
-- Offline mobile storage and conflict resolution
-- Cloud SDK, scoped account access, usage attribution and budget checks
-- Additional event sources and calendar-specific preferences
+See the [public roadmap](../ROADMAP.md) for workspace recovery, per-agent connections, memory and context limits, mobile sync and proposed extensions.

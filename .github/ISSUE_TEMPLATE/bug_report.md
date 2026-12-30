@@ -1,6 +1,6 @@
 ---
 name: Bug report or accessibility barrier
-about: Describe a reproducible problem in Hatch
+about: Describe a reproducible problem in HatchAI
 title: ''
 labels: bug
 assignees: ''
@@ -12,10 +12,10 @@ For security reports, use [the private reporting instructions](https://github.co
 
 ## Steps to reproduce
 
-Use a synthetic issue or draft. Include any restart, retry or approval steps.
+Use an invented example in a disposable profile. Include any restart, retry or approval steps.
 
 ## Environment
 
-Node.js version, OS, CLI command and demo or adapter. Include the affected release or commit. For accessibility reports, share any relevant input or assistive technology details.
+Include the OS, client (CLI, Windows, Android or browser), local or connected mode, and release or commit. Add the Node.js version, host version and demo command when relevant. For accessibility reports, share any relevant input or assistive technology details.
 
 Journal entries, model prompts, local paths and provider details should stay private.
