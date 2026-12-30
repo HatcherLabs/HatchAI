@@ -92,6 +92,10 @@ async function request(method, p = {}, active = null) {
     agents.set(id, selected);
   }
 
+  if (method === "agentModules") {
+    if (loading) throw Error("Wait for the model");
+    return selected.updateModules(p);
+  }
   if (method === "configure")
     throw Error("Change the model from the default profile");
   return dispatch(method, p, selected, choices[agent.model], agent.label);

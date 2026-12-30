@@ -1,3 +1,4 @@
+import { workspace, shortcuts } from "../../packages/ui/workspace.js";
 import { skillEditor } from "../../packages/ui/skill-editor.js";
 import { agents as openAgents } from "../../packages/ui/agents.js";
 let activeAgent = sessionStorage.getItem("hatchAgent") || null,
@@ -5,6 +6,7 @@ let activeAgent = sessionStorage.getItem("hatchAgent") || null,
 import { describeStep, outcome } from "../../packages/ui/steps.js";
 import {
   createElement,
+  LayoutDashboard,
   Users,
   PanelLeft,
   SquarePen,
@@ -61,6 +63,7 @@ import {
 import { marked } from "marked";
 import purify from "dompurify";
 const icons = {
+  LayoutDashboard,
   Users,
   PanelLeft,
   SquarePen,
@@ -387,7 +390,66 @@ function myAgents() {
     },
   });
 }
+async function openWorkspace(screen) {
+  ensureFree();
+  modal.close();
+  await refresh();
+  const go = (k) => () => showPage(k);
+  workspace({
+    state,
+    screen,
+    api: call,
+    editable: !!activeAgent,
+    actions: {
+      activity: go("activity"),
+      memory: go("memory"),
+      tasks: go("tasks"),
+      approvals: go("approvals"),
+      skills: skillsMenu,
+      skill: chooseSkill,
+    },
+    refresh: async (changed) => {
+      if (!changed) return sidebar();
+      await refresh();
+      if (!hasModule("tools")) tools = false;
+      if (mode === "plan" && !hasModule("tasks")) mode = "chat";
+      if (
+        (view === "tasks" && !hasModule("tasks")) ||
+        (view === "approvals" && !hasModule("tools"))
+      ) {
+        view = "chat";
+        page.hidden = true;
+        $("#chat").hidden = false;
+      }
+      if (view === "chat") await history();
+      update();
+    },
+  });
+}
 function sidebar() {
+  const entries = shortcuts(state);
+  $("#moduleNav").replaceChildren(
+    ...entries.map((w) =>
+      button(w.name, () => openWorkspace(w.id), "", "WandSparkles"),
+    ),
+  );
+  $("#suggestions")
+    .querySelectorAll(".specialty")
+    .forEach((el) => el.remove());
+  for (const w of entries.reverse()) {
+    const skill = state.skills.find((s) => s.id === w.skill);
+    if (skill)
+      $("#suggestions").prepend(
+        button(
+          skill.name,
+          () => chooseSkill(skill),
+          "specialty",
+          "WandSparkles",
+        ),
+      );
+  }
+  act("math").hidden = !hasModule("tools");
+  act("ideas").hidden = act("translate").hidden = !!entries.length;
   act("approvals").hidden = !hasModule("tools");
   act("tasks").hidden = act("plan").hidden = !hasModule("tasks");
   $("#start h1").textContent = state.agentLabel || "How can I help?";
@@ -851,7 +913,7 @@ function settings() {
   if (activeAgent)
     return dialog(
       "Agent settings",
-      p(state.agentLabel + " · " + state.agent.name),
+      p(state.agentLabel + " · Template · " + state.agent.name),
       p("Model · " + config.model),
       p(state.agent.modules.map((m) => m.name).join(", ") || "Core only"),
       button("My agents", myAgents),
@@ -1453,7 +1515,7 @@ function renderPage() {
         p(
           state.paused
             ? "Execution is paused."
-            : "Tasks and tools are available.",
+            : "Execution is enabled for active modules.",
         ),
         el("div", "spacer"),
         button(
@@ -1543,6 +1605,7 @@ async function init() {
   });
   const handlers = {
     agents: myAgents,
+    workspace: () => openWorkspace(),
     new: () => openChat(),
     collapse: () => {
       document.body.classList.toggle("collapsed");

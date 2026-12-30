@@ -1,3 +1,5 @@
+import { DesktopSession } from "../packages/desktop/index.ts";
+import { revise } from "../packages/agents/changes.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -152,6 +154,35 @@ test("paired devices need separate, single-use links and keep their original his
   await call(pc, "agentLink", code, null, 400);
   assert.equal((await call(phone, "agentLink", code)).id, id);
   await call(third, "agentLink", code, null, 400);
+  const change = { id, revision: 1, modules: ["tools", "tasks", "developer"] };
+  await call(pc, "agentModules", change, null, 403);
+  await call(third, "agentModules", change, id, 403);
+  for (const invalid of [
+    { modules: ["tasks"] },
+    { modules: ["unknown"] },
+    { modules: ["media", "media"] },
+    { id: "other" },
+    { path: "file" },
+  ]) {
+    await call(pc, "agentModules", { ...change, ...invalid }, id, 400);
+  }
+  assert.equal((await call(pc, "snapshot", {}, id)).agent.revision, 1);
+  assert.equal((await call(pc, "agentModules", change, id)).revision, 2);
+  await call(phone, "agentModules", change, id, 409);
+  await call(phone, "mcpList", {}, id, 403);
+  await call(phone, "hours", { start: 1, end: 3 }, id, 403);
+  const updated = await call(phone, "snapshot", {}, id);
+  assert.deepEqual(
+    updated.agent.modules.map((m: { id: string }) => m.id),
+    change.modules,
+  );
+  assert.deepEqual(
+    updated.skills.map((s: { id: string }) => s.id),
+    ["recall", "test-plan"],
+  );
+  assert.equal((await call(phone, "snapshot")).agent.revision, 0);
+  await call(phone, "pause", { paused: true }, id);
+  await call(phone, "pause", { paused: false }, id);
   const withdrawn = await call(pc, "agentInvite", { id });
   reg.revoke(reg.list().find((d) => d.label === "PC")!.id);
   await call(third, "agentLink", withdrawn, null, 400);
@@ -164,5 +195,77 @@ test("paired devices need separate, single-use links and keep their original his
     (await call(phone, "snapshot", {}, id)).models[0].name,
     "studio",
   );
+  assert.equal((await call(phone, "snapshot", {}, id)).agent.revision, 2);
   await call(third, "snapshot", {}, id, 403);
+});
+test("live module edits respect active turns and revoke removed tools across restart", async (t) => {
+  const home = directory();
+  const profiles = new Profiles(home);
+  profiles.create("studio", "developer");
+  const path = join(profiles.directory("studio"), "journal.sqlite");
+  const host = new DesktopSession(path, undefined, "studio");
+  t.after(async () => {
+    await host.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const id = await host.request("create", {}, models[0]);
+  await host.request("permissions", {
+    id,
+    revision: 0,
+    tools: ["create_file"],
+  });
+  const change = { id: "studio", revision: 1, modules: ["media"] };
+  const turn = host.request(
+    "send",
+    { id, text: "test" },
+    {
+      ...models[0],
+      async complete() {
+        return new Promise(() => {});
+      },
+    },
+  );
+  assert.throws(() => host.updateModules(change));
+  const cancelled = assert.rejects(turn, /cancelled/);
+  await host.request("stop");
+  await cancelled;
+  assert.equal(host.updateModules(change).revision, 2);
+  assert.throws(() => profiles.open("studio"), /in use/);
+  await assert.rejects(host.request("policy", { id }), /disabled/);
+  assert.equal(
+    host.updateModules({ ...change, revision: 2, modules: ["tools"] }).revision,
+    3,
+  );
+  assert.deepEqual(
+    ((await host.request("policy", { id })) as { tools: string[] }).tools,
+    [],
+  );
+  assert.equal(profiles.show("studio").revision, 3);
+});
+test("failed module initialization rolls back policy revocation and revision", (t) => {
+  const home = directory();
+  const profiles = new Profiles(home);
+  profiles.create("studio", "developer");
+  const app = profiles.open("studio");
+  t.after(() => {
+    app.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const id = app.chat.create(models[0]);
+  app.permissions.set(id, 0, ["create_file"]);
+  assert.throws(
+    () =>
+      revise(
+        app.journal.db,
+        "studio",
+        1,
+        () => ["media"],
+        () => {
+          throw Error("Setup failed");
+        },
+      ),
+    /Setup failed/,
+  );
+  assert.equal(profiles.show("studio").revision, 1);
+  assert.deepEqual(app.permissions.policy(id).tools, ["create_file"]);
 });

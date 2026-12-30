@@ -275,6 +275,61 @@ try {
   await phone.click("#menu");
   await tap(phone, "Storyboard");
   await phone.locator(".answer").filter({ hasText: "OK Storyboard" }).waitFor();
+  await wizard(pc).getByLabel("Close", { exact: true }).click();
+  const space = async () =>
+    pc.locator("#sidebar").getByText("Workspace", { exact: true }).click();
+  await space();
+  await choose(pc, "Edit widgets");
+  await wizard(pc).getByLabel("Storyboard studio").uncheck();
+  await choose(pc, "Save layout");
+  await wizard(pc).getByText("Workspace", { exact: true }).waitFor();
+  assert.equal(await wizard(pc).getByText("Storyboard studio").count(), 0);
+  await phone.fill("#prompt", "Unsent");
+  await phone.click("#menu");
+  await tap(phone, "Storyboard studio");
+  await wizard(phone)
+    .getByText("Draft a storyboard", { exact: true })
+    .waitFor();
+  await wizard(phone).getByLabel("Close", { exact: true }).click();
+  await choose(pc, "Manage modules");
+  await wizard(pc).getByLabel("Media planning", { exact: true }).uncheck();
+  await wizard(pc).getByLabel("Development review", { exact: true }).check();
+  await wizard(pc).getByLabel("Task execution", { exact: true }).check();
+  await choose(pc, "Review changes");
+  await choose(pc, "Apply changes");
+  await pc
+    .locator("#sidebar")
+    .getByText("Test planner", { exact: true })
+    .waitFor();
+  await phone
+    .locator("#sidebar nav")
+    .getByText("Test planner", { exact: true })
+    .waitFor({ state: "attached" });
+  assert.equal(await phone.inputValue("#prompt"), "Unsent");
+  assert.equal(
+    await phone.locator("#sidebar nav").getByText("Storyboard studio").count(),
+    0,
+  );
+  await phone.locator(".answer").filter({ hasText: "OK Storyboard" }).waitFor();
+  await phone.fill("#prompt", "");
+  await phone.click("#menu");
+  await tap(phone, "Test planner");
+  await choose(phone, "Add test case");
+  await wizard(phone).getByLabel("Feature", { exact: true }).fill("Layout");
+  await wizard(phone).getByLabel("Test input").fill("Narrow screen");
+  await wizard(phone).getByLabel("Expected behavior").fill("Save draft");
+  await choose(phone, "Save note");
+  await wizard(phone).waitFor({ state: "detached" });
+  await space();
+  await wizard(pc)
+    .getByText("1 confirmed note", { exact: true })
+    .first()
+    .waitFor();
+  await wizard(pc).getByLabel("Close", { exact: true }).click();
+  console.log(
+    "Widget preferences stayed local. Module changes synced without losing chat or draft.",
+  );
+  await openAgents(pc);
   await choose(pc, "Personal Assistant");
   await pc
     .locator(".welcome h1")

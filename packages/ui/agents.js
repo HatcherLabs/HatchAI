@@ -11,6 +11,12 @@ const shapes = {
   close: "M6 6l12 12M6 18L18 6",
   plus: "M12 4v16M4 12h16",
   link: "M10 8l3-3a4.25 4.25 0 016 6l-3 3M14 16l-3 3a4.25 4.25 0 01-6-6l3-3M8 16l8-8",
+  tasks: "M9 5h11M9 12h11M9 19h11M2 5l1 1 2-3M2 12l1 1 2-3M2 19l1 1 2-3",
+  tools: "M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-6",
+  issues: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 8v5m0 3v.1",
+  memory: "M12 6Q8 3 3 5v14q5-2 9 1 4-3 9-1V5q-5-2-9 1v14",
+  sliders:
+    "M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0",
   tick: "M4 12l5 5L20 6",
 };
 const copy = {
@@ -41,13 +47,7 @@ function symbol(id) {
   elem.append(icon(id));
   return elem;
 }
-export async function agents({
-  api,
-  current,
-  activate,
-  dirty = false,
-  local = false,
-}) {
+export function openPanel() {
   if (document.getElementById("agentWizard")) return;
   const modal = node("dialog");
   modal.id = "agentWizard";
@@ -55,13 +55,8 @@ export async function agents({
   const error = node("div", "aw-error");
   error.setAttribute("role", "alert");
   document.body.append(modal);
-  let data,
-    locked = false,
-    step = 0,
-    chosen,
-    name = "",
-    model,
-    enabled;
+  let locked = false,
+    step = 0;
   const close = () => {
     if (!locked) modal.close();
   };
@@ -134,6 +129,84 @@ export async function agents({
       modal.removeAttribute("aria-busy");
     }
   }
+
+  return {
+    modal,
+    error,
+    text,
+    click,
+    draw,
+    row,
+    once,
+    setStep: (v) => (step = v),
+    node,
+    icon,
+    symbol,
+  };
+}
+export function moduleChoices(modules, selected, enabled) {
+  const toggles = node("div", "aw-toggles");
+  const inputs = new Map();
+  function mark() {
+    for (const [id, check] of inputs) {
+      check.checked = enabled.has(id);
+      check.disabled = modules.some(
+        (m) => enabled.has(m.id) && m.requires.includes(id),
+      );
+    }
+  }
+  function toggle(id, on) {
+    if (on) {
+      enabled.add(id);
+      for (const dep of modules.find((m) => m.id === id).requires)
+        toggle(dep, true);
+    } else enabled.delete(id);
+  }
+  const sorted = [...modules].sort(
+    (a, b) => Number(selected.includes(b.id)) - Number(selected.includes(a.id)),
+  );
+  for (const m of sorted) {
+    const line = node("label", "aw-toggle"),
+      check = node("input"),
+      words = node("span", "aw-words");
+    check.type = "checkbox";
+    check.setAttribute("aria-label", m.name);
+    inputs.set(m.id, check);
+    check.onchange = () => {
+      toggle(m.id, check.checked);
+      mark();
+    };
+    const detail =
+      m.id === "tasks"
+        ? "Plan and run steps. Requires Native tools."
+        : m.id === "mcp"
+          ? "Requires separate connector setup on the host."
+          : m.id === "personal"
+            ? "Agenda and inbox skills. Accounts need separate setup."
+            : m.description;
+    words.append(node("strong", "", m.name), node("small", "", detail));
+    line.append(words, check);
+    toggles.append(line);
+  }
+  mark();
+
+  return toggles;
+}
+export async function agents({
+  api,
+  current,
+  activate,
+  dirty = false,
+  local = false,
+}) {
+  const panel = openPanel();
+  if (!panel) return;
+  const { modal, error, text, click, draw, row, once, setStep } = panel;
+  let data,
+    chosen,
+    name = "",
+    model,
+    enabled;
   function go(agent) {
     if (agent.id === current) return close();
     const open = () =>
@@ -147,7 +220,7 @@ export async function agents({
         }
       });
     if (!dirty) return open();
-    step = 0;
+    setStep(0);
     draw(
       "Switch agent?",
       list,
@@ -165,12 +238,14 @@ export async function agents({
     label: "Personal Assistant",
   };
   function list() {
-    step = 0;
+    setStep(0);
     const choices = [original, ...data.agents];
     const rows = choices.map((a) => {
       const name =
-        data.templates.find((t) => t.id === a.template)?.name ||
-        "Default profile";
+        a.id === "default"
+          ? "Default profile"
+          : "Template · " +
+            data.templates.find((t) => t.id === a.template)?.name;
       const duplicate = choices.some(
         (b) => a.id !== b.id && b.label.toLowerCase() === a.label.toLowerCase(),
       );
@@ -271,7 +346,7 @@ export async function agents({
     );
   }
   async function done(agent, title) {
-    step = 0;
+    setStep(0);
     data.agents = [...data.agents.filter((a) => a.id !== agent.id), agent];
     draw(
       title,
@@ -281,7 +356,7 @@ export async function agents({
     );
   }
   function pick() {
-    step = 1;
+    setStep(1);
     draw("Choose a specialty", list, [
       text("Pick a starting point. You can adjust the modules next."),
       ...data.templates.map((t) =>
@@ -302,7 +377,7 @@ export async function agents({
     ]);
   }
   function setup() {
-    step = 2;
+    setStep(2);
     const input = node("input", "aw-field");
     input.placeholder = "e.g. Nova";
     input.value = name;
@@ -322,52 +397,7 @@ export async function agents({
       l.append(field);
       return l;
     };
-    const toggles = node("div", "aw-toggles");
-    const inputs = new Map();
-    function mark() {
-      for (const [id, check] of inputs) {
-        check.checked = enabled.has(id);
-        check.disabled = data.modules.some(
-          (m) => enabled.has(m.id) && m.requires.includes(id),
-        );
-      }
-    }
-    function toggle(id, on) {
-      if (on) {
-        enabled.add(id);
-        for (const dep of data.modules.find((m) => m.id === id).requires)
-          toggle(dep, true);
-      } else enabled.delete(id);
-    }
-    const sorted = [...data.modules].sort(
-      (a, b) =>
-        Number(chosen.modules.includes(b.id)) -
-        Number(chosen.modules.includes(a.id)),
-    );
-    for (const m of sorted) {
-      const line = node("label", "aw-toggle"),
-        check = node("input"),
-        words = node("span", "aw-words");
-      check.type = "checkbox";
-      check.setAttribute("aria-label", m.name);
-      inputs.set(m.id, check);
-      check.onchange = () => {
-        toggle(m.id, check.checked);
-        mark();
-      };
-      const detail =
-        m.id === "tasks"
-          ? "Plan and run steps. Requires Native tools."
-          : m.id === "mcp"
-            ? "Requires separate connector setup on the host."
-            : m.id === "personal"
-              ? "Agenda and inbox skills. Accounts need separate setup."
-              : m.description;
-      words.append(node("strong", "", m.name), node("small", "", detail));
-      line.append(words, check);
-      toggles.append(line);
-    }
-    mark();
+    const toggles = moduleChoices(data.modules, chosen.modules, enabled);
     draw(
       "Set up your agent",
       pick,
@@ -404,7 +434,7 @@ export async function agents({
     );
   }
   function review() {
-    step = 3;
+    setStep(3);
     const selected = data.models.find((m) => m.key === model);
     const summary = node("dl", "aw-summary");
     for (const [term, value] of [

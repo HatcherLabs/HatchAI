@@ -21,6 +21,32 @@ On the device that already has the agent open, choose **My agents → Link this 
 
 Links belong to a device enrollment. After logout, expiry or revocation, pair again and request a new link. If no linked device remains, the host operator can find the ID with `node packages/cli/index.ts agent list --home PATH` using the server home. Run `node server/start.mjs agent-code ID` with that same `HATCH_SERVER_HOME` and no `HATCH_AGENT`. Share the temporary code privately. Revoking a device blocks access to all its agents and invalidates codes it issued.
 
+## Customize the workspace
+
+On a connected Windows or Android client, open **Workspace** from the menu. Standalone Windows includes it from 0.6.0. Chat remains the starting screen. The dashboard uses the current agent’s data and enabled modules.
+
+| Module | What you can do |
+| --- | --- |
+| Media planning | Open Storyboard studio, save a creative brief and select it for the storyboard skill |
+| Solana research | Save a public activity record and compare selected records. Keep private keys and recovery phrases out of notes |
+| Development review | Save a test case and use it to prepare a test plan |
+| Personal briefing | Check connected sources, review the day and prepare a plan |
+| Task execution and Native tools | Check the queue and review proposed actions |
+| Issue triage | View responsibilities imported on the host |
+| MCP | Review configured tools on a connected host |
+
+Saving a form writes a note to this agent’s memory. Review the selected notes before running a skill. The dashboard does not render media, read a live blockchain or execute test code.
+
+**Edit widgets** changes visibility on this device for the current agent. Hiding a specialty also removes its shortcut. You can still find the skill in Skills. Layout choices stay in local storage and do not change permissions.
+
+**Manage modules** changes the capabilities of a wizard-created agent across its linked devices. Any device linked to that agent can review and apply changes. Finish active work first. The review shows additions, removals and any effects on pending work or grants. Changes are applied together. If another device changed the same profile, reopen Workspace to review the current configuration. Your notes, chat history and original template remain available.
+
+The default assistant and dedicated CLI profiles allow widget customization. Their module configuration stays under host control. Enabling Personal briefing or MCP on a wizard agent does not give it the default profile’s connectors.
+
+### Contribute an interface
+
+The shared [workspace registry](../packages/ui/workspace.js) maps reviewed module IDs to dashboard summaries, screens and actions. Add a contribution alongside the engine module and wire new actions through the Windows and mobile clients. Read state from the active agent snapshot. Keep authorization in the host and never load scripts or markup from a profile. Check the disabled state, edits on two devices and the standalone app with `npm run test:server` and `npm --prefix desktop test`.
+
 ## Try two agents offline
 
 Use Node.js 24.12 or later from the repository root. No account or model is needed for these steps.
@@ -58,7 +84,7 @@ node packages/cli/index.ts module disable nova tools 3
 
 Use the current revision printed by `agent show`. Enabling tasks adds its tools dependency. Disabling a dependency requires removing its dependents first. Removing tasks leaves tools available until explicitly disabled. No module is fetched or installed from the internet.
 
-Stop the named runtime before changing modules. One runtime can hold a named profile at a time. Different agents can run simultaneously. On disable, tasks and responsibilities pause, tool approvals and policies are revoked, and corresponding connector permissions or feeds are turned off. Disabling a specialty removes its instructions and skill. Existing notes and chat history are retained. Start a new thread to exclude previous conversation context.
+Stop the named runtime before changing modules through the CLI. One runtime can hold a named profile at a time. Different agents can run simultaneously. On disable, tasks and responsibilities pause, tool approvals and policies are revoked, and corresponding connector permissions or feeds are turned off. Disabling a specialty removes its instructions and skill. Existing notes and chat history are retained. Start a new thread to exclude previous conversation context.
 
 ## Storage and models
 

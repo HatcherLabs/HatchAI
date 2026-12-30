@@ -101,6 +101,33 @@ async function run() {
     await pick("Create agent");
     await w.locator("#start h1").filter({ hasText: "Nova" }).waitFor();
     assert.equal(await w.locator('[data-act="plan"]').isVisible(), false);
+    await action("workspace");
+    await pick("Storyboard studio");
+    await aw.getByText("Draft a storyboard", { exact: true }).waitFor();
+    await pick("New creative brief");
+    await aw.getByLabel("Audience").fill("Developers");
+    await aw.getByLabel("Duration").fill("15 seconds");
+    await aw.getByLabel("Story and goal").fill("Use a workspace");
+    await pick("Save note");
+    await aw.waitFor({ state: "detached" });
+    await action("workspace");
+    await aw
+      .locator('[data-module="media"]')
+      .getByText("1 confirmed note", { exact: true })
+      .waitFor();
+    await pick("Manage modules");
+    await tasks.check();
+    await pick("Review changes");
+    await pick("Apply changes");
+    await w.locator('[data-act="plan"]').waitFor();
+    await action("workspace");
+    await pick("Task queue");
+    await pick("Open tasks");
+    await w.locator("#page h1").filter({ hasText: "Tasks" }).waitFor();
+    await action("new");
+    console.log(
+      "Workspace enabled tasks and tools and opened the task screen.",
+    );
     await send("Nova only");
     await w.locator(".answer strong").first().waitFor();
     await action("agents");

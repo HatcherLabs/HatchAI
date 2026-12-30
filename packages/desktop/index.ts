@@ -50,6 +50,17 @@ export class DesktopSession {
   get busy() {
     return !!this.active;
   }
+  updateModules(p: Fields) {
+    if (
+      this.busy ||
+      !this.profile ||
+      p.id !== this.profile.id ||
+      Object.keys(p).some((k) => !["id", "revision", "modules"].includes(k))
+    )
+      throw Error("Unavailable agent");
+    this.app.configureModules(revision(p.revision), p.modules);
+    return describe(this.profile);
+  }
   get paused() {
     return this.app.journal.paused;
   }
@@ -199,7 +210,7 @@ export class DesktopSession {
       }
       case "pause": {
         if (typeof p.paused !== "boolean") throw Error("Invalid state");
-        if (p.paused) a.mcp.interrupt();
+        if (p.paused && this.has("mcp")) a.mcp.interrupt();
         if (p.paused && this.runningSkill) this.active?.abort();
         return a.journal.pause(p.paused);
       }

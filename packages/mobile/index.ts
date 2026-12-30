@@ -42,6 +42,7 @@ const files = new Map([
   ["/", "text/html"],
   ["/skill-editor.js", "text/javascript"],
   ["/steps.js", "text/javascript"],
+  ["/workspace.js", "text/javascript"],
   ["/agents.js", "text/javascript"],
   ["/agents.css", "text/css"],
   ["/app.js", "text/javascript"],
@@ -203,8 +204,9 @@ export async function mobile(config: Config) {
           prepare();
         })
         .catch(() => console.warn("Briefing unavailable"));
-    if (personalFeeds) void check();
-    const timer = personalFeeds ? setInterval(check, 300000) : undefined;
+    if (personalFeeds && !child) void check();
+    const timer =
+      personalFeeds && !child ? setInterval(check, 300000) : undefined;
 
     async function handle({
       req,
@@ -220,7 +222,7 @@ export async function mobile(config: Config) {
       if (typeof op !== "string") return json(null, 400);
       if (
         (op.startsWith("mcp") && !host.has("mcp")) ||
-        (!personalFeeds &&
+        (!host.has("personal") &&
           [
             "source",
             "draft",
@@ -241,6 +243,14 @@ export async function mobile(config: Config) {
             p.tools === true))
       )
         return json(null, 403);
+      if (op === "agentModules") {
+        if (!child) return json(null, 403);
+        if (active || host.busy || p.revision !== host.profile?.revision)
+          return json(null, 409);
+        const result = host.updateModules(p);
+        polls++;
+        return json(result);
+      }
       if (op === "diagnostics") {
         evaluation ??= (await evaluateAlerts()).summary;
         if (!valid(auth, scope)) return json(null, 401);
@@ -558,6 +568,7 @@ export async function mobile(config: Config) {
           [
             "/steps.js",
             "/skill-editor.js",
+            "/workspace.js",
             "/agents.js",
             "/agents.css",
           ].includes(path)

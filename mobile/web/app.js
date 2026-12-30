@@ -1,5 +1,6 @@
 import { skillEditor } from "./skill-editor.js";
 import { agents } from "./agents.js";
+import { workspace, shortcuts } from "./workspace.js";
 let activeAgent = sessionStorage.getItem("hatchAgent") || null,
   agentEpoch = 0;
 import { describeStep, outcome } from "./steps.js";
@@ -10,6 +11,7 @@ const $ = (q) => document.querySelector(q),
   panel = $("#body"),
   send = $("#send");
 const paths = {
+  workspace: "M3 3h7v10H3zM14 3h7v6h-7zM14 13h7v8h-7zM3 17h7v4H3z",
   agents:
     "M12 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2M3 4v5M.5 6.5h5",
   menu: "M3 7h18M3 16h12",
@@ -277,9 +279,50 @@ function myAgents() {
     },
   });
 }
+function rebuildNavigation() {
+  $("#sidebar").hidden = true;
+  $("#sidebar nav").replaceChildren();
+  if (
+    (mode === "tools" && !hasModule("tools")) ||
+    (mode === "plan" && !hasModule("tasks"))
+  )
+    mode = "";
+}
+async function openWorkspace(screen) {
+  if (busy || requesting) return;
+  close();
+  await refresh();
+  workspace({
+    state,
+    api,
+    screen,
+    editable: !!activeAgent && state.workspace,
+    actions: {
+      memory,
+      tasks,
+      approvals,
+      skills: skillMenu,
+      skill: chooseSkill,
+      briefing: inbox,
+      mcp: mcpMenu,
+      sources,
+    },
+    refresh: async (changed) => {
+      if (changed) state = await api("snapshot");
+      rebuildNavigation();
+      update();
+      if (!thread) renderTurns([]);
+      else if (changed) await reloadTurns();
+    },
+  });
+}
 function navigation() {
   return [
     state.workspace && btn("My agents", myAgents, "agents"),
+    btn("Workspace", () => openWorkspace(), "workspace"),
+    ...shortcuts(state).map((w) =>
+      btn(w.name, () => openWorkspace(w.id), "spark"),
+    ),
     hasModule("personal") && btn("Daily briefing", inbox, "mail"),
     btn("Skills", skillMenu, "spark"),
     hasModule("tasks") && btn("Tasks", tasks, "plan"),
@@ -377,7 +420,12 @@ function update() {
   }
 }
 async function refresh() {
+  const previous = state?.agent.revision;
   state = await api("snapshot");
+  if (previous !== undefined && previous !== state.agent.revision) {
+    rebuildNavigation();
+    if (!thread) renderTurns([]);
+  }
   update();
 }
 async function boot() {
@@ -596,10 +644,11 @@ function renderTurns(turns) {
     logo.alt = "";
     if (state.agent.revision) {
       for (const skill of state.skills.filter((s) =>
-        ["solana-activity", "storyboard", "test-plan"].includes(s.id),
+        shortcuts(state).some((w) => w.skill === s.id),
       ))
         actions.append(btn(skill.name, () => chooseSkill(skill), "spark"));
       actions.append(
+        btn("Workspace", () => openWorkspace(), "workspace"),
         btn("Explore skills", skillMenu, "spark"),
         btn("View memory", memory, "chat"),
       );
@@ -629,7 +678,16 @@ function renderTurns(turns) {
       area.append(
         el(
           "small",
-          state.agentLabel ? state.agent.name : "Agent · " + state.agent.id,
+          state.agentLabel
+            ? state.agent.revision === 1
+              ? state.agent.name
+              : state.agent.modules
+                  .filter((m) =>
+                    ["personal", "media", "solana", "developer"].includes(m.id),
+                  )
+                  .map((m) => m.name)
+                  .join(" · ") || "Custom agent"
+            : "Agent · " + state.agent.id,
         ),
       );
     area.append(actions);
@@ -2050,7 +2108,8 @@ function agentDetails() {
     "Agent profile",
     [
       box(
-        agent.name +
+        (state.agentLabel ? "Template · " : "") +
+          agent.name +
           "\n" +
           (agent.revision
             ? agent.id + " · Revision " + agent.revision
@@ -2065,9 +2124,11 @@ function agentDetails() {
           : "No optional modules enabled.",
       ),
       ...agent.modules.map((m) => box(m.name + "\n" + m.description)),
-      note(
-        "Enabling a module does not grant account access. Manage modules on the host.",
-      ),
+      activeAgent
+        ? btn("Workspace", () => openWorkspace(), "workspace")
+        : note(
+            "Enabling a module does not grant account access. Manage modules on the host.",
+          ),
     ],
     settings,
   );
@@ -2219,6 +2280,14 @@ async function sync() {
       }
     }
     state = next;
+    if (previous.agent.revision !== next.agent.revision) {
+      close();
+      panel.replaceChildren();
+      document.getElementById("agentWizard")?.close();
+      rebuildNavigation();
+      if (!id) renderTurns([]);
+      toast("Agent modules updated.");
+    }
     const { contextTurn, pendingNote } = sheet.dataset;
     if (
       sheet.open &&

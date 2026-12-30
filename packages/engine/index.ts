@@ -1,3 +1,4 @@
+import { revise } from "../agents/changes.ts";
 import { MCP } from "../mcp/index.ts";
 import { Skills } from "../skills/index.ts";
 import { Tasks } from "../sqlite/tasks.ts";
@@ -16,40 +17,70 @@ import { Conversations } from "../sqlite/conversations.ts";
 // Local application boundary. A host supplies a private SQLite path per agent.
 // The host supplies the model and transport explicitly.
 export class HatchEngine {
-  readonly profile?: Profile;
+  private services: ReturnType<HatchEngine["bind"]>;
+  get profile() {
+    return this.services.profile;
+  }
   private lock?: ReturnType<typeof lease>;
-  private connectors?: MCP;
+
   get mcp() {
     requireModule(this.profile, "mcp");
-    return this.connectors!;
+    return this.services.connectors!;
   }
   readonly journal: Journal;
-  private contracts?: Responsibilities;
+
   get responsibilities() {
     requireModule(this.profile, "issues");
-    return this.contracts!;
+    return this.services.contracts!;
   }
-  readonly chat: Conversations;
-  private work?: Tasks;
+  get chat() {
+    return this.services.chat;
+  }
   get tasks() {
     requireModule(this.profile, "tasks");
-    return this.work!;
+    return this.services.work!;
   }
-  readonly skills: Skills;
+  get skills() {
+    return this.services.skills;
+  }
+  private clock: () => Date;
+  private bind(profile?: Profile) {
+    const clock = this.clock,
+      j = this.journal;
+    const contracts = enabled(profile, "issues")
+      ? new Responsibilities(j, clock)
+      : undefined;
+    return {
+      profile,
+      contracts,
+      connectors: enabled(profile, "mcp") ? new MCP(j) : undefined,
+      chat: new Conversations(j, clock, profile),
+      skills: new Skills(j, clock, profile),
+      work: enabled(profile, "tasks")
+        ? new Tasks(j, contracts, clock)
+        : undefined,
+    };
+  }
+  // Only for idle wizard profiles with no externally registered connectors.
+  configureModules(revision: number, selected: unknown) {
+    if (!this.lock || !this.profile) throw Error("Named profile required");
+    const previous = this.services;
+    this.services = revise(
+      this.journal.db,
+      this.profile.id,
+      revision,
+      () => selected,
+      (p) => this.bind(p),
+    );
+    previous.connectors?.close();
+  }
+
   constructor(path: string, clock = () => new Date(), expected?: string) {
     this.journal = new Journal(path, clock);
     try {
-      if (readProfile(this.journal.db, expected)) {
-        this.lock = lease(path);
-        this.profile = readProfile(this.journal.db, expected);
-      }
-      if (enabled(this.profile, "issues"))
-        this.contracts = new Responsibilities(this.journal, clock);
-      if (enabled(this.profile, "mcp")) this.connectors = new MCP(this.journal);
-      this.chat = new Conversations(this.journal, clock, this.profile);
-      this.skills = new Skills(this.journal, clock, this.profile);
-      if (enabled(this.profile, "tasks"))
-        this.work = new Tasks(this.journal, this.contracts, clock);
+      this.clock = clock;
+      if (readProfile(this.journal.db, expected)) this.lock = lease(path);
+      this.services = this.bind(readProfile(this.journal.db, expected));
     } catch (error) {
       this.close();
       throw error;
@@ -77,7 +108,7 @@ export class HatchEngine {
       : this.responsibilities.run(responsibility, input, executor, signal);
   }
   close() {
-    this.connectors?.close();
+    this.services?.connectors?.close();
     this.journal.close();
     this.lock?.close();
   }

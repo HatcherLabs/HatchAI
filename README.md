@@ -8,6 +8,8 @@ HatchAI is a local-first personal AI assistant for Windows, Android and the CLI.
 
 On Windows or Android, open **My agents → Create agent**. Pick Personal Assistant, Solana Analyst, Media Creator, Developer or Custom. Choose a name, a configured model and the modules you need. Each agent starts with its own journal, memory and permissions.
 
+Open [Workspace](docs/agents.md#customize-the-workspace) to customize widgets, change modules or jump into a specialty. Try saving a creative brief in Storyboard studio and selecting it to draft a shot list.
+
 Use the [Personal Server](docs/agents.md#create-and-switch-agents) to link an agent to another paired device. Windows also supports local agents. To try a media profile offline from the CLI, use Node.js 24.12 or later.
 
 ~~~sh
