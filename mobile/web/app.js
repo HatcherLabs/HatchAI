@@ -1801,6 +1801,118 @@ function theme(dark) {
     ? "#191a1e"
     : "#ffffff";
 }
+async function diagnostics() {
+  const {
+    operations,
+    uptimeSeconds,
+    paused,
+    busy: working,
+    backup,
+    evaluation: e,
+  } = await api("diagnostics");
+  if (
+    !sheet.open ||
+    ($("h2").textContent !== "Settings" &&
+      $("h2").textContent !== "Diagnostics")
+  )
+    return;
+  const state = paused ? "Paused" : working ? "Working" : "Online";
+  const names = {
+    chat: "Chat",
+    work: "Tasks & skills",
+    mcp: "MCP",
+    sources: "Sources",
+    drafts: "Drafts",
+  };
+  const health = el("section", null, "reliability");
+  const status = {
+    verified: "Restore verified",
+    failed: "Backup check failed",
+    stale: "Backup check overdue",
+    unverified: "No scheduled check yet",
+  };
+  health.dataset.health = backup.state;
+  health.append(el("strong", status[backup.state]));
+  if (backup.verified)
+    health.append(
+      el(
+        "small",
+        "Last successful drill · " +
+          new Date(backup.verified).toLocaleString("en-US"),
+      ),
+    );
+  if (backup.state === "failed")
+    health.append(el("small", "Check the backup service on the host."));
+  if (backup.state === "unverified")
+    health.append(el("small", "This host has no scheduled backup report."));
+  if (backup.state === "verified")
+    health.append(
+      el(
+        "small",
+        "Isolated profile · " + backup.durationMs + " ms for backup and checks",
+      ),
+    );
+  const table = el("table", null, "reliability-table");
+  const header = table.createTHead().insertRow();
+  for (const label of ["Activity", "Total", "Failed", "Recovered", "P95"])
+    header.append(el("th", label));
+  const body = table.createTBody();
+  for (const r of operations) {
+    const tr = body.insertRow();
+    tr.append(el("th", names[r.group]));
+    for (const n of [
+      r.total,
+      r.failed,
+      r.recovered,
+      r.p95Ms === null
+        ? "—"
+        : r.p95Ms >= 1000
+          ? (r.p95Ms / 1000).toFixed(1) + "s"
+          : r.p95Ms + "ms",
+    ])
+      tr.append(el("td", String(n)));
+  }
+  const evaluation = el("section", null, "reliability");
+  evaluation.append(
+    el("strong", "Alert evaluation · " + e.cases + " examples"),
+    el(
+      "small",
+      e.useful +
+        " useful · " +
+        e.unnecessary +
+        " unnecessary · " +
+        e.missed +
+        " missed · " +
+        e.quiet +
+        " correctly quiet",
+    ),
+    el("small", "Precision " + e.precision + "% · Recall " + e.recall + "%"),
+  );
+  show(
+    "Diagnostics",
+    [
+      note(
+        state +
+          " · Host uptime " +
+          Math.floor(uptimeSeconds / 3600) +
+          "h " +
+          Math.floor((uptimeSeconds % 3600) / 60) +
+          "m",
+      ),
+      health,
+      table,
+      note(
+        "Since startup. Failures include interruptions. Recovered reads succeeded after a retry. P95 is the 95th percentile of the last 100 durations per row.",
+      ),
+      evaluation,
+      note(
+        "These examples use synthetic data. Your inbox and calendar are excluded.",
+      ),
+      btn("Refresh", diagnostics),
+    ],
+    settings,
+  );
+}
 function settings() {
   const hour = (key, label) => {
     const s = el("select");
@@ -1815,6 +1927,7 @@ function settings() {
     row = el("div", null, "row");
   row.append(start, "–", end);
   show("Settings", [
+    btn("Diagnostics", diagnostics, "shield"),
     state.server &&
       box(
         "Personal Server · " +

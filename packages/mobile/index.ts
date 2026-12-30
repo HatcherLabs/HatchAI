@@ -13,6 +13,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DesktopSession } from "../desktop/index.ts";
 import type { Model } from "../engine/index.ts";
+import { Metrics } from "../server/metrics.ts";
+import { backupHealth } from "../server/backup.ts";
+import { evaluateAlerts } from "./evaluation.ts";
 import { Briefing } from "./briefing.ts";
 import type { Source } from "./sources.ts";
 
@@ -21,6 +24,7 @@ type Config = {
   mcp?: Connector[];
   routing?: Partial<Record<Role, string>>;
   assets: string;
+  backupHome?: string;
   models: Model[];
   sources?: Source[];
   origin?: string;
@@ -118,6 +122,9 @@ export async function mobile(config: Config) {
     for (const { id, running } of threads)
       if (running) await host.request("recover", { id, turn: running });
   }
+  const metrics = new Metrics();
+  let evaluation:
+    Awaited<ReturnType<typeof evaluateAlerts>>["summary"] | undefined;
   const briefing = new Briefing(
     config.path,
     config.sources ?? [],
@@ -126,6 +133,7 @@ export async function mobile(config: Config) {
     undefined,
     config.registry ? config.models[routes.draft] : undefined,
     host.mcp.reads,
+    metrics,
   );
   const personal = config.registry
     ? new Registry(config.registry, now)
@@ -279,6 +287,19 @@ export async function mobile(config: Config) {
       const auth = req.headers.authorization;
       const device = personal?.identify(scope, auth);
       if (personal ? !device : !valid(auth, scope)) return json(null, 401);
+      if (op === "diagnostics") {
+        evaluation ??= (await evaluateAlerts()).summary;
+        if (!valid(auth, scope)) return json(null, 401);
+        return json({
+          ...metrics.snapshot(),
+          paused: host.paused,
+          busy: !!active || host.busy,
+          backup: config.backupHome
+            ? backupHealth(config.backupHome, now())
+            : { state: "unverified" },
+          evaluation,
+        });
+      }
       if (op === "sync" && personal) return json({ revision: revision() });
       if (op === "logout") {
         if (device) personal!.revoke(device.id);
@@ -339,6 +360,7 @@ export async function mobile(config: Config) {
           }
         }, 200);
         res.once("close", abort);
+        const record = metrics.begin(op === "draft" ? "drafts" : "mcp");
         try {
           const result =
             op === "draft"
@@ -359,8 +381,11 @@ export async function mobile(config: Config) {
                       ? { question: p.question, model: selected }
                       : undefined,
                   );
-          return authorized() ? json(result) : json(null, 401);
+          const allowed = authorized();
+          record(allowed, typeof result === "object" && !!result.retries);
+          return allowed ? json(result) : json(null, 401);
         } finally {
+          record(false);
           clearInterval(guard);
           res.off("close", abort);
           if (analyzing) {
@@ -436,10 +461,13 @@ export async function mobile(config: Config) {
             void host.request("stop");
         };
         res.on("close", abortSkill);
+        const record = metrics.begin("work");
         try {
           const result = await host.request(op, p, selected);
+          record(true);
           return valid(auth, scope) ? json(result) : json(null, 401);
         } finally {
+          record(false);
           res.off("close", abortSkill);
           activeScope = "";
           active = undefined;
@@ -449,6 +477,7 @@ export async function mobile(config: Config) {
         if (!res.writableEnded) void host.request("stop");
       };
       res.on("close", cancel);
+      const record = metrics.begin("chat");
       res.writeHead(200, {
         "Content-Type": "application/x-ndjson",
         "X-Accel-Buffering": "no",
@@ -461,10 +490,12 @@ export async function mobile(config: Config) {
           }
           res.write(JSON.stringify(event) + "\n");
         });
+        record(true);
         res.end('{"type":"complete"}\n');
       } catch {
         res.end('{"type":"error"}\n');
       } finally {
+        record(false);
         res.off("close", cancel);
         active = undefined;
       }

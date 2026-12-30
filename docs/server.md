@@ -62,9 +62,11 @@ Use the same service user and home for list, revoke and backup. Health reports o
 
 ## Back up and restore
 
-Run `node server/start.mjs backup /private/new-directory` with the correct home. This creates a new directory, takes an online SQLite backup, removes legacy device grants and MCP tool permissions and verifies the copy. Treat the plaintext journal as private. It contains conversations, memory, source preferences and action state. Store encrypted backups separately. Keep configuration, credentials, the access registry and any external files separate.
+Open **Settings → Diagnostics** to check the latest automated restore drill. [Operational reliability](reliability.md) covers the daily timer, seven-snapshot retention, failure handling and offline alert evaluation.
 
-To restore, stop the service, preserve the current home for rollback and use a fresh private home containing only the backed-up `journal.sqlite`. Review source settings and pending actions before reconnecting providers. Restore the model configuration separately, start the service and pair devices again. Avoid running two copies of a profile. Check external effects before resuming tasks from an older backup.
+Run `node server/start.mjs backup /private/new-directory` with the correct home. This creates a new directory, takes an online SQLite backup, removes device and MCP grants and verifies a paused copy in an isolated profile. Treat the plaintext journal as private. It contains conversations, memory, source preferences and action state. Store encrypted backups separately. Keep configuration, credentials, the access registry and any external files separate.
+
+To restore, stop the service, preserve the current home for rollback and use a fresh private home containing only the backed-up `journal.sqlite`. Reapply any deletions made since the backup. Review source settings, custom skills and pending actions before reconnecting providers. Current backups start paused with feeds disabled and open approvals revoked. Restore the model configuration separately, start the service and pair devices again. Avoid running two copies of a profile. Check external effects before resuming tasks from an older backup.
 
 ## Verify
 

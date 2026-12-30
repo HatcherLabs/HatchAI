@@ -1,0 +1,11 @@
+[Unit]
+Description=Verify a HatchAI backup each day
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 UTC
+Persistent=true
+AccuracySec=1min
+Unit=hatchai-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -1,7 +1,14 @@
 import { privateListener } from "../packages/server/listener.ts";
 import { mkdirSync, existsSync, readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
-import { DatabaseSync, backup } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
+import {
+  snapshot,
+  maintain,
+  drill,
+  backupHealth,
+} from "../packages/server/backup.ts";
+import { evaluateAlerts } from "../packages/mobile/evaluation.ts";
 import { mobile } from "../packages/mobile/index.ts";
 import { Registry } from "../packages/server/access.ts";
 import { configuration } from "../mobile/config.mjs";
@@ -41,6 +48,7 @@ if (command === "serve") {
     ...config,
     path,
     registry,
+    backupHome: home,
     assets: resolve(import.meta.dirname, "../mobile/web"),
     port,
     origin,
@@ -56,27 +64,22 @@ if (command === "serve") {
   }
   for (const evt of ["SIGINT", "SIGTERM"]) process.on(evt, close);
 } else if (command === "backup" && args.length === 1) {
-  const dest = resolve(args[0]);
-  const source = new DatabaseSync(path, { readOnly: true });
+  await snapshot(home, args[0]);
+  console.log("Journal verified", resolve(args[0], "journal.sqlite"));
+} else if (command === "verify-backup" && args.length === 1) {
+  drill(args[0]);
+  console.log("Restore drill passed in an isolated profile");
+} else if (command === "maintain" && args.length === 1) {
   try {
-    mkdirSync(dest, { mode: 0o700 });
-    const file = join(dest, "journal.sqlite");
-    await backup(source, file);
-    const copy = new DatabaseSync(file);
-    try {
-      // Exclude legacy grants too, even if an operator imported a mobile profile.
-      copy.exec(
-        "PRAGMA secure_delete=ON; DROP TABLE IF EXISTS mobile_grants; DROP TABLE IF EXISTS local_replies; DROP TABLE IF EXISTS mcp_permissions; VACUUM",
-      );
-      if (copy.prepare("PRAGMA quick_check").get().quick_check !== "ok")
-        throw Error("Backup failed verification");
-    } finally {
-      copy.close();
-    }
-    console.log("Journal verified", file);
-  } finally {
-    source.close();
+    console.log(JSON.stringify(await maintain(home, resolve(args[0]))));
+  } catch {
+    console.error("Backup or restore verification failed");
+    process.exitCode = 1;
   }
+} else if (command === "status" && args.length === 0) {
+  console.log(JSON.stringify(backupHealth(home)));
+} else if (command === "evaluate" && args.length === 0) {
+  console.log(JSON.stringify(await evaluateAlerts(), null, 2));
 } else if (["pair", "list", "revoke"].includes(command)) {
   if (!existsSync(registry))
     throw Error("Start the server with this HATCH_SERVER_HOME first");
@@ -97,7 +100,7 @@ if (command === "serve") {
   }
 } else {
   console.error(
-    "node server/start.mjs [serve | pair NAME | list | revoke ID | backup NEW_DIRECTORY]",
+    "node server/start.mjs [serve | pair NAME | list | revoke ID | backup NEW_DIRECTORY | verify-backup DIRECTORY | maintain PRIVATE_ROOT | status | evaluate]",
   );
   process.exitCode = 1;
 }

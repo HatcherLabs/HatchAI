@@ -73,6 +73,14 @@ export function assess(
     /\b(urgent|deadline|today|asap|azi|astăzi|astazi|termen)\b/iu.test(
       row.subject + " " + row.text,
     );
+  if (
+    !question &&
+    !deadline &&
+    !row.important &&
+    !row.subject.includes("?") &&
+    /\bno (?:action|reply|response) (?:needed|required)\b/i.test(row.text)
+  )
+    return digest("No action requested");
   const waiting =
     age !== undefined && age >= 24 * hour && row.direction === "incoming";
   const reason = waiting

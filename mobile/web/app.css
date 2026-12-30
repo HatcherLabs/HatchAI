@@ -532,6 +532,43 @@ dialog > div.row {
   overflow: auto;
 }
 
+.reliability {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.reliability[data-health="verified"] {
+  background: var(--hint);
+  color: var(--mint);
+}
+.reliability[data-health="failed"] strong,
+.reliability[data-health="stale"] strong {
+  color: var(--danger);
+}
+.reliability small {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.reliability-table {
+  width: 100%;
+  font-size: clamp(11px, 3vw, 14px);
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.reliability-table th,
+.reliability-table td {
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 2px;
+}
+.reliability-table th:first-child {
+  text-align: left;
+}
+.reliability-table thead {
+  color: var(--muted);
+}
 .skill-field {
   display: grid;
   gap: 6px;

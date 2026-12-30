@@ -167,6 +167,10 @@ try {
   assert.match(await phone.locator("#body .evidence").innerText(), /UTC/);
   const dest = join(root, "backup");
   cli("backup", dest);
+  cli("verify-backup", dest);
+  const daily = join(root, "daily");
+  cli("maintain", daily);
+  assert.equal(JSON.parse(cli("status")).state, "verified");
   assert.deepEqual(readdirSync(dest), ["journal.sqlite"]);
   const db = new DatabaseSync(join(dest, "journal.sqlite"), { readOnly: true });
   try {
@@ -305,6 +309,9 @@ try {
     .getByText("From PC")
     .waitFor({ timeout: 8000 });
   await resumed.getByText("Settings", { exact: true }).click();
+  await resumed.getByText("Diagnostics", { exact: true }).click();
+  await resumed.getByText("No scheduled check yet", { exact: true }).waitFor();
+  await resumed.click("#back");
   await resumed.getByText("Disconnect device", { exact: true }).click();
   await resumed.waitForSelector("#code");
   assert.equal((await context.cookies()).length, 0);

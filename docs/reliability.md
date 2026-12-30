@@ -1,0 +1,60 @@
+# Operational reliability
+
+Open **Settings → Diagnostics** on a paired Android, browser or Windows client. **Refresh** requests a new report. The host checks owner access. The public health route still returns only service availability.
+
+## Understand the report
+
+- **Host** shows uptime and whether the profile is paused or processing foreground work. A reachable host does not guarantee that its model or connectors are available.
+- **Restore verified** records the last successful scheduled drill. Checks older than 36 hours appear overdue. Failed checks retain the last successful time. A host without a readable report shows no scheduled check.
+- **Activity** counts completed operations since startup. Failures include interruptions. Recovery means that a source or MCP operation succeeded after a transient read retry. P95 uses the latest 100 durations per row, including errors and time spent waiting for a slot. With few samples, this may be the slowest observed request.
+- **Alert evaluation** runs the briefing policy against labeled synthetic messages and events. Precision is the share of alerts labeled useful. Recall is the share of expected alerts surfaced. A missed alert can still appear in the briefing. Results describe the fixtures only.
+
+The host keeps operation counters and a bounded list of durations in memory. It does not collect prompts, raw errors, model names, addresses, identifiers or message contents for this report. Only backup status and timing persist in `backup-status.json`. Restarting the service resets runtime counters.
+
+Run the evaluation without a model, Google account or network. The CLI prints each synthetic case including its expected and observed alert decision.
+
+~~~sh
+node server/start.mjs evaluate
+node --test test/reliability.test.ts
+~~~
+
+[The fixture set](../packages/mobile/evaluation.ts) runs isolated briefing rounds with the real daily cap. The three-way priority test expects three useful alerts. The two-slot policy suppresses one. Review individual cases before changing a label or the limit.
+
+## Daily backups
+
+The Personal Server needs a private writable backup directory separate from its journal. The [service](../server/hatchai-backup.service) and [timer](../server/hatchai-backup.timer) use a release layout with code at `/opt/hatchai/current`, Node at `/opt/hatchai/bin/node` and the live profile at `/var/lib/hatchai`. Adjust those paths for your installation. For a flat checkout the corresponding paths may be `/opt/hatchai` and `/usr/bin/node`.
+
+After the server has initialized the profile, install the units from the checkout. The backup worker runs under the service account without network access or model credentials.
+
+~~~sh
+sudo install -d -o hatchai -g hatchai -m 0700 /var/backups/hatchai-daily
+sudo install -m 0644 server/hatchai-backup.service server/hatchai-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start hatchai-backup.service
+sudo systemctl enable --now hatchai-backup.timer
+sudo systemctl list-timers hatchai-backup.timer
+sudo journalctl -u hatchai-backup.service -n 10
+~~~
+
+The timer runs daily at 03:15 UTC and catches up after downtime. The first run of the UTC day creates a snapshot. A repeat verifies that same snapshot. For a new point-in-time copy use `backup` with a fresh directory. On other platforms, schedule the following commands with the same `HATCH_SERVER_HOME` as the service. Run one maintenance job at a time.
+
+~~~sh
+node server/start.mjs maintain /private/hatchai-daily
+node server/start.mjs status
+~~~
+
+A successful drill allows rotation of the seven most recent verified daily snapshots for that profile. Manual backups, other profiles, unexpected directory contents and copies with changed checksums are excluded from pruning. Investigate damaged snapshots and check disk space if maintenance fails. An interrupted worker can leave private staging directories. Check that the job has stopped before inspecting them.
+
+## What the drill covers
+
+The worker takes an online SQLite snapshot, removes device, automatic draft and MCP grants, disables feeds and custom skills, pauses work, revokes open approvals and clears active tool policies. Interrupted chat turns become canceled and unresolved runs become uncertain. It checks SQLite integrity and foreign keys, opens a disposable copy with HatchEngine, reads profile state and tests a rolled-back write. No model or connector runs. The disposable profile is removed after the drill. The live profile stays in its original state.
+
+The scheduled checksum detects changes to the journal. Keep the backup root trusted. The journal includes private plaintext history, notes and skill definitions. A historical copy may contain information forgotten later. A backup on the same machine does not cover loss of the host. Store an encrypted copy separately for that scenario.
+
+To repeat a drill manually, use a trusted backup created with this version and a writable private parent directory.
+
+~~~sh
+node server/start.mjs verify-backup /private/hatchai-daily/daily-YYYY-MM-DD
+~~~
+
+For an actual restore, follow [the recovery procedure](server.md#back-up-and-restore). The drill cannot verify external files, credentials, device enrollment or the outcome of an earlier external action.

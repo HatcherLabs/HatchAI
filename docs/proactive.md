@@ -6,6 +6,8 @@ HatchAI ranks each successful [mobile host](mobile.md) read locally. The ranking
 
 ## How the host decides
 
+The [offline alert evaluation](reliability.md#understand-the-report) checks synthetic examples against the real daily limit. Explicit messages such as “No response required” stay in the digest unless a question, urgency or importance signal takes precedence.
+
 The [policy](../packages/proactive/index.ts) scores explicit questions, urgency terms in English and Romanian, source importance flags and the age of an open conversation. These are heuristics. The displayed reason describes the available evidence. A question mark alone cannot establish that a reply is owed.
 
 - An incoming thread last updated at least 24 hours ago receives a priority boost. An outgoing thread becomes a follow-up candidate after 48 hours without a later message. The window ends after seven days.

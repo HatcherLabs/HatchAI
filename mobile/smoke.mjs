@@ -192,6 +192,27 @@ try {
   await click("#close");
   await click("#menu");
   await tap("Settings");
+  await tap("Diagnostics");
+  await page.getByText("No scheduled check yet", { exact: true }).waitFor();
+  await loc(".reliability-table").waitFor();
+  assert.ok(
+    (await loc(".reliability-table tbody tr")
+      .first()
+      .locator("td")
+      .first()
+      .innerText()) !== "0",
+  );
+  assert.doesNotMatch(
+    await loc("#body").innerText(),
+    /Ana|Test-B|example.org|Atlas|localhost|127\.0\.0\.1/,
+  );
+  await page.setViewportSize({ width: 320, height: 560 });
+  await tap("Refresh");
+  await page.getByText(/Alert evaluation/).waitFor();
+  assert.ok(
+    await loc("dialog").evaluate((e) => e.scrollWidth <= e.clientWidth),
+  );
+  await click("#back");
   await tap("Switch theme");
   assert.equal(await loc("html").getAttribute("class"), "dark");
   await page.setViewportSize({ width: 320, height: 560 });

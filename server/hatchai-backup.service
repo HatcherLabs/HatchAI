@@ -1,0 +1,20 @@
+[Unit]
+Description=HatchAI daily journal backup and isolated restore drill
+
+[Service]
+Type=oneshot
+User=hatchai
+Group=hatchai
+WorkingDirectory=/opt/hatchai/current
+Environment=HATCH_SERVER_HOME=/var/lib/hatchai
+ExecStart=/opt/hatchai/bin/node server/start.mjs maintain /var/backups/hatchai-daily
+UMask=0077
+TimeoutStartSec=10min
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/backups/hatchai-daily /var/lib/hatchai

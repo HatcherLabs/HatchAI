@@ -9,6 +9,7 @@ import {
   type Source,
   type Item,
 } from "./sources.ts";
+import type { Metrics } from "../server/metrics.ts";
 import type { Model } from "../engine/index.ts";
 
 type Feed = {
@@ -23,6 +24,7 @@ type Feed = {
   preparing?: { item: string; controller: AbortController };
 };
 export class Briefing {
+  private metrics?: Metrics;
   private reads: ReadPool;
   private db: DatabaseSync;
   private closed = false;
@@ -40,8 +42,10 @@ export class Briefing {
     read = readSource,
     writer?: Model,
     reads = new ReadPool(),
+    metrics?: Metrics,
   ) {
     this.reads = reads;
+    this.metrics = metrics;
     this.paused = paused;
     this.clock = clock;
     this.read = read;
@@ -179,6 +183,7 @@ export class Briefing {
         if (!candidate?.alert || candidate.revision !== job.revision) continue;
         const controller = new AbortController();
         f.preparing = { item: job.id, controller };
+        const record = this.metrics?.begin("drafts");
         try {
           const text = await suggest(
             this.item(job.source, job.id).row,
@@ -190,11 +195,14 @@ export class Briefing {
             !this.closed &&
             this.automatic(job.source) &&
             fingerprint(this.item(job.source, job.id).row) === job.revision
-          )
+          ) {
             f.replies.set(job.id, { revision: job.revision, text });
+            record?.(true);
+          }
         } catch {
           // A failed suggestion leaves the alert and manual drafting available.
         } finally {
+          record?.(false);
           f.preparing = undefined;
         }
         if (controller.signal.aborted) break;
@@ -249,6 +257,7 @@ export class Briefing {
       [...this.feeds].map(async ([id, f]) => {
         if (!this.enabled(id) || f.reading) return;
         const controller = (f.reading = new AbortController());
+        const record = this.metrics?.begin("sources");
         try {
           // All queued feeds share the round deadline, except explicit desktop sign-in.
           const login =
@@ -281,6 +290,7 @@ export class Briefing {
           }
           f.checked = now.toISOString();
           f.retries = budget.retries;
+          record?.(true, budget.retries > 0);
           f.failed = false;
         } catch {
           if (!controller.signal.aborted) {
@@ -291,6 +301,7 @@ export class Briefing {
             f.items = [];
           }
         } finally {
+          record?.(false);
           if (f.reading === controller) f.reading = undefined;
         }
       }),

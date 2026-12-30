@@ -26,6 +26,8 @@ Run the assistant on an always-on host and connect Windows, Android and browser 
 
 For always-on CPU inference and Windows and Android clients with mutual TLS, see [private server installation](docs/private-server.md).
 
+Check **Settings → Diagnostics** for response times, failed operations, recovered reads and the latest verified backup. [Operational reliability](docs/reliability.md) includes a daily restore drill and a labeled alert evaluation you can run offline with `node server/start.mjs evaluate`.
+
 ## Native skills
 
 Create a skill in **Skills → My skills** or [try a project handoff](docs/skills.md#create-your-own-skill). Compare revisions, explicitly activate one and choose which records it can use for a single run. Importing JSON grants no permissions.
