@@ -2142,14 +2142,18 @@ async function diagnostics() {
     );
   const transfer = el("section", null, "reliability");
   const labels = {
-    received: "Encrypted copy verified on PC",
+    received: "Encrypted copy received on PC",
     pending: "Encrypted copy awaiting PC",
     failed: "Encrypted backup failed",
     stale: "Encrypted backup overdue",
     unconfigured: "Encrypted backup not configured",
   };
   transfer.dataset.health =
-    encrypted.state === "received" ? "verified" : encrypted.state;
+    encrypted.state === "received"
+      ? encrypted.restored
+        ? "verified"
+        : "pending"
+      : encrypted.state;
   transfer.append(el("strong", labels[encrypted.state]));
   if (encrypted.at)
     transfer.append(
@@ -2162,13 +2166,35 @@ async function diagnostics() {
     transfer.append(
       el("small", "Awaiting verification · " + encrypted.waiting),
     );
-  if (encrypted.state === "received")
+  if (encrypted.at) {
     transfer.append(
       el(
         "small",
-        "Restore tested from the sync folder. Check cloud upload in your sync app.",
+        encrypted.received
+          ? "Local restore passed on PC"
+          : "PC receipt pending",
+      ),
+      el(
+        "small",
+        encrypted.retrieved
+          ? "Sync confirmed by operator download"
+          : "Remote sync unconfirmed",
+      ),
+      el(
+        "small",
+        encrypted.restored
+          ? "Independent restore verified"
+          : "Independent restore unverified",
       ),
     );
+    if (!encrypted.restored && encrypted.lastRestoredDay)
+      transfer.append(
+        el(
+          "small",
+          "Last verified download · " + encrypted.lastRestoredDay + " UTC",
+        ),
+      );
+  }
   if (encrypted.state === "pending")
     transfer.append(
       el("small", "Keep the PC online with the sync folder mounted."),

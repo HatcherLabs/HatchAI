@@ -1,8 +1,12 @@
 import { test, before, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
+  copyFileSync,
+  linkSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -17,6 +21,8 @@ import { Briefing } from "../packages/mobile/briefing.ts";
 import { drill, maintain } from "../packages/server/backup.ts";
 import {
   generateRecipient,
+  drillRetrieved,
+  attest,
   seal,
   sync,
   recover,
@@ -51,6 +57,10 @@ function fixture(t: TestContext) {
   function remote(op: string, name?: string) {
     if (op === "list") return Buffer.from(JSON.stringify(exportsForPC(home)));
     if (op === "read") return readExport(home, name!);
+    if (op === "retrieved" || op === "restored") {
+      attest(home, name!, op);
+      return Buffer.alloc(0);
+    }
     assert.equal(op, "confirm");
     confirmExport(home, name!);
     return Buffer.alloc(0);
@@ -202,16 +212,66 @@ test("encrypted workspace survives transfer and offline recovery without old dev
   }
   const name = await daily();
   assert.deepEqual(sync(pc, drive, remote), { available: 1, verified: 1 });
+  const downloaded = join(mkdtempSync(join(parent, "download-")), name);
+  copyFileSync(join(drive, name), downloaded);
+  const checks = {
+    profiles: 2,
+    memories: [
+      ...primary.memories,
+      { profile: id, key: "note.brief", value: "Example storyboard" },
+    ],
+  };
+  assert.throws(
+    () =>
+      drillRetrieved(pc, drive, downloaded, { ...checks, profiles: 1 }, remote),
+    /profile count/,
+  );
+  assert.equal(encryptedHealth(home).retrieved, true);
+  assert.equal(encryptedHealth(home).restored, false);
+  assert.throws(
+    () =>
+      drillRetrieved(
+        pc,
+        drive,
+        downloaded,
+        {
+          ...checks,
+          memories: [{ ...checks.memories[1], profile: "default" }],
+        },
+        remote,
+      ),
+    /record missing/,
+  );
+  assert(!existsSync(join(pc, "verified", name)));
+  rmSync(join(drive, name));
+  assert.deepEqual(drillRetrieved(pc, drive, downloaded, checks, remote), {
+    received: true,
+    retrieved: true,
+    restored: true,
+    profiles: 2,
+    records: 2,
+    paused: true,
+    reported: true,
+  });
+  assert.equal(encryptedHealth(home).restored, true);
   const offline = join(home, "recovered");
-  const bytes = readFileSync(join(drive, name));
+  const bytes = readFileSync(downloaded);
   assert(!bytes.includes("Example storyboard"));
   recover(
-    join(drive, name),
+    join(pc, "verified", name),
     key,
     readFileSync(join(pc, name + ".sha256"), "utf8"),
     pc,
     offline,
   );
+  const main = new HatchEngine(join(offline, "journal.sqlite"));
+  try {
+    assert.equal(main.journal.paused, true);
+    assert.equal(main.memory.recall()[0].value, primary.memories[0].value);
+    assert.equal(new Profiles(offline).list().length, 1);
+  } finally {
+    main.close();
+  }
   const copy = new AgentDirectory(offline);
   try {
     assert.deepEqual(copy.list("pc", models, true).agents, []);
@@ -229,4 +289,122 @@ test("encrypted workspace survives transfer and offline recovery without old dev
   } finally {
     agent.close();
   }
+});
+
+const primary = {
+  profiles: 1,
+  memories: [
+    {
+      profile: "default",
+      key: "note.project",
+      value: "never upload this as text",
+    },
+  ],
+};
+test("a PC receipt cannot substitute for a fresh download or a verified restore", async (t) => {
+  const { home, drive, daily, remote } = fixture(t);
+  const name = await daily();
+  assert.throws(() => attest(home, name, "retrieved"));
+  sync(pc, drive, remote);
+  assert.throws(() => attest(home, name, "restored"));
+  const source = join(drive, name),
+    download = join(mkdtempSync(join(parent, "download-")), name);
+  assert.throws(() => drillRetrieved(pc, drive, source, primary, remote));
+  linkSync(source, download);
+  assert.throws(() => drillRetrieved(pc, drive, download, primary, remote));
+  rmSync(download);
+  writeFileSync(download, readExport(home, name).subarray(0, 200));
+  assert.throws(() => drillRetrieved(pc, drive, download, primary, remote));
+  copyFileSync(source, download);
+  const receipt = join(pc, name + ".sha256");
+  const expected = readFileSync(receipt);
+  rmSync(receipt);
+  assert.throws(() => drillRetrieved(pc, drive, download, primary, remote));
+  writeFileSync(receipt, "0".repeat(64));
+  assert.throws(() => drillRetrieved(pc, drive, download, primary, remote));
+  writeFileSync(receipt, expected);
+  assert.equal(encryptedHealth(home).retrieved, false);
+  const config = join(pc, "vault-config.json"),
+    checks = join(pc, "checks.json");
+  writeFileSync(config, JSON.stringify({ drive }));
+  writeFileSync(checks, JSON.stringify(primary));
+  const result = spawnSync(
+    process.execPath,
+    ["server/vault.mjs", "drill", config, download, checks],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    received: true,
+    retrieved: true,
+    restored: true,
+    profiles: 1,
+    records: 1,
+    paused: true,
+    reported: false,
+  });
+  assert.equal(encryptedHealth(home).restored, false);
+  assert.throws(
+    () =>
+      drillRetrieved(pc, drive, download, primary, (op, n) => {
+        if (op === "restored") throw Error("offline");
+        return remote(op, n);
+      }),
+    /offline/,
+  );
+  assert.equal(encryptedHealth(home).retrieved, true);
+  assert.equal(encryptedHealth(home).restored, false);
+  assert.deepEqual(
+    readFileSync(join(pc, "verified", name)),
+    readFileSync(source),
+  );
+  drillRetrieved(pc, drive, download, primary, remote);
+  assert.equal(encryptedHealth(home).restored, true);
+  assert(!JSON.stringify(encryptedHealth(home)).includes(name));
+  assert(!readdirSync(pc).some((n) => n.startsWith(".")));
+});
+
+test("rotation, outages and partial transfers preserve the last independently verified generation", async (t) => {
+  const { home, drive, daily, remote, now } = fixture(t);
+  const old = await daily(now - 40 * 86400000);
+  sync(pc, drive, remote);
+  const dir = mkdtempSync(join(parent, "download-"));
+  const download = join(dir, old),
+    bytes = readExport(home, old);
+  copyFileSync(join(drive, old), download);
+  drillRetrieved(pc, drive, download, primary, remote);
+  for (let i = 1; i <= 31; i++) {
+    const name = old.replace(
+      old.slice(8, 18),
+      new Date(now - i * 86400000).toISOString().slice(0, 10),
+    );
+    writeFileSync(join(home, "encrypted-exports", name), bytes);
+    confirmExport(home, name);
+  }
+  const fresh = await daily();
+  assert.throws(() => sync(pc, join(drive, "unavailable"), remote));
+  const latestOnly = (op: string, n?: string) =>
+    op === "list"
+      ? Buffer.from(
+          JSON.stringify(exportsForPC(home).filter((x) => x.name === fresh)),
+        )
+      : remote(op, n);
+  assert.throws(() =>
+    sync(pc, drive, (op, n) =>
+      op === "read" ? latestOnly(op, n).subarray(0, 100) : latestOnly(op, n),
+    ),
+  );
+  assert.equal(encryptedHealth(home).state, "pending");
+  sync(pc, drive, latestOnly);
+  const next = join(dir, fresh);
+  writeFileSync(next, readExport(home, fresh).subarray(0, 100));
+  assert.throws(() => drillRetrieved(pc, drive, next, primary, remote));
+  const status = encryptedHealth(home);
+  assert.equal(status.received, true);
+  assert.equal(status.retrieved, false);
+  assert.equal(status.restored, false);
+  assert.equal(status.lastRestoredDay, old.slice(8, 18));
+  assert.deepEqual(readExport(home, old), bytes);
+  assert.deepEqual(readFileSync(join(pc, "verified", old)), bytes);
+  assert(!existsSync(join(pc, "verified", fresh)));
 });

@@ -4,6 +4,7 @@ import {
   existsSync,
   lstatSync,
   readFileSync,
+  realpathSync,
   readdirSync,
   mkdirSync,
   mkdtempSync,
@@ -12,7 +13,9 @@ import {
   rmSync,
   unlinkSync,
 } from "node:fs";
-import { join, relative, isAbsolute } from "node:path";
+import { basename, join, relative, isAbsolute } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { Profiles } from "../agents/profiles.ts";
 import { restorePayload, verifiedDaily } from "./backup.ts";
 
 const pattern = /^hatchai-(\d{4}-\d{2}-\d{2})-([a-f0-9]{64})\.cms$/;
@@ -78,13 +81,31 @@ export function readExport(home: string, name: string) {
   validate(name, bytes);
   return bytes;
 }
-function confirmed(path: string) {
-  const receipt = path + ".received";
+function confirmed(
+  path: string,
+  stage: "received" | "retrieved" | "restored" = "received",
+) {
+  const receipt = path + "." + stage;
   return existsSync(receipt) && file(receipt, 16).toString() === "verified";
 }
 export function confirmExport(home: string, name: string) {
   readExport(home, name);
   atomic(archive(home, name) + ".received", "verified");
+}
+// An explicit PC attestation, scoped to one archive. A normal sync cannot set it.
+export function attest(
+  home: string,
+  name: string,
+  stage: "retrieved" | "restored",
+) {
+  const path = archive(home, name);
+  if (
+    !confirmed(path) ||
+    (stage === "restored" && !confirmed(path, "retrieved"))
+  )
+    throw Error("Previous recovery step missing");
+  readExport(home, name);
+  atomic(path + "." + stage, "verified");
 }
 type Entry = { name: string; received: boolean; size: number };
 export function exportsForPC(home: string): Entry[] {
@@ -116,18 +137,25 @@ export function encryptedHealth(home: string, now = Date.now()) {
       throw Error();
     const path = archive(home, name);
     if (!lstatSync(path).isFile()) throw Error();
-    const waiting = exportsForPC(home).filter(
-      (entry) => !entry.received,
-    ).length;
+    const entries = exportsForPC(home);
+    const waiting = entries.filter((entry) => !entry.received).length;
+    const received = confirmed(path);
+    const retrieved = received && confirmed(path, "retrieved");
+    const last = entries.find(
+      (e) =>
+        e.received &&
+        confirmed(join(spool(home), e.name), "retrieved") &&
+        confirmed(join(spool(home), e.name), "restored"),
+    );
     return {
       state:
-        now - at > 36 * 3600000
-          ? "stale"
-          : confirmed(path)
-            ? "received"
-            : "pending",
+        now - at > 36 * 3600000 ? "stale" : received ? "received" : "pending",
       at,
       waiting,
+      received,
+      retrieved,
+      restored: retrieved && confirmed(path, "restored"),
+      lastRestoredDay: last?.name.slice(8, 18),
     };
   } catch {
     return { state: "failed" };
@@ -187,13 +215,18 @@ export function seal(
       const name = "hatchai-" + day + "-" + hash(file(tmp)) + ".cms";
       renameSync(tmp, archive(home, name));
       // Prune confirmed exports only. The PC may have been offline for weeks.
-      for (const old of exportsForPC(home)
-        .filter((x) => x.received)
-        .slice(29)) {
+      const received = exportsForPC(home).filter((x) => x.received);
+      const pinned = received.find((e) =>
+        confirmed(join(dir, e.name), "restored"),
+      );
+      for (const old of received.slice(29)) {
+        if (old === pinned) continue;
         const path = archive(home, old.name);
         readExport(home, old.name);
         unlinkSync(path);
         unlinkSync(path + ".received");
+        for (const suffix of [".retrieved", ".restored"])
+          rmSync(path + suffix, { force: true });
       }
       atomic(report, JSON.stringify({ name, at: now, stamp }));
       return name;
@@ -238,13 +271,16 @@ export function recover(
       "-out",
       payload,
     ]);
-    restorePayload(payload, scratch, destination);
+    return restorePayload(payload, scratch, destination);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-type Transport = (op: "list" | "read" | "confirm", name?: string) => Buffer;
+type Transport = (
+  op: "list" | "read" | "confirm" | "retrieved" | "restored",
+  name?: string,
+) => Buffer;
 export function sshTransport(host: string, wsl = false): Transport {
   if (!/^[a-zA-Z0-9_][a-zA-Z0-9._@-]*$/.test(host))
     throw Error("Invalid SSH host");
@@ -280,16 +316,22 @@ export function sshTransport(host: string, wsl = false): Transport {
     );
   };
 }
-export function sync(privateDir: string, drive: string, remote: Transport) {
+function inside(root: string, path: string) {
+  const between = relative(root, path);
+  return !isAbsolute(between) && !/^\.\.(?:[\\/]|$)/.test(between);
+}
+function storage(privateDir: string, drive: string) {
   directory(privateDir);
   directory(drive);
   const key = join(privateDir, "recovery.key");
-  const between = relative(drive, privateDir);
-  if (
-    !lstatSync(key).isFile() ||
-    (!isAbsolute(between) && !/^\.\.(?:[\\/]|$)/.test(between))
-  )
+  const pc = realpathSync.native(privateDir),
+    mount = realpathSync.native(drive);
+  if (!lstatSync(key).isFile() || inside(mount, pc) || inside(pc, mount))
     throw Error("Missing private storage");
+  return { key, pc, mount };
+}
+export function sync(privateDir: string, drive: string, remote: Transport) {
+  const { key } = storage(privateDir, drive);
   const entries: Entry[] = JSON.parse(remote("list").toString());
   if (!Array.isArray(entries) || !entries.length) throw Error("No exports");
   let verified = 0,
@@ -338,4 +380,95 @@ export function sync(privateDir: string, drive: string, remote: Transport) {
   }
   if (failed) throw Error("One or more archives were not verified");
   return { available: entries.length, verified };
+}
+
+export type RecoveryChecks = {
+  profiles: number;
+  memories: { profile: string; key: string; value: string }[];
+};
+function verifyRecords(home: string, count: number, checks: RecoveryChecks) {
+  const profiles = new Profiles(home);
+  if (
+    checks.profiles !== count ||
+    profiles.list().length + 1 !== count ||
+    !Array.isArray(checks.memories) ||
+    !checks.memories.length ||
+    checks.memories.length > 100
+  )
+    throw Error("Check profile count and selected records");
+  for (const { profile, key, value } of checks.memories) {
+    if (
+      typeof profile !== "string" ||
+      typeof key !== "string" ||
+      typeof value !== "string"
+    )
+      throw Error("Invalid record check");
+    const dir = profile === "default" ? home : profiles.directory(profile);
+    const db = new DatabaseSync(join(dir, "journal.sqlite"), {
+      readOnly: true,
+    });
+    try {
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM memories WHERE repo IS NULL AND key=? AND value=? AND state='confirmed'",
+          )
+          .get(key, value)
+      )
+        throw Error("Expected record missing");
+    } finally {
+      db.close();
+    }
+  }
+}
+
+// The operator supplies a fresh provider download. A path check cannot
+// establish provider provenance. No SSH or provider access is needed by default.
+export function drillRetrieved(
+  privateDir: string,
+  drive: string,
+  input: string,
+  checks: RecoveryChecks,
+  report?: Transport,
+) {
+  const { key, pc, mount } = storage(privateDir, drive);
+  const name = basename(input);
+  const match = pattern.exec(name);
+  if (!match || !lstatSync(input).isFile() || lstatSync(input).nlink !== 1)
+    throw Error("Expected a separate download");
+  const path = realpathSync.native(input);
+  if (inside(pc, path) || inside(mount, path))
+    throw Error("Expected a separate download");
+  const digest = file(join(pc, name + ".sha256"), 64).toString();
+  const bytes = file(path);
+  if (match[2] !== digest || hash(bytes) !== digest)
+    throw Error("Receipt mismatch");
+  report?.("retrieved", name);
+  const scratch = mkdtempSync(join(pc, ".drill-"));
+  let profiles: number;
+  try {
+    const archive = join(scratch, name),
+      home = join(scratch, "home");
+    writeFileSync(archive, bytes, { flag: "wx", mode: 0o600, flush: true });
+    profiles = 1 + recover(archive, key, digest, scratch, home);
+    verifyRecords(home, profiles, checks);
+    const verified = join(pc, "verified");
+    mkdirSync(verified, { recursive: true, mode: 0o700 });
+    directory(verified);
+    const pinned = join(verified, name);
+    if (existsSync(pinned)) validate(name, file(pinned));
+    else renameSync(archive, pinned);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  report?.("restored", name);
+  return {
+    received: true,
+    retrieved: true,
+    restored: true,
+    profiles,
+    records: checks.memories.length,
+    paused: true,
+    reported: !!report,
+  };
 }
