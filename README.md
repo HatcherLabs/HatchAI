@@ -1,5 +1,7 @@
 # Hatch
 
+[Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md)
+
 Hatch is an open-source local assistant engine from HatcherLabs. It remembers your preferences, applies rules you approve and prepares drafts for review. The first workflow groups related GitHub issues from a local file.
 
 [HatchEngine](packages/engine/index.ts) owns the conversation loop, task execution, tools, memory and SQLite history. The CLI talks directly to a model for chat. Issue triage also works offline with built-in English and Romanian templates. Desktop and mobile clients are [planned](docs/architecture.md#client-roadmap).
