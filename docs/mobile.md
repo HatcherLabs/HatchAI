@@ -1,8 +1,10 @@
 # HatchAI for Android
 
-HatchAI Mobile 0.2.0 is a Romanian-language Android client for a running HatchAI host. The Android app presents the host's UI in a WebView. The host runs the native TypeScript engine, calls models and owns the SQLite profile. It can run on a PC or a personal server. The phone needs a connection to that host. Android can check for [background alerts](proactive.md#android-delivery-and-pairing) while the app is closed. Use [Personal Server](server.md) for connected multi-device synchronization. The single-phone instructions below use the original mobile launcher. Offline replication remains future work.
+HatchAI Mobile 0.3.0 is a Romanian-language Android client for a running HatchAI host. The Android app presents the host's UI in a WebView. The host runs the native TypeScript engine, calls models and owns the SQLite profile. It can run on a PC or a personal server. The phone needs a connection to that host. Android can check for [background alerts](proactive.md#android-delivery-and-pairing) while the app is closed. Use [Personal Server](server.md) for connected multi-device synchronization. The single-phone instructions below use the original mobile launcher. Offline replication remains future work.
 
 <img src="android.png" width="300" alt="HatchAI on the Android emulator showing the chat composer and daily briefing shortcut">
+
+The optional [private HTTPS build](private-server.md) installs alongside this client and enrolls its own Android Keystore certificate. It only connects to its configured server.
 
 ## Run locally
 

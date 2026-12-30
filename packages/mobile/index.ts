@@ -1,7 +1,12 @@
 import { Registry } from "../server/access.ts";
 import { Devices } from "./devices.ts";
 import { routing, select, type Role } from "../proactive/index.ts";
-import { createServer, type IncomingMessage } from "node:http";
+import {
+  listener,
+  deviceScope,
+  type PrivateListener,
+} from "../server/listener.ts";
+import type { IncomingMessage } from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,8 +25,8 @@ type Config = {
   port?: number;
   now?: () => number;
 } & (
-  | { registry: string; onCode?: never }
-  | { registry?: never; onCode: (value: string) => void }
+  | { registry: string; onCode?: never; tls?: PrivateListener }
+  | { registry?: never; tls?: never; onCode: (value: string) => void }
 );
 const files = new Map([
   ["/", "text/html"],
@@ -69,6 +74,8 @@ async function body(req: IncomingMessage) {
 }
 
 export async function mobile(config: Config) {
+  if (config.tls && (!config.registry || !config.origin))
+    throw Error("Private listener requires personal server mode and an origin");
   if (!config.models.length) throw Error("Configure a model");
   if (
     config.origin &&
@@ -103,7 +110,8 @@ export async function mobile(config: Config) {
   const epoch = randomBytes(12).toString("hex");
   let polls = 0,
     closing = false,
-    active: string | undefined;
+    active: string | undefined,
+    activeScope = "";
   function revision() {
     return [epoch, devices.version(), polls, Math.floor(now() / 60000)].join(
       ".",
@@ -128,238 +136,237 @@ export async function mobile(config: Config) {
     attempts = 0;
     config.onCode!(code);
   }
-  function valid(token: string | undefined) {
+  function valid(token: string | undefined, scope: string) {
     if (closing) return false;
-    if (personal) return !!personal.identify(origin, token);
+    if (personal) return !!personal.identify(scope, token);
     return !!session && token === "Bearer " + session && now() < until;
   }
-  const server = createServer(
-    { maxHeaderSize: 8192, requestTimeout: 15000 },
-    async (req, res) => {
-      res.setHeader("Cache-Control", "no-store");
-      res.setHeader(
-        "Content-Security-Policy",
-        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'",
-      );
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Referrer-Policy", "no-referrer");
-      function json(value: unknown, status = 200) {
-        res.writeHead(status, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(value ?? null));
-      }
-      try {
-        if (!origin || req.headers.host !== new URL(origin).host)
-          return json(null, 403);
-        const path = req.url || "";
-        if (personal && req.method === "GET" && path === "/healthz")
-          return json({ ok: true });
-        if (req.method === "POST" && path === "/alerts") {
-          const auth = req.headers.authorization;
-          if (personal) {
-            const id =
-              auth?.startsWith("Bearer ") &&
-              personal.alertDevice(origin, auth.slice(7));
-            return id
-              ? json({ count: briefing.claimNotifications(id) })
-              : json(null, 401);
-          }
-          if (
-            !auth?.startsWith("Bearer ") ||
-            !devices.accepts("alerts", origin, auth.slice(7))
-          )
-            return json(null, 401);
-          return json({ count: briefing.claimNotifications() });
-        }
-        if (req.method === "GET" && files.has(path)) {
-          const data = readFileSync(
-            path === "/steps.js"
-              ? join(config.assets, "../../packages/ui/steps.js")
-              : join(
-                  config.assets,
-                  path === "/" ? "index.html" : path.slice(1),
-                ),
-          );
-          res.writeHead(200, {
-            "Content-Type": files.get(path) + "; charset=utf-8",
-          });
-          res.end(data);
-          return;
-        }
-        if (
-          req.method !== "POST" ||
-          path !== "/api" ||
-          req.headers.origin !== origin ||
-          req.headers["content-type"] !== "application/json"
-        )
-          return json(null, 403);
-        const { op, p = {}, model = 0 } = await body(req);
-        const cookie = (key: string, age: number) =>
-          res.setHeader(
-            "Set-Cookie",
-            "__Host-HatchDevice=" +
-              key +
-              "; Path=/; Max-Age=" +
-              age +
-              "; SameSite=Strict; Secure; HttpOnly",
-          );
-        if (op === "resume") {
-          const key = req.headers.cookie
-            ?.split(/;\s*/)
-            .find((x) => x.startsWith("__Host-HatchDevice="))
-            ?.split("=")[1];
-          if (personal) {
-            const session = personal.resume(origin, key);
-            return session ? json({ session }) : json(null, 401);
-          }
-          if (!config.origin || !devices.accepts("owner", origin, key))
-            return json(null, 401);
-          code = "";
-          session = randomBytes(32).toString("base64url");
-          until = now() + 86400000;
-          return json({ session });
-        }
-        if (op === "pair") {
-          if (personal) {
-            const grant = personal.pair(origin, p.code, p.remember === true);
-            if (!grant) return json(null, 401);
-            if (config.origin) cookie(grant.cookie, grant.cookie ? 2592000 : 0);
-            return json({ session: grant.session });
-          }
-          if (!code || now() >= expires || attempts >= 8 || code !== p.code) {
-            attempts++;
-            return json(null, 401);
-          }
-          devices.revoke();
-          if (config.origin) {
-            if (p.remember === true)
-              cookie(devices.issue("owner", origin), 2592000);
-            else cookie("", 0);
-          }
-          code = "";
-          session = randomBytes(32).toString("base64url");
-          until = now() + 86400000;
-          return json({ session });
-        }
+  const server = listener(config.tls, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'",
+    );
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    function json(value: unknown, status = 200) {
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(value ?? null));
+    }
+    try {
+      if (!origin || req.headers.host !== new URL(origin).host)
+        return json(null, 403);
+      const scope = deviceScope(origin, req.socket);
+      const path = req.url || "";
+      if (personal && req.method === "GET" && path === "/healthz")
+        return json({ ok: true });
+      if (req.method === "POST" && path === "/alerts") {
         const auth = req.headers.authorization;
-        const device = personal?.identify(origin, auth);
-        if (personal ? !device : !valid(auth)) return json(null, 401);
-        if (op === "sync" && personal) return json({ revision: revision() });
-        if (op === "logout") {
-          if (device) personal!.revoke(device.id);
-          else pair();
-          if (config.origin) cookie("", 0);
-          return json(true);
-        }
-        if (op === "notifications") {
-          if (p.enabled === false) {
-            if (device) personal!.notifications(origin, device.id, false);
-            else devices.revoke(true);
-            return json(true);
-          }
-          if (p.enabled !== true || host.paused) return json(null, 400);
-          return json({
-            key: device
-              ? personal!.notifications(origin, device.id, true)
-              : devices.issue("alerts", origin),
-          });
-        }
-        const role =
-          (op === "create" || op === "match") && p.plan === true ? "plan" : op;
-        const selected =
-          config.models[select(routes, role, model, config.models.length)];
-        if (op === "briefing") return json(briefing.view());
-        if (op === "source") {
-          briefing.enable(p.id, p.enabled);
-          if (p.enabled) await briefing.poll();
-          if (!valid(req.headers.authorization)) return json(null, 401);
-          return json(briefing.view());
-        }
-        if (op === "hours") {
-          briefing.setHours(p.start, p.end);
-          return json(briefing.view());
-        }
-        if (op === "later") {
-          briefing.later(p.id, p.item);
-          return json(briefing.view());
-        }
-        if (op === "seen") {
-          briefing.seen(p.id, p.item, p.dismiss === true);
-          return json(briefing.view());
-        }
-        if (op === "draft") {
-          if (typeof p.revision !== "string") return json(null, 400);
-          const text = await briefing.draft(p.id, p.item, selected, p.revision);
-          return valid(req.headers.authorization)
-            ? json(text)
+        if (personal) {
+          const id =
+            auth?.startsWith("Bearer ") &&
+            personal.alertDevice(scope, auth.slice(7));
+          return id
+            ? json({ count: briefing.claimNotifications(id) })
             : json(null, 401);
         }
-        if (op === "snapshot")
-          return json({
-            ...((await host.request("snapshot")) as object),
-            routes,
-            notifications: device ? !!device.notifications : devices.enabled(),
-            server: device
-              ? {
-                  device: device.label,
-                  expires: device.expires,
-                  revision: revision(),
-                }
-              : undefined,
-            models: config.models.map((m) => ({
-              name: m.name,
-              provider: new URL(m.endpoint).host,
-            })),
-            ...briefing.view(),
-          });
-        if (!operations.has(op)) return json(null, 400);
-        if (op === "pause" && p.paused === true) briefing.pause();
-        if (personal && active && op === "delete") return json(null, 409);
-        if (personal && op === "stop" && active !== auth)
-          return json(null, 409);
-        if (!["send", "run", "plan"].includes(op))
-          return json(await host.request(op, p, selected));
-        if (host.busy || active) return json(null, 409);
-        active = auth;
-        if (op !== "send") {
-          try {
-            const result = await host.request(op, p, selected);
-            return valid(auth) ? json(result) : json(null, 401);
-          } finally {
-            active = undefined;
-          }
-        }
-        const cancel = () => {
-          if (!res.writableEnded) void host.request("stop");
-        };
-        res.on("close", cancel);
+        if (
+          !auth?.startsWith("Bearer ") ||
+          !devices.accepts("alerts", origin, auth.slice(7))
+        )
+          return json(null, 401);
+        return json({ count: briefing.claimNotifications() });
+      }
+      if (req.method === "GET" && files.has(path)) {
+        const data = readFileSync(
+          path === "/steps.js"
+            ? join(config.assets, "../../packages/ui/steps.js")
+            : join(config.assets, path === "/" ? "index.html" : path.slice(1)),
+        );
         res.writeHead(200, {
-          "Content-Type": "application/x-ndjson",
-          "X-Accel-Buffering": "no",
+          "Content-Type": files.get(path) + "; charset=utf-8",
         });
+        res.end(data);
+        return;
+      }
+      if (
+        req.method !== "POST" ||
+        path !== "/api" ||
+        req.headers.origin !== origin ||
+        req.headers["content-type"] !== "application/json"
+      )
+        return json(null, 403);
+      const { op, p = {}, model = 0 } = await body(req);
+      const cookie = (key: string, age: number) =>
+        res.setHeader(
+          "Set-Cookie",
+          "__Host-HatchDevice=" +
+            key +
+            "; Path=/; Max-Age=" +
+            age +
+            "; SameSite=Strict; Secure; HttpOnly",
+        );
+      if (op === "resume") {
+        const key = req.headers.cookie
+          ?.split(/;\s*/)
+          .find((x) => x.startsWith("__Host-HatchDevice="))
+          ?.split("=")[1];
+        if (personal) {
+          const session = personal.resume(scope, key);
+          return session ? json({ session }) : json(null, 401);
+        }
+        if (!config.origin || !devices.accepts("owner", origin, key))
+          return json(null, 401);
+        code = "";
+        session = randomBytes(32).toString("base64url");
+        until = now() + 86400000;
+        return json({ session });
+      }
+      if (op === "pair") {
+        if (personal) {
+          const grant = personal.pair(scope, p.code, p.remember === true);
+          if (!grant) return json(null, 401);
+          if (config.origin) cookie(grant.cookie, grant.cookie ? 2592000 : 0);
+          return json({ session: grant.session });
+        }
+        if (!code || now() >= expires || attempts >= 8 || code !== p.code) {
+          attempts++;
+          return json(null, 401);
+        }
+        devices.revoke();
+        if (config.origin) {
+          if (p.remember === true)
+            cookie(devices.issue("owner", origin), 2592000);
+          else cookie("", 0);
+        }
+        code = "";
+        session = randomBytes(32).toString("base64url");
+        until = now() + 86400000;
+        return json({ session });
+      }
+      const auth = req.headers.authorization;
+      const device = personal?.identify(scope, auth);
+      if (personal ? !device : !valid(auth, scope)) return json(null, 401);
+      if (op === "sync" && personal) return json({ revision: revision() });
+      if (op === "logout") {
+        if (device) personal!.revoke(device.id);
+        else pair();
+        if (config.origin) cookie("", 0);
+        return json(true);
+      }
+      if (op === "notifications") {
+        if (p.enabled === false) {
+          if (device) personal!.notifications(scope, device.id, false);
+          else devices.revoke(true);
+          return json(true);
+        }
+        if (p.enabled !== true || host.paused) return json(null, 400);
+        return json({
+          key: device
+            ? personal!.notifications(scope, device.id, true)
+            : devices.issue("alerts", origin),
+        });
+      }
+      const role =
+        (op === "create" || op === "match") && p.plan === true ? "plan" : op;
+      const selected =
+        config.models[select(routes, role, model, config.models.length)];
+      if (op === "briefing") return json(briefing.view());
+      if (op === "source") {
+        briefing.enable(p.id, p.enabled);
+        if (p.enabled) await briefing.poll();
+        if (!valid(req.headers.authorization, scope)) return json(null, 401);
+        return json(briefing.view());
+      }
+      if (op === "hours") {
+        briefing.setHours(p.start, p.end);
+        return json(briefing.view());
+      }
+      if (op === "later") {
+        briefing.later(p.id, p.item);
+        return json(briefing.view());
+      }
+      if (op === "seen") {
+        briefing.seen(p.id, p.item, p.dismiss === true);
+        return json(briefing.view());
+      }
+      if (op === "draft") {
+        if (typeof p.revision !== "string") return json(null, 400);
+        const text = await briefing.draft(p.id, p.item, selected, p.revision);
+        return valid(req.headers.authorization, scope)
+          ? json(text)
+          : json(null, 401);
+      }
+      if (op === "snapshot")
+        return json({
+          ...((await host.request("snapshot")) as object),
+          routes,
+          notifications: device ? !!device.notifications : devices.enabled(),
+          server: device
+            ? {
+                device: device.label,
+                expires: device.expires,
+                revision: revision(),
+              }
+            : undefined,
+          models: config.models.map((m) => ({
+            name: m.name,
+            provider: new URL(m.endpoint).host,
+          })),
+          ...briefing.view(),
+        });
+      if (!operations.has(op)) return json(null, 400);
+      if (op === "pause" && p.paused === true) briefing.pause();
+      if (personal && active && op === "delete") return json(null, 409);
+      if (personal && op === "stop" && active !== auth) return json(null, 409);
+      if (!["send", "run", "plan"].includes(op))
+        return json(await host.request(op, p, selected));
+      if (host.busy || active) return json(null, 409);
+      active = auth;
+      activeScope = scope;
+      if (op !== "send") {
         try {
-          await host.request("send", p, selected, (event) => {
-            if (personal && !valid(auth)) {
-              void host.request("stop");
-              return;
-            }
-            res.write(JSON.stringify(event) + "\n");
-          });
-          res.end('{"type":"complete"}\n');
-        } catch {
-          res.end('{"type":"error"}\n');
+          const result = await host.request(op, p, selected);
+          return valid(auth, scope) ? json(result) : json(null, 401);
         } finally {
-          res.off("close", cancel);
           active = undefined;
         }
-      } catch {
-        if (!res.headersSent) json(null, 400);
-        else res.end();
       }
-    },
-  );
+      const cancel = () => {
+        if (!res.writableEnded) void host.request("stop");
+      };
+      res.on("close", cancel);
+      res.writeHead(200, {
+        "Content-Type": "application/x-ndjson",
+        "X-Accel-Buffering": "no",
+      });
+      try {
+        await host.request("send", p, selected, (event) => {
+          if (personal && !valid(auth, scope)) {
+            void host.request("stop");
+            return;
+          }
+          res.write(JSON.stringify(event) + "\n");
+        });
+        res.end('{"type":"complete"}\n');
+      } catch {
+        res.end('{"type":"error"}\n');
+      } finally {
+        res.off("close", cancel);
+        active = undefined;
+      }
+    } catch {
+      if (!res.headersSent) json(null, 400);
+      else res.end();
+    }
+  });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(config.port ?? 0, "127.0.0.1", resolve);
+    server.listen(
+      config.port ?? 0,
+      config.tls?.address ?? "127.0.0.1",
+      resolve,
+    );
   }).catch(async (e) => {
     personal?.close();
     devices.close();
@@ -369,12 +376,14 @@ export async function mobile(config: Config) {
   });
   const address = server.address();
   if (!address || typeof address === "string") throw Error("Missing address");
-  const url = "http://127.0.0.1:" + address.port;
+  const url = config.tls
+    ? "https://" + config.tls.address + ":" + address.port
+    : "http://127.0.0.1:" + address.port;
   origin = config.origin ?? url;
   if (!personal) pair(false);
   const monitor = personal
     ? setInterval(() => {
-        if (active && !valid(active)) void host.request("stop");
+        if (active && !valid(active, activeScope)) void host.request("stop");
       }, 1000)
     : undefined;
   const check = () =>

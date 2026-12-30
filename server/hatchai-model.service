@@ -1,0 +1,35 @@
+[Unit]
+Description=HatchAI local inference (llama.cpp)
+After=local-fs.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+WorkingDirectory=/opt/hatchai/inference
+Environment=LD_LIBRARY_PATH=/opt/hatchai/inference
+LoadCredential=model.key:/etc/hatchai/model.key
+ExecStart=/opt/hatchai/inference/llama-server -m /opt/hatchai/models/model.gguf --alias qwen3.5-4b --host 127.0.0.1 --port 58206 --api-key-file ${CREDENTIALS_DIRECTORY}/model.key --no-webui --no-slots --jinja --reasoning on --reasoning-budget 132 --reasoning-format deepseek -ngl 0 -np 1 -c 8192 -t 3 -tb 3 --temp 0.2 --log-disable
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+CPUQuota=280%
+CPUWeight=20
+Nice=10
+MemoryMax=5G
+MemorySwapMax=0
+TasksMax=96
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -84,10 +84,12 @@ public final class AlertJob extends JobService {
         return false;
     }
 
-    private static int poll(String origin, String key) {
+    private int poll(String origin, String key) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(origin + "/alerts").openConnection();
+            if (conn instanceof javax.net.ssl.HttpsURLConnection)
+                DeviceIdentity.alerts(this, origin, (javax.net.ssl.HttpsURLConnection) conn);
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);

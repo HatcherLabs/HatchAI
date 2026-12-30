@@ -9,3 +9,10 @@ snapshot.json
 server.env
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.csr
+*.gguf
+*.apk

@@ -1,4 +1,7 @@
 <resources>
+    <string name="private_origin"></string>
+    <string name="private_hint">%1$s\n\nCompară amprenta certificatului cu cea de pe server.</string>
+    <string name="retry">Reconectează</string>
     <string name="title">HatchAI</string>
     <string name="hint">%1$s\n\nFolosește adresa HTTPS a gazdei tale sau conectează PC-ul prin USB.</string>
     <string name="connect">Conectează</string>

@@ -2,6 +2,8 @@
 
 Run one server per owner on a machine that stays online. Windows, Android and browsers can use the same conversations, memory, tasks, approvals and briefing. The service runs the native HatchEngine, keeps model keys on the host and polls enabled sources every five minutes even when clients close. Model requests still need a working inference endpoint. For use with the laptop off, put the model on the always-on host or configure a provider reachable from there.
 
+For a directly reachable server with a dedicated HTTPS port, a per-device certificate and local CPU inference, see [Private HTTPS and Android enrollment](private-server.md). The reverse proxy instructions below describe the other deployment mode.
+
 ## Local trial
 
 Use Node.js 24.12 or newer from the repository root. Start a Chat Completions endpoint and substitute its model ID. For a self-contained test without a model, use `npm run demo:server`.
@@ -66,4 +68,4 @@ To restore, stop the service, preserve the current home for rollback and use a f
 
 ## Verify
 
-`npm test` and `npm run demo:server` use local fixtures. For real client windows, install the desktop dependencies, run `npm test --prefix desktop` to build the app and provide Chromium via Playwright or `CHROMIUM_PATH`. With OpenSSL available, run `npm run test:server`. It tests two clients, CLI administration, restore and a temporary HTTPS proxy. Only the isolated test browser context accepts the temporary certificate.
+`npm test` requires OpenSSL on PATH to generate disposable certificates. It and `npm run demo:server` use local fixtures. For real client windows, install the desktop dependencies, run `npm test --prefix desktop` to build the app and provide Chromium via Playwright or `CHROMIUM_PATH`. With OpenSSL available, run `npm run test:server`. It tests two clients, CLI administration, restore and a temporary HTTPS proxy. Only the isolated test browser context accepts the temporary certificate.

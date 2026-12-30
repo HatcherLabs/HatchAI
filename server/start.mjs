@@ -1,4 +1,5 @@
-import { mkdirSync, existsSync } from "node:fs";
+import { privateListener } from "../packages/server/listener.ts";
+import { mkdirSync, existsSync, readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
 import { mobile } from "../packages/mobile/index.ts";
@@ -11,6 +12,19 @@ const home = resolve(process.env.HATCH_SERVER_HOME || ".hatch/server");
 const path = join(home, "journal.sqlite");
 const registry = join(home, "access.sqlite");
 if (command === "serve") {
+  const port = Number(process.env.HATCH_SERVER_PORT || 58207);
+  const origin = process.env.HATCH_SERVER_ORIGIN || undefined;
+  const tls = privateListener(
+    process.env.HATCH_SERVER_TLS_DIR,
+    process.env.HATCH_SERVER_BIND,
+    origin,
+    port,
+  );
+  if (process.env.HATCH_MODEL_KEY_FILE)
+    process.env.HATCH_MODEL_KEY = readFileSync(
+      process.env.HATCH_MODEL_KEY_FILE,
+      "utf8",
+    ).trim();
   const config = await configuration(process.env.HATCH_SERVER_CONFIG);
   mkdirSync(home, { recursive: true, mode: 0o700 });
   // A dedicated SQLite lock is released by the OS even after a crash.
@@ -25,8 +39,9 @@ if (command === "serve") {
     path,
     registry,
     assets: resolve(import.meta.dirname, "../mobile/web"),
-    port: Number(process.env.HATCH_SERVER_PORT || 58207),
-    origin: process.env.HATCH_SERVER_ORIGIN || undefined,
+    port,
+    origin,
+    tls,
   });
   console.log("HatchAI Personal Server", server.origin);
   let closing = false;

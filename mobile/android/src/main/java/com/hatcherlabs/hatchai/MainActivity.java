@@ -14,6 +14,8 @@ public final class MainActivity extends Activity {
     private WebMessagePort port;
     private boolean approved;
     private boolean briefing;
+    private String fingerprint;
+    private boolean personal() { return !getString(R.string.private_origin).isEmpty(); }
 
     private void post(String message) {
         if (port != null) port.postMessage(new WebMessage(message));
@@ -102,7 +104,14 @@ public final class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);
         }
-        connect(getPreferences(0).getString("host", USB));
+        if (personal()) {
+            try {
+                fingerprint = DeviceIdentity.prepare(this);
+                connect(getString(R.string.private_origin));
+            } catch (Exception problem) {
+                setup("Certificatul dispozitivului nu este disponibil.");
+            }
+        } else connect(getPreferences(0).getString("host", USB));
     }
 
     private void connect(String origin) {
@@ -120,6 +129,10 @@ public final class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setJavaScriptEnabled(true);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onReceivedClientCertRequest(WebView w, ClientCertRequest request) {
+                if (w != web || !personal()) { request.cancel(); return; }
+                DeviceIdentity.respond(MainActivity.this, origin, request);
+            }
             @Override public void onPageFinished(WebView w, String url) {
                 if (w == web && (origin + "/").equals(url)) bind(w, origin);
             }
@@ -158,10 +171,31 @@ public final class MainActivity extends Activity {
         title.setTextSize(28);
         form.addView(title);
         TextView hint = new TextView(this);
-        hint.setText(getString(R.string.hint, message));
+        hint.setText(getString(personal() ? R.string.private_hint : R.string.hint, message));
         hint.setTextSize(16);
         hint.setPadding(0,gap,0,gap);
         form.addView(hint);
+        if (personal()) {
+            TextView address = new TextView(this);
+            address.setText(getString(R.string.private_origin));
+            form.addView(address);
+            if (fingerprint != null) {
+                TextView id = new TextView(this);
+                id.setTypeface(android.graphics.Typeface.MONOSPACE);
+                id.setTextIsSelectable(true);
+                id.setPadding(0, gap, 0, gap);
+                id.setText(fingerprint.substring(0,32) + "\n" + fingerprint.substring(32));
+                form.addView(id);
+                Button retry = new Button(this);
+                retry.setText(R.string.retry);
+                retry.setOnClickListener(v -> connect(getString(R.string.private_origin)));
+                form.addView(retry);
+            }
+            ScrollView container = new ScrollView(this);
+            container.addView(form);
+            root.addView(container);
+            return;
+        }
         EditText url = new EditText(this);
         url.setSingleLine();
         url.setHint("https://");
