@@ -12,10 +12,17 @@ import { evaluateAlerts } from "../packages/mobile/evaluation.ts";
 import { mobile } from "../packages/mobile/index.ts";
 import { Registry } from "../packages/server/access.ts";
 import { configuration } from "../mobile/config.mjs";
+import { Profiles } from "../packages/agents/profiles.ts";
 
 process.umask(0o077);
 const [command = "serve", ...args] = process.argv.slice(2);
-const home = resolve(process.env.HATCH_SERVER_HOME || ".hatch/server");
+const root = resolve(process.env.HATCH_SERVER_HOME || ".hatch/server");
+const profiles = new Profiles(root);
+const profile =
+  process.env.HATCH_AGENT === undefined
+    ? undefined
+    : profiles.show(process.env.HATCH_AGENT);
+const home = profile ? profiles.directory(profile.id) : root;
 const path = join(home, "journal.sqlite");
 const registry = join(home, "access.sqlite");
 if (command === "serve") {
@@ -27,14 +34,19 @@ if (command === "serve") {
     origin,
     port,
   );
-  if (process.env.HATCH_MODEL_KEY_FILE)
+  if (!profile && process.env.HATCH_MODEL_KEY_FILE)
     process.env.HATCH_MODEL_KEY = readFileSync(
       process.env.HATCH_MODEL_KEY_FILE,
       "utf8",
     ).trim();
   const config = await configuration(
-    process.env.HATCH_SERVER_CONFIG,
-    process.env.HATCH_GOOGLE_GRANT_FILE,
+    profile ? join(home, "config.json") : process.env.HATCH_SERVER_CONFIG,
+    profile
+      ? existsSync(join(home, "google-grant.json"))
+        ? join(home, "google-grant.json")
+        : undefined
+      : process.env.HATCH_GOOGLE_GRANT_FILE,
+    profile,
   );
   mkdirSync(home, { recursive: true, mode: 0o700 });
   // A dedicated SQLite lock is released by the OS even after a crash.
@@ -46,6 +58,7 @@ if (command === "serve") {
   }
   const server = await mobile({
     ...config,
+    agentId: profile?.id,
     path,
     registry,
     backupHome: home,

@@ -4,6 +4,17 @@
 
 HatchAI is a local-first personal AI assistant for Windows, Android and the CLI. Keep memory across conversations, connect Gmail, Calendar and read-only MCP tools, and review actions before they run. The [TypeScript engine](packages/engine/index.ts) stores history in SQLite. You can run it on your own machine or [self-host a shared profile](docs/server.md).
 
+## Create a specialized agent
+
+Start with Personal Assistant, Solana Analyst, Media Creator, Developer or Custom. Each named agent has a separate journal, skills and permissions. Try a media profile offline with Node.js 24.12 or later.
+
+~~~sh
+node packages/cli/index.ts agent create nova media
+node packages/cli/index.ts skills list --agent nova
+~~~
+
+[Explore templates and modules](docs/agents.md) to add capabilities or connect a named agent to Windows and Android. The specialist skills work from selected notes. Live blockchain access and media rendering are outside these starter templates.
+
 ## Help test the alpha
 
 What should an agent do if it loses the confirmation for an action? Try this offline simulation with Node.js 24.12 or later. Once cloned, it needs no package install, model or account.

@@ -1,5 +1,7 @@
 # HatchAI Personal Server
 
+The original profile remains the default. To serve a separate agent with its own device registry and model settings, follow [Connect a named agent](agents.md#connect-a-named-agent-to-windows-or-android).
+
 Run one server per owner on a machine that stays online. Windows, Android and browsers can use the same conversations, memory, tasks, approvals and briefing. The service runs the native HatchEngine, keeps model keys on the host and polls enabled sources every five minutes even when clients close. Model requests still need a working inference endpoint. For use with the laptop off, put the model on the always-on host or configure a provider reachable from there.
 
 For a directly reachable server with a dedicated HTTPS port, a per-device certificate and local CPU inference, see [Private HTTPS and device enrollment](private-server.md). The reverse proxy instructions below describe the other deployment mode.

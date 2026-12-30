@@ -4,6 +4,7 @@ import { preferences, project } from "../memory/index.ts";
 import type { Journal } from "../sqlite/index.ts";
 
 import { Library, type Kind } from "./library.ts";
+import { enabled, type Profile, type ModuleId } from "../agents/index.ts";
 type Skill = {
   id: string;
   name: string;
@@ -49,6 +50,36 @@ const skills: Skill[] = [
   },
 ];
 
+const specialties: (Skill & { module: ModuleId })[] = [
+  {
+    module: "solana",
+    id: "solana-activity",
+    name: "Review Solana activity",
+    description: "Compare holdings, transfers and fees in saved notes.",
+    kinds: ["note"],
+    instruction:
+      "Summarize the selected Solana records. Group changes by mint and owner when supplied. Separate transfer amounts and network fees. Cite each result. Flag missing dates, prices or decimals. Do not infer live balances, give investment advice or request wallet secrets.",
+  },
+  {
+    module: "media",
+    id: "storyboard",
+    name: "Draft a storyboard",
+    description: "Plan scenes, shots and sound from a saved creative brief.",
+    kinds: ["note"],
+    instruction:
+      "Turn the selected creative brief into a numbered storyboard with timing, camera, action, sound and a production checklist. Distinguish suggestions from requirements. Cite the brief. Do not claim assets were generated.",
+  },
+  {
+    module: "developer",
+    id: "test-plan",
+    name: "Create a test plan",
+    description:
+      "Derive acceptance tests and edge cases from engineering notes.",
+    kinds: ["note"],
+    instruction:
+      "Extract requirements from the selected notes. Propose a reproducible test plan with inputs, expected outcomes and missing coverage. Cite the requirements. Do not claim tests ran.",
+  },
+];
 export type FeedSnapshot = {
   id: string;
   name: string;
@@ -113,11 +144,22 @@ export class Skills {
   readonly library: Library;
   private running = new Map<AbortController, string>();
   private catalog(): Skill[] {
-    return [...skills, ...this.library.active()];
+    const personal = enabled(this.profile, "personal");
+    const allowed = (skill: Skill) =>
+      personal || skill.kinds.every((k) => k === "note");
+    return [
+      ...skills.filter(allowed),
+      ...specialties
+        .filter((s) => enabled(this.profile, s.module))
+        .map(({ module, ...skill }) => skill),
+      ...this.library.active().filter(allowed),
+    ];
   }
   private journal: Journal;
   private clock: () => Date;
-  constructor(journal: Journal, clock = () => new Date()) {
+  private profile?: Profile;
+  constructor(journal: Journal, clock = () => new Date(), profile?: Profile) {
+    this.profile = profile;
     this.journal = journal;
     this.library = new Library(journal, (id) => {
       for (const [controller, skill] of this.running)

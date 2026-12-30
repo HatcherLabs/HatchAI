@@ -344,6 +344,7 @@ test("native app and CLI run without installed dependencies", (t) => {
   const { path } = local(t);
   for (const name of [
     "cli",
+    "agents",
     "conversation",
     "mcp",
     "skills",
@@ -382,6 +383,11 @@ test("native app and CLI run without installed dependencies", (t) => {
     ),
   );
   assert.match(run("examples/memory-demo.ts"), /After restart and approval/);
+  run("packages/cli/index.ts", "agent", "create", "nova", "media");
+  assert.match(
+    run("packages/cli/index.ts", "skills", "list", "--agent", "nova"),
+    /storyboard/,
+  );
   run(
     "packages/cli/index.ts",
     "memory",

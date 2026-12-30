@@ -192,6 +192,10 @@ try {
   await click("#close");
   await click("#menu");
   await tap("Settings");
+  await tap("Agent profile");
+  assert.match(await loc("#sheet").innerText(), /Personal Assistant/);
+  assert.match(await loc("#sheet").innerText(), /Personal briefing/);
+  await click("#back");
   await tap("Diagnostics");
   await page.getByText("No scheduled check yet", { exact: true }).waitFor();
   await page

@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { createServer, request } from "node:http";
 import { createServer as https } from "node:https";
-import { mkdtempSync, readFileSync, rmSync, readdirSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { Profiles } from "../packages/agents/profiles.ts";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, execFileSync, spawnSync } from "node:child_process";
@@ -54,6 +61,7 @@ const env = {
   HATCH_SERVER_PORT: "0",
   HATCH_SERVER_ORIGIN: "",
 };
+delete env.HATCH_AGENT;
 const cli = (...args) =>
   execFileSync(process.execPath, ["server/start.mjs", ...args], {
     env,
@@ -242,6 +250,43 @@ try {
   await stop();
   console.log(
     "Desktop and phone synced both ways, preserved input, verified backup and revoked one device.",
+  );
+  const agents = new Profiles(env.HATCH_SERVER_HOME);
+  agents.create("nova", "media");
+  writeFileSync(
+    join(agents.directory("nova"), "config.json"),
+    JSON.stringify({
+      models: [{ model: "studio", baseURL: env.HATCH_MODEL_URL }],
+      sources: [{ kind: "gmail", keyEnv: "HATCH_MISSING_TEST_KEY" }],
+      mcp: [{ id: "not-enabled" }],
+    }),
+  );
+  env.HATCH_AGENT = "nova";
+  origin = await start();
+  const studio = await browser.newPage({
+    viewport: { width: 1366, height: 800 },
+  });
+  await studio.goto(origin);
+  await pair(studio, "Studio");
+  await studio.getByText("Media Creator", { exact: true }).waitFor();
+  await studio.getByText("Draft a storyboard", { exact: true }).waitFor();
+  assert.equal(await studio.locator("#model").innerText(), "studio");
+  assert.equal(
+    await studio.locator("#sidebar").getByText("Approvals").count(),
+    0,
+  );
+  assert.equal(
+    await studio.locator("#sidebar").getByText("Daily briefing").count(),
+    0,
+  );
+  assert.equal(await studio.locator("#recent button").count(), 0);
+  await send(studio, "Media project");
+  assert.doesNotMatch(cli("list"), /Android|Windows/);
+  await studio.close();
+  await stop();
+  delete env.HATCH_AGENT;
+  console.log(
+    "Named server isolated the profile, model, tools, device registry and history.",
   );
   // Test a dedicated HTTPS reverse proxy without installing a test CA on the host.
   const key = join(root, "test.key"),

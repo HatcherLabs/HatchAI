@@ -1,5 +1,12 @@
 #!/usr/bin/env node
 import { connectors } from "../mcp/config.ts";
+import {
+  modules,
+  templates,
+  resolveModules,
+  requireModule,
+} from "../agents/index.ts";
+import { Profiles } from "../agents/profiles.ts";
 import { mkdirSync, readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -14,6 +21,9 @@ import { permissionsCommand, permissionsHelp } from "./permissions.ts";
 import { memoryCommand, memoryHelp } from "./memory.ts";
 
 const help = `Hatch · local assistant
+  agent templates | list | show ID | create ID TEMPLATE
+  module list | enable ID MODULE REV | disable ID MODULE REV
+  --agent ID                   Use one named agent for this command
   chat [MESSAGE] [--thread ID | --repo OWNER/PROJECT] [--model NAME] [--tools | --memory] [--json]
   mcp list | discover ID | revoke ID
   mcp allow|deny ID TOOL REVIEW | call ID TOOL REVIEW FILE
@@ -98,6 +108,7 @@ async function main() {
     allowPositionals: true,
     options: {
       home: { type: "string" },
+      agent: { type: "string" },
       thread: { type: "string" },
       repo: { type: "string" },
       model: { type: "string" },
@@ -111,6 +122,41 @@ async function main() {
   if (!cmd || values.help) {
     console.log(help);
     return;
+  }
+  const home = values.home ?? ".hatch";
+  const profiles = new Profiles(home);
+  if (cmd === "agent" || cmd === "module") {
+    if (Object.keys(values).some((key) => key !== "home")) throw Error(help);
+    if (cmd === "agent") {
+      if (arg === "templates" && !decision && !rest.length)
+        return print(
+          templates.map((t) => ({ ...t, modules: resolveModules(t.modules) })),
+        );
+      if (arg === "list" && decision === undefined)
+        return print(profiles.list());
+      if (arg === "create" && decision && rest.length === 1)
+        return print(profiles.create(decision, rest[0]));
+      if (arg === "show" && decision && !rest.length)
+        return print(profiles.show(decision));
+    } else {
+      if (arg === "list" && decision === undefined)
+        return print(
+          modules.map(({ id, name, description, requires }) => ({
+            id,
+            name,
+            description,
+            requires,
+          })),
+        );
+      if (
+        (arg === "enable" || arg === "disable") &&
+        decision &&
+        rest.length === 2 &&
+        /^[1-9]\d*$/.test(rest[1])
+      )
+        return print(profiles.change(decision, arg, rest[0], Number(rest[1])));
+    }
+    throw Error(help);
   }
   if (
     (values.responsibility !== undefined && cmd !== "run") ||
@@ -150,16 +196,29 @@ async function main() {
               ].includes(cmd))))
   )
     throw Error(help);
-  if (cmd === "demo") return demo();
-  const home = values.home ?? ".hatch";
+  if (cmd === "demo") {
+    if (values.agent !== undefined) throw Error(help);
+    return demo();
+  }
   mkdirSync(home, { recursive: true, mode: 0o700 });
-  const hatch = new HatchEngine(join(home, "journal.sqlite"));
+  const hatch =
+    values.agent === undefined
+      ? new HatchEngine(join(home, "journal.sqlite"))
+      : profiles.open(values.agent);
   const db = hatch.journal;
   try {
     const args = [arg, decision, ...rest].filter((x) => x !== undefined);
     switch (cmd) {
       case "mcp": {
-        const config = process.env.HATCH_MCP_CONFIG;
+        requireModule(hatch.profile, "mcp");
+        const config = hatch.profile
+          ? join(
+              values.agent === undefined
+                ? home
+                : profiles.directory(hatch.profile.id),
+              "config.json",
+            )
+          : process.env.HATCH_MCP_CONFIG;
         if (!config) throw Error("Set HATCH_MCP_CONFIG to a private JSON file");
         for (const c of connectors(
           JSON.parse(readFileSync(config, "utf8").replace(/^\uFEFF/, "")).mcp,
@@ -240,7 +299,13 @@ async function main() {
       case "responsibility":
         return print(manage(hatch.responsibilities, args));
       case "init":
-        return print({ home, paused: db.paused });
+        return print({
+          home:
+            values.agent === undefined
+              ? home
+              : profiles.directory(values.agent),
+          paused: db.paused,
+        });
       case "inspect":
       case "export":
         return print(db.snapshot());
@@ -249,6 +314,7 @@ async function main() {
         db.pause(cmd === "pause");
         return print({ paused: db.paused });
       case "resolve":
+        requireModule(hatch.profile, "issues");
         db.resolve(arg, decision === "retry" ? "retry" : "skip");
         return print({ id: arg, decision });
       case "run": {

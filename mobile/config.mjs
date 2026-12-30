@@ -11,19 +11,22 @@ function withKey({ keyEnv, key, ...rest }) {
   return { ...rest, key: keyEnv ? process.env[keyEnv] : undefined };
 }
 
-export async function configuration(file, grantFile) {
+export async function configuration(file, grantFile, profile) {
   const settings = file ? load(file) : {};
+  const has = (id) => !profile || profile.modules.includes(id);
   const sources = await Promise.all(
-    (settings.sources ?? []).map(async (source) =>
-      source.oauthClientEnv
-        ? (await import("./gmail/index.mjs")).googleSource(source)
-        : withKey(source),
-    ),
+    (has("personal") ? (settings.sources ?? []) : [])
+      .filter((source) => source.kind === "gmail" || has("mcp"))
+      .map(async (source) =>
+        source.oauthClientEnv
+          ? (await import("./gmail/index.mjs")).googleSource(source)
+          : withKey(source),
+      ),
   );
-  if (grantFile)
+  if (grantFile && has("personal"))
     sources.push(...(await import("./gmail/grant.mjs")).googleFeeds(grantFile));
   const models = (settings.models ?? []).map((m) => httpModel(withKey(m)));
-  if (process.env.HATCH_MODEL)
+  if (!profile && process.env.HATCH_MODEL)
     models.push(
       httpModel({
         model: process.env.HATCH_MODEL,
@@ -32,8 +35,8 @@ export async function configuration(file, grantFile) {
       }),
     );
 
-  const mcp = connectors(settings.mcp);
-  if (process.env.HATCH_MCP_TIME === "1")
+  const mcp = connectors(has("mcp") ? settings.mcp : undefined);
+  if (!profile && process.env.HATCH_MCP_TIME === "1")
     mcp.push({
       id: "hatch-time",
       name: "Hatch Time",

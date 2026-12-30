@@ -21,6 +21,7 @@ import { Briefing } from "./briefing.ts";
 import type { Source } from "./sources.ts";
 
 type Config = {
+  agentId?: string;
   path: string;
   mcp?: Connector[];
   routing?: Partial<Record<Role, string>>;
@@ -102,13 +103,17 @@ export async function mobile(config: Config) {
     config.models.map((m) => m.name),
     config.routing,
   );
-  const devices = new Devices(config.path, now);
   const host: DesktopSession = new DesktopSession(
     config.path,
     () => briefing.view().sources,
+    config.agentId,
   );
+  const devices = new Devices(config.path, now);
+  const scoped = !host.profile || host.profile.id === config.agentId;
+  const personalFeeds = host.has("personal");
   try {
-    for (const connector of config.mcp ?? []) host.mcp.register(connector);
+    if (scoped && host.has("mcp"))
+      for (const connector of config.mcp ?? []) host.mcp.register(connector);
   } catch (error) {
     devices.close();
     await host.close();
@@ -128,12 +133,16 @@ export async function mobile(config: Config) {
     Awaited<ReturnType<typeof evaluateAlerts>>["summary"] | undefined;
   const briefing = new Briefing(
     config.path,
-    config.sources ?? [],
+    scoped && personalFeeds
+      ? (config.sources ?? []).filter(
+          (s) => s.google || s.kind === "gmail" || host.has("mcp"),
+        )
+      : [],
     () => host.paused,
     () => new Date(now()),
     undefined,
     config.registry ? config.models[routes.draft] : undefined,
-    host.mcp.reads,
+    host.has("mcp") ? host.mcp.reads : undefined,
     metrics,
   );
   const personal = config.registry
@@ -169,7 +178,7 @@ export async function mobile(config: Config) {
     if (session) {
       void host.request("stop");
       briefing.cancelDrafts();
-      host.mcp.interrupt();
+      if (host.has("mcp")) host.mcp.interrupt();
     }
     session = "";
     code = randomBytes(6).toString("hex");
@@ -202,6 +211,7 @@ export async function mobile(config: Config) {
       if (personal && req.method === "GET" && path === "/healthz")
         return json({ ok: true });
       if (req.method === "POST" && path === "/alerts") {
+        if (!personalFeeds) return json(null, 403);
         const auth = req.headers.authorization;
         if (personal) {
           const id =
@@ -288,6 +298,30 @@ export async function mobile(config: Config) {
       const auth = req.headers.authorization;
       const device = personal?.identify(scope, auth);
       if (personal ? !device : !valid(auth, scope)) return json(null, 401);
+      if (typeof op !== "string") return json(null, 400);
+      if (
+        (op.startsWith("mcp") && !host.has("mcp")) ||
+        (!personalFeeds &&
+          [
+            "source",
+            "draft",
+            "automatic",
+            "prepared",
+            "later",
+            "seen",
+            "hours",
+            "notifications",
+          ].includes(op)) ||
+        (!host.has("tasks") &&
+          (["plan", "task", "control", "run"].includes(op) ||
+            p.plan === true)) ||
+        (!host.has("tools") &&
+          (["permissions", "policy", "review", "decide", "execute"].includes(
+            op,
+          ) ||
+            p.tools === true))
+      )
+        return json(null, 403);
       if (op === "diagnostics") {
         evaluation ??= (await evaluateAlerts()).summary;
         if (!valid(auth, scope)) return json(null, 401);
@@ -542,8 +576,8 @@ export async function mobile(config: Config) {
         prepare();
       })
       .catch(() => console.warn("Briefing unavailable"));
-  void check();
-  const timer = setInterval(check, 300000);
+  if (personalFeeds) void check();
+  const timer = personalFeeds ? setInterval(check, 300000) : undefined;
   return {
     url,
     origin,

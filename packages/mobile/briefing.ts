@@ -1,3 +1,4 @@
+import { sourceSchema } from "../sqlite/sources.ts";
 import { ReadPool, ReadBudget, withDeadline } from "../execution/resilience.ts";
 import { assess, rank } from "../proactive/index.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -62,7 +63,8 @@ export class Briefing {
       });
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA busy_timeout=5000;
- CREATE TABLE IF NOT EXISTS mobile_sources(id TEXT PRIMARY KEY, enabled INTEGER DEFAULT 0, refusals INTEGER DEFAULT 0);
+ ${sourceSchema}
+ CREATE TABLE IF NOT EXISTS mcp_feed_ids(id TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS local_replies(id TEXT PRIMARY KEY, model TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS mobile_seen(id TEXT PRIMARY KEY, day TEXT, dismissed INTEGER DEFAULT 0, seen INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS mobile_hours(id INTEGER PRIMARY KEY, start INTEGER, end INTEGER);
@@ -70,10 +72,13 @@ export class Briefing {
  CREATE TABLE IF NOT EXISTS proactive_sent(id TEXT PRIMARY KEY,day TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS proactive_later(id TEXT PRIMARY KEY,due INTEGER NOT NULL);
  INSERT OR IGNORE INTO mobile_hours VALUES(1,22,8);`);
-    for (const id of this.feeds.keys())
+    for (const [id, { source }] of this.feeds) {
       this.db
         .prepare("INSERT OR IGNORE INTO mobile_sources(id) VALUES(?)")
         .run(id);
+      if (!source.google && source.kind !== "gmail")
+        this.db.prepare("INSERT OR IGNORE INTO mcp_feed_ids VALUES(?)").run(id);
+    }
   }
   private enabled(id: string) {
     return !!this.db

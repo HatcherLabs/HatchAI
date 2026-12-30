@@ -214,6 +214,19 @@ function ranked() {
         a.item.id.localeCompare(b.item.id),
     );
 }
+const hasModule = (id) => state.agent.modules.some((m) => m.id === id);
+function navigation() {
+  return [
+    hasModule("personal") && btn("Daily briefing", inbox, "mail"),
+    btn("Skills", skillMenu, "spark"),
+    hasModule("tasks") && btn("Tasks", tasks, "plan"),
+    hasModule("tools") && btn("Approvals", approvals, "shield"),
+    btn("Memory", memory, "spark"),
+    (hasModule("personal") || hasModule("mcp")) &&
+      btn("Connections", sources, "link"),
+    btn("Settings", settings, "more"),
+  ].filter(Boolean);
+}
 function sidebar() {
   if (!state.server) return;
   const side = $("#sidebar");
@@ -222,13 +235,7 @@ function sidebar() {
     side.querySelector("nav").append(
       btn("New chat", () => openChat(), "new"),
       btn("History and search", menu, "chat"),
-      btn("Daily briefing", inbox, "mail"),
-      btn("Skills", skillMenu, "spark"),
-      btn("Tasks", tasks, "plan"),
-      btn("Approvals", approvals, "shield"),
-      btn("Memory", memory, "spark"),
-      btn("Connections", sources, "link"),
-      btn("Settings", settings, "more"),
+      ...navigation(),
     );
   }
   $("#connection").textContent = offline
@@ -264,7 +271,9 @@ function update() {
         ? "Tools enabled"
         : mode === "memory"
           ? "Memory on"
-          : "Tools";
+          : hasModule("tools")
+            ? "Tools"
+            : "Options";
   $("#mode").classList.toggle("on", !!mode);
   send.replaceChildren(icon(busy ? "stop" : "up"));
   send.ariaLabel = busy ? "Stop" : "Send";
@@ -520,20 +529,36 @@ function renderTurns(turns) {
     logo.src = "/icon.png";
     logo.width = 68;
     logo.alt = "";
-    actions.append(
-      btn("View daily briefing", inbox, "mail"),
-      btn(
-        "Plan a task",
-        () => {
-          mode = "plan";
-          update();
-          compose("");
-        },
-        "plan",
-      ),
-      btn("Help me write", () => compose("Help me write "), "spark"),
+    if (state.agent.revision) {
+      for (const skill of state.skills.filter((s) =>
+        ["solana-activity", "storyboard", "test-plan"].includes(s.id),
+      ))
+        actions.append(btn(skill.name, () => chooseSkill(skill), "spark"));
+      actions.append(
+        btn("Explore skills", skillMenu, "spark"),
+        btn("View memory", memory, "chat"),
+      );
+    } else
+      actions.append(
+        btn("View daily briefing", inbox, "mail"),
+        btn(
+          "Plan a task",
+          () => {
+            mode = "plan";
+            update();
+            compose("");
+          },
+          "plan",
+        ),
+        btn("Help me write", () => compose("Help me write "), "spark"),
+      );
+    area.append(
+      logo,
+      el("h1", state.agent.revision ? state.agent.name : "How can I help?"),
     );
-    area.append(logo, el("h1", "How can I help?"), actions);
+    if (state.agent.revision)
+      area.append(el("small", "Agent · " + state.agent.id));
+    area.append(actions);
     chat.append(area);
   }
   for (const t of turns) {
@@ -568,6 +593,7 @@ $("#composer").onsubmit = guard(async () => {
     return memoryChat();
   }
   if (text === "/mcp") {
+    if (!hasModule("mcp")) return toast("MCP is disabled for this agent.");
     prompt.value = "";
     resize();
     return mcpMenu();
@@ -693,18 +719,7 @@ async function menu() {
   draw();
   show(
     "HatchAI",
-    [
-      btn("New chat", () => openChat(), "new"),
-      btn("Daily briefing", inbox, "mail"),
-      btn("Skills", skillMenu, "spark"),
-      btn("Tasks", tasks, "plan"),
-      btn("Approvals", approvals, "shield"),
-      btn("Memory", memory, "spark"),
-      btn("Connections", sources, "link"),
-      btn("Settings", settings, "more"),
-      search,
-      list,
-    ],
+    [btn("New chat", () => openChat(), "new"), ...navigation(), search, list],
     null,
   );
 }
@@ -948,27 +963,29 @@ function options() {
         },
         "chat",
       ),
-      btn(
-        "Tools",
-        () => {
-          mode = "tools";
-          close();
-          update();
-        },
-        "spark",
-      ),
-      btn(
-        "Plan a task",
-        () => {
-          mode = "plan";
-          close();
-          update();
-        },
-        "plan",
-      ),
+      hasModule("tools") &&
+        btn(
+          "Tools",
+          () => {
+            mode = "tools";
+            close();
+            update();
+          },
+          "spark",
+        ),
+      hasModule("tasks") &&
+        btn(
+          "Plan a task",
+          () => {
+            mode = "plan";
+            close();
+            update();
+          },
+          "plan",
+        ),
       btn("Skills", skillMenu, "spark"),
-      btn("MCP tools", mcpMenu, "link"),
-      btn("Permissions", policy, "shield"),
+      hasModule("mcp") && btn("MCP tools", mcpMenu, "link"),
+      hasModule("tools") && btn("Permissions", policy, "shield"),
       thread &&
         btn("Rename", () => {
           const input = el("input");
@@ -1525,12 +1542,13 @@ function toolPanel(c, t, back) {
 
 async function sources() {
   await refresh();
+  if (!hasModule("personal")) return mcpMenu();
   const items = [
     note(
       "When enabled, the host checks every 5 minutes while running. Two dismissals pause the source.",
     ),
   ];
-  items.push(btn("MCP tools", mcpMenu, "link"));
+  if (hasModule("mcp")) items.push(btn("MCP tools", mcpMenu, "link"));
   for (const s of state.sources) {
     items.push(
       entry(
@@ -1603,7 +1621,9 @@ async function sources() {
   if (!state.sources.length)
     items.push(
       box(
-        "Add Gmail, Google Calendar or an MCP server in the host settings. Keys stay on the host.",
+        hasModule("mcp")
+          ? "Add Gmail, Google Calendar or an MCP server in the host settings. Keys stay on the host."
+          : "Add Gmail or Google Calendar in the host settings. Keys stay on the host.",
       ),
     );
   items.push(btn("View briefing", inbox, "mail"));
@@ -1950,6 +1970,34 @@ async function diagnostics() {
     settings,
   );
 }
+function agentDetails() {
+  const agent = state.agent;
+  show(
+    "Agent profile",
+    [
+      box(
+        agent.name +
+          "\n" +
+          (agent.revision
+            ? agent.id + " · Revision " + agent.revision
+            : "Default profile"),
+      ),
+      note(
+        "Chat, memory and skills are built in. Each agent has its own journal and permissions.",
+      ),
+      note(
+        agent.modules.length
+          ? "Active modules"
+          : "No optional modules enabled.",
+      ),
+      ...agent.modules.map((m) => box(m.name + "\n" + m.description)),
+      note(
+        "Enabling a module does not grant account access. Manage named profiles from the host CLI.",
+      ),
+    ],
+    settings,
+  );
+}
 function settings() {
   const hour = (key, label) => {
     const s = el("select");
@@ -1965,6 +2013,7 @@ function settings() {
   row.append(start, "–", end);
   show("Settings", [
     btn("Diagnostics", diagnostics, "shield"),
+    btn("Agent profile", agentDetails, "spark"),
     state.server &&
       box(
         "Personal Server · " +
@@ -1974,8 +2023,9 @@ function settings() {
           "\nAccess until " +
           new Date(state.server.expires).toLocaleString("en-US"),
       ),
-    notificationButton(),
-    android &&
+    hasModule("personal") && notificationButton(),
+    hasModule("personal") &&
+      android &&
       nativeEnabled &&
       state.notifications &&
       note(
@@ -1990,16 +2040,18 @@ function settings() {
       },
       "moon",
     ),
-    note("Quiet hours on the host. Set identical times to turn them off."),
-    row,
-    btn("Save quiet hours", async () => {
-      Object.assign(
-        state,
-        await api("hours", { start: +start.value, end: +end.value }),
-      );
-      update();
-      toast("Saved");
-    }),
+    hasModule("personal") &&
+      note("Quiet hours on the host. Set identical times to turn them off."),
+    hasModule("personal") && row,
+    hasModule("personal") &&
+      btn("Save quiet hours", async () => {
+        Object.assign(
+          state,
+          await api("hours", { start: +start.value, end: +end.value }),
+        );
+        update();
+        toast("Saved");
+      }),
     btn(
       state.paused ? "Resume activity" : "Pause activity",
       () =>
@@ -2146,7 +2198,14 @@ else if (location.protocol === "https:")
     })
     .catch(() => {});
 setInterval(async () => {
-  if (token && state && !state.server && !document.hidden && !busy)
+  if (
+    token &&
+    state &&
+    hasModule("personal") &&
+    !state.server &&
+    !document.hidden &&
+    !busy
+  )
     try {
       Object.assign(state, await api("briefing"));
       update();

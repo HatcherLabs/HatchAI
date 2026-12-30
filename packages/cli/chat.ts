@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import { httpModel, type HatchEngine } from "../engine/index.ts";
+import { enabled, requireModule } from "../agents/index.ts";
 
 export function configuredModel(name?: string) {
   return httpModel({
@@ -10,12 +11,17 @@ export function configuredModel(name?: string) {
 }
 export function threads(app: HatchEngine, args: string[]) {
   const [action, id, turn] = args;
-  if (action === "create-local" && args.length <= 2)
-    return app.permissions.policy(
-      app.chat.create({ endpoint: "local://offline" }, id),
+  if ((action === "create-local" || action === "create") && args.length <= 2) {
+    const thread = app.chat.create(
+      action === "create-local"
+        ? { endpoint: "local://offline" }
+        : configuredModel(),
+      id,
     );
-  if (action === "create" && args.length <= 2)
-    return app.permissions.policy(app.chat.create(configuredModel(), id));
+    return enabled(app.profile, "tools")
+      ? app.permissions.policy(thread)
+      : { thread, tools: [] };
+  }
   if (action === "list" && args.length === 1) return app.chat.list();
   if (action === "show" && args.length === 2) return app.chat.history(id);
   if (action === "cancel" && args.length === 3) {
@@ -49,6 +55,7 @@ export async function chat(
     throw Error("A thread keeps its original project");
   if (options.json && prompt === undefined)
     throw Error("--json requires a message");
+  if (options.tools) requireModule(app.profile, "tools");
   const model = configuredModel(options.model);
   const id = options.thread ?? app.chat.create(model, options.repo);
   if (!options.json) console.error("Thread", id);
