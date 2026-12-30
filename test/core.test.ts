@@ -21,6 +21,24 @@ const a = {
 const b = { ...a, number: 2, title: " REPORT   fails " };
 const memory = () => new Journal(":memory:");
 
+test("issue imports preserve valid UTC seconds and leave missing timestamps absent", () => {
+  const updatedAt = "2024-02-29T12:00:00Z";
+  assert.equal(parseIssues([{ ...a, updatedAt }])[0].updatedAt, updatedAt);
+  assert.equal(Object.hasOwn(parseIssues([a])[0], "updatedAt"), false);
+
+  for (const invalid of [
+    "2025-02-29T12:00:00Z",
+    "2024-02-29T12:00:00",
+    "2024-02-29T12:00:00.123Z",
+  ]) {
+    assert.throws(
+      () => parseIssues([{ ...a, updatedAt: invalid }]),
+      /Invalid issue at index 0/,
+      invalid,
+    );
+  }
+});
+
 test("group by normalized title inside the same repository and attach authoritative sources", async (t) => {
   const db = memory();
   t.after(() => db.close());
