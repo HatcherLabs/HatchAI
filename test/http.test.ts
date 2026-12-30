@@ -19,6 +19,7 @@ async function local(
     auth?: string;
     body: {
       model: string;
+      max_tokens: number;
       tools?: unknown[];
       messages: Record<string, unknown>[];
     };
@@ -263,4 +264,38 @@ test("model configuration rejects nonlocal plaintext, embedded credentials and a
       }),
     /provider key/,
   );
+});
+
+test("context budget matches the HTTP output limit and recognized overflow errors are actionable without replay", async (t) => {
+  const { baseURL, requests } = await local(t, (res, n) => {
+    res.writeHead(400, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        error: {
+          type: n === 1 ? "exceed_context_size_error" : "bad_request",
+          message: "private content",
+        },
+      }),
+    );
+  });
+  const small = httpModel({
+    baseURL,
+    model: "small",
+    contextTokens: 1024,
+    outputTokens: 192,
+  });
+  const send = (content: string) =>
+    small.complete(
+      [{ role: "user", content }],
+      [],
+      new AbortController().signal,
+      () => {},
+    );
+  await assert.rejects(send("z".repeat(900)), /Shorten the message/);
+  assert.equal(requests.length, 0);
+  await assert.rejects(send("ok"), /^Error: Model context limit reached\./);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].body.max_tokens, 192);
+  await assert.rejects(send("next"), /^Error: Model HTTP 400$/);
+  assert.equal(requests.length, 2);
 });

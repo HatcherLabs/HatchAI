@@ -109,6 +109,8 @@ or [PowerShell on Windows](docs/windows-quickstart.md).
 
 ## Chat with your own model
 
+[Set a context budget](docs/chat.md#model-context-budget) for each model. HatchAI reserves room for the reply, removes older history when needed and checks again after tool calls.
+
 Start a model server that supports streaming Chat Completions. Replace the sample base URL and model identifier with its settings. In PowerShell, run
 
 ~~~powershell

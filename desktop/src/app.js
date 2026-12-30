@@ -770,7 +770,13 @@ async function submit() {
       memory: memoryChat && !plan,
     });
   } catch (err) {
-    if (plan || !live) input.value = prompt;
+    if (
+      plan ||
+      !live ||
+      err.message.startsWith("Model context limit reached.")
+    ) {
+      input.value = prompt;
+    }
     if (!/cancelled|aborted/i.test(err.message)) toast(explain(err));
   } finally {
     busy = false;

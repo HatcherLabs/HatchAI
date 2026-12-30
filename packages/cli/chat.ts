@@ -1,9 +1,14 @@
+import {
+  environmentLimits,
+  ContextLimitError,
+} from "../conversation/budget.ts";
 import { createInterface } from "node:readline";
 import { httpModel, type HatchEngine } from "../engine/index.ts";
 import { enabled, requireModule } from "../agents/index.ts";
 
 export function configuredModel(name?: string) {
   return httpModel({
+    ...environmentLimits(),
     baseURL: process.env.HATCH_MODEL_URL ?? "",
     model: name ?? process.env.HATCH_MODEL ?? "",
     key: process.env.HATCH_MODEL_KEY,
@@ -108,7 +113,13 @@ export async function chat(
       if (controller.signal.aborted || line.trim() === "/exit") break;
       if (line.trim()) {
         if (lines.terminal) process.stdout.write("Hatch > ");
-        await send(line);
+        try {
+          await send(line);
+        } catch (error) {
+          if (!lines.terminal || !(error instanceof ContextLimitError))
+            throw error;
+          console.error(error.message);
+        }
       }
       if (lines.terminal) lines.prompt();
     }

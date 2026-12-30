@@ -14,7 +14,12 @@ const {
   mkdirSync,
 } = require("node:fs");
 const { pathToFileURL } = require("node:url");
-const { DesktopSession, httpModel, AgentDirectory } = require("./engine.cjs");
+const {
+  DesktopSession,
+  httpModel,
+  AgentDirectory,
+  environmentLimits,
+} = require("./engine.cjs");
 const agents = new Map();
 let directory;
 const { localModel } = require("./local.cjs");
@@ -216,6 +221,7 @@ async function launch() {
   const saved = read("model.json");
   options = process.env.HATCH_MODEL_URL
     ? {
+        ...environmentLimits(),
         baseURL: process.env.HATCH_MODEL_URL,
         model: process.env.HATCH_MODEL || "",
         key: process.env.HATCH_MODEL_KEY,

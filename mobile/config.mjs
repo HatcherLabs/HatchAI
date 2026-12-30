@@ -1,3 +1,4 @@
+import { environmentLimits } from "../packages/conversation/budget.ts";
 import { connectors } from "../packages/mcp/config.ts";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
@@ -29,6 +30,7 @@ export async function configuration(file, grantFile, profile) {
   if (!profile && process.env.HATCH_MODEL)
     models.push(
       httpModel({
+        ...environmentLimits(),
         model: process.env.HATCH_MODEL,
         baseURL: process.env.HATCH_MODEL_URL,
         key: process.env.HATCH_MODEL_KEY,

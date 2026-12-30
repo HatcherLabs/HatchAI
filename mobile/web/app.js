@@ -228,6 +228,8 @@ async function api(op, p = {}, stream, signal, agent = activeAgent) {
     partial = lines.pop();
     for (const line of lines) {
       const event = JSON.parse(line);
+      if (event.type === "error" && event.code === "context_limit")
+        throw Error("context_limit");
       if (event.type === "text") stream(event.delta);
       if (event.type === "complete") done = true;
     }
@@ -772,8 +774,12 @@ $("#composer").onsubmit = guard(async () => {
       chat.append(copy(output.textContent));
       scroll();
     }
-  } catch {
-    if (mode === "plan") {
+  } catch (error) {
+    if (error.message === "context_limit") {
+      toast(
+        "Model context limit reached. Shorten the message or selected material, use fewer tools, or choose a larger context.",
+      );
+    } else if (mode === "plan") {
       toast("Plan rejected. Check permissions and the model.");
     } else toast("Generation stopped. You can try again.");
     const retryMode = mode;

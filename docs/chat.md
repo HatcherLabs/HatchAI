@@ -29,9 +29,9 @@ Replace ID with the thread UUID. Use the same `--home PATH` on each command for 
 ## Context and permissions
 
 - The model gets a system instruction, effective confirmed language and style preferences, recent complete user/assistant pairs and the new message. Ordinary chat skips private notes and memory-mode exchanges. Use [Memory Intelligence](memory.md#memory-intelligence) with a local model to include relevant confirmed notes, summarize older turns and propose notes for review. Chat does not activate responsibilities or grant permissions.
-- The storage layer selects up to 20 recent complete pairs within a 24,000 UTF-16 code unit budget including the new message (maximum 12,000). Model context limits may be smaller. The current tool exchange is additional context. The combined answer is limited to 32,768 code units.
+- The storage layer selects up to 20 recent complete pairs within a 24,000 UTF-16 code unit budget including the new message (maximum 12,000). The [model budget](#model-context-budget) can reduce that selection further. The combined answer is limited to 32,768 code units.
 - Tools start disabled. `--tools` uses the thread policy. New threads permit UTC time and arithmetic. [File and message proposals](tools.md) need explicit enablement and separate owner decisions. Hatch validates structured calls and returns the results to the same model. Shell commands and JSON in ordinary text are never executed. A turn permits up to three requests and four tool calls, with a default two-minute deadline. There are no automatic retries.
-- The HTTP adapter requests streaming, usage reporting and up to 2,048 output tokens per request. It accepts completed SSE streams ending with `[DONE]` or a complete JSON response. A provider must support these request fields and structured calls for tool use. The CLI reports total usage in JSON when available for every round. A remote provider may charge for each request.
+- The HTTP adapter requests streaming, usage reporting and the configured output allowance per request. It accepts completed SSE streams ending with `[DONE]` or a complete JSON response. A provider must support these request fields and structured calls for tool use. The CLI reports total usage in JSON when available for every round. A remote provider may charge for each request.
 - Streamed text is provisional. The journal stores the prompt when the turn starts, then saves completed answers, model names, tool names and reported usage in plaintext. For actions requiring review, the journal stores the exact proposal separately. Time and arithmetic arguments and intermediate results are transient. Only completed turns are replayed. Withdrawing a preference clears dependent answers, including later replies that used them as context. Prompts remain until thread deletion.
 
 ## Recovery
@@ -72,3 +72,29 @@ A host can implement [Model](../packages/conversation/index.ts) directly. Give i
 `npm start -- run examples/issues.json` still uses offline templates even when chat is configured. Add `--model local-model` for one isolated model request per eligible group. It receives issue fields without chat history, memory preferences or tools. Review the draft before sharing it. A failed request requires manual review.
 
 Named responsibilities must also specify the matching `"executor": "model:local-model"` and be activated. The contract binds the model name. The operator controls the endpoint. On first open, a journal with a retired executor keeps its original revisions and gets a new offline draft requiring explicit activation. Stopped responsibilities remain stopped. No old approval authorizes a new model.
+
+## Model context budget
+
+Set the **usable context per request** on the host. A runner may allocate fewer tokens to each parallel slot than the model architecture supports. HatchAI does not infer a limit from a model name or contact a discovery service.
+
+| Setting for the environment model | Per-model JSON or TypeScript field | Default |
+|---|---|---|
+| `HATCH_CONTEXT_TOKENS` | `contextTokens` | 8,192 when unknown |
+| `HATCH_OUTPUT_TOKENS` | `outputTokens` | One quarter of the context, rounded down, up to 2,048 |
+
+Use positive integers with output strictly smaller than context. The output allowance is reserved on **each** model round and passed as `max_tokens`. Set both environment variables alongside `HATCH_MODEL_URL` for the CLI, desktop environment model or server. The managed Windows runner uses its configured 8,192-token window. For a host with multiple models, set the fields on each entry in the host configuration.
+
+~~~json
+{
+  "models": [
+    { "baseURL": "http://127.0.0.1:8080/v1", "model": "small", "contextTokens": 4096, "outputTokens": 512 },
+    { "baseURL": "http://127.0.0.1:8081/v1", "model": "large", "contextTokens": 16384, "outputTokens": 2048 }
+  ]
+}
+~~~
+
+The [estimator](../packages/conversation/budget.ts) counts one unit per UTF-8 byte in the serialized messages and tool schemas, plus 16 per message and 64 for framing. This conservative estimate can leave unused space. Tokenizers and provider templates vary. Only the provider's reported usage measures actual tokens. If an endpoint reports a smaller window, lower the configured context on the host.
+
+Before inference, the engine removes older recap excerpts, then the oldest complete conversation pairs until the request fits. The system instructions, selected notes, current question and tool exchange stay intact. The journal keeps the original history. Evidence identifies the turns used across the response, even if a later tool result requires a smaller history. When required content alone is too large, shorten it, use fewer tools or select a suitable model. HatchAI discards pending proposals from a failed turn and never retries the action automatically.
+
+Run `node --test test/context.test.ts test/http.test.ts` for offline boundary and recovery checks.

@@ -34,6 +34,13 @@ try {
   await send("Hello");
   await loc(".answer+button").waitFor();
   assert.match(await loc(".answer").innerText(), /Hello/);
+  const tooLong = "議".repeat(2200);
+  await send(tooLong);
+  await loc("#toast")
+    .filter({ hasText: "Model context limit reached" })
+    .waitFor();
+  await page.waitForFunction(() => !document.querySelector("#prompt").readOnly);
+  assert.equal(await loc("#prompt").inputValue(), tooLong);
   await send("format-test");
   await loc(".answer pre").waitFor();
   assert.equal(await loc(".answer img").count(), 0);

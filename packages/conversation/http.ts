@@ -1,39 +1,53 @@
 import {
-  definitions,
   ModelError,
   modelName,
   type Model,
-  type Message,
   type Call,
   type Usage,
 } from "./index.ts";
 
-function encode(message: Message) {
-  if (message.role === "tool")
-    return {
-      role: "tool",
-      tool_call_id: message.callId,
-      content: message.content,
-    };
-  if (message.role === "assistant" && message.calls?.length)
-    return {
-      role: "assistant",
-      content: message.content || null,
-      tool_calls: message.calls.map((call) => ({
-        id: call.id,
-        type: "function",
-        function: { name: call.name, arguments: call.arguments },
-      })),
-    };
-  return message;
-}
+import {
+  ContextLimitError,
+  encodeInput,
+  fits,
+  limits,
+  type Limits,
+} from "./budget.ts";
 
 function invalid(): never {
   throw new ModelError("Invalid or incomplete model response");
 }
 async function read(response: Response, onText: (delta: string) => void) {
   if (!response.ok) {
-    await response.body?.cancel();
+    // Recognize explicit provider overflow codes only. Do not expose the
+    // provider's error body or retry a request that may include tool calls.
+    if ([400, 413, 422].includes(response.status) && response.body) {
+      const reader = response.body.getReader();
+      let raw = "";
+      try {
+        const decoder = new TextDecoder();
+        while (raw.length <= 8192) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value.byteLength > 8192) break;
+          raw += decoder.decode(value, { stream: true });
+        }
+      } finally {
+        await reader.cancel();
+      }
+      let info;
+      try {
+        info = JSON.parse(raw)?.error;
+      } catch {}
+      if (
+        [info?.code, info?.type].some(
+          (code) =>
+            code === "context_length_exceeded" ||
+            code === "exceed_context_size_error",
+        )
+      )
+        throw new ContextLimitError();
+    } else await response.body?.cancel();
     throw new ModelError("Model HTTP " + response.status);
   }
   if (!response.body) invalid();
@@ -164,11 +178,13 @@ async function read(response: Response, onText: (delta: string) => void) {
 }
 
 // Direct model transport. The host chooses the endpoint, never the prompt.
-export function httpModel(config: {
-  baseURL: string;
-  model: string;
-  key?: string;
-}): Model {
+export function httpModel(
+  config: Limits & {
+    baseURL: string;
+    model: string;
+    key?: string;
+  },
+): Model {
   let url: URL;
   try {
     url = new URL(config.baseURL);
@@ -192,10 +208,13 @@ export function httpModel(config: {
     throw Error("Expected a model provider key");
   const name = modelName(config.model);
   const endpoint = new URL("chat/completions", url).href;
+  const budget = limits(config);
   return Object.freeze<Model>({
+    ...budget,
     name,
     endpoint,
     async complete(messages, tools, signal, onText) {
+      if (!fits(budget, messages, tools)) throw new ContextLimitError();
       try {
         const response = await fetch(endpoint, {
           method: "POST",
@@ -210,21 +229,14 @@ export function httpModel(config: {
             model: name,
             stream: true,
             stream_options: { include_usage: true },
-            max_tokens: 2048,
-            messages: messages.map(encode),
-            ...(tools.length
-              ? {
-                  tools: tools.map((t) => ({
-                    type: "function",
-                    function: { name: t, ...definitions[t] },
-                  })),
-                }
-              : {}),
+            max_tokens: budget.outputTokens,
+            ...encodeInput(messages, tools),
           }),
         });
         return await read(response, onText);
       } catch (error) {
-        if (error instanceof ModelError) throw error;
+        if (error instanceof ContextLimitError || error instanceof ModelError)
+          throw error;
         throw new ModelError("Model request interrupted or unreachable");
       }
     },

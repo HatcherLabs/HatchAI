@@ -140,6 +140,13 @@ async function run() {
     console.log(
       "Local wizard created a private media agent and switched back.",
     );
+    const tooLong = "123456789 ".repeat(710).trim();
+    await send(tooLong);
+    await w
+      .locator("#toast")
+      .filter({ hasText: "Model context limit reached" })
+      .waitFor();
+    assert.equal(await w.locator("#prompt").inputValue(), tooLong);
     await send("First message");
     await w.locator(".answer strong").first().waitFor();
     assert.equal(await w.locator(".answer img, .answer script").count(), 0);

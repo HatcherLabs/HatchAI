@@ -271,3 +271,4 @@ export class DesktopSession {
   }
 }
 export { httpModel } from "../engine/index.ts";
+export {environmentLimits} from "../conversation/budget.ts";

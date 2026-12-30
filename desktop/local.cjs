@@ -97,7 +97,7 @@ function localModel(config, notify) {
     throw Error("Local model failed to start");
   }
   return {
-    options: { baseURL, model: "qwen3-local", key },
+    options: { baseURL, model: "qwen3-local", key, contextTokens: 8192 },
     ready() {
       if (!starting) {
         notify("loading");

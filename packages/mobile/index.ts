@@ -1,3 +1,4 @@
+import { ContextLimitError } from "../conversation/budget.ts";
 import type { Connector } from "../mcp/index.ts";
 import { Registry } from "../server/access.ts";
 import { Devices } from "./devices.ts";
@@ -461,8 +462,12 @@ export async function mobile(config: Config) {
         });
         record(true);
         res.end('{"type":"complete"}\n');
-      } catch {
-        res.end('{"type":"error"}\n');
+      } catch (error) {
+        res.end(
+          error instanceof ContextLimitError
+            ? '{"type":"error","code":"context_limit"}\n'
+            : '{"type":"error"}\n',
+        );
       } finally {
         record(false);
         res.off("close", cancel);

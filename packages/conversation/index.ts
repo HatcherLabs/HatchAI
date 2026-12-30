@@ -1,3 +1,4 @@
+import { ContextLimitError, fits, trimHistory, type Limits } from "./budget.ts";
 import { untilAborted } from "../execution/resilience.ts";
 import {
   definitions,
@@ -14,7 +15,7 @@ export type Message =
   | { role: "tool"; content: string; callId: string };
 export type Usage = { input: number; output: number };
 export type ResponsePart = { text: string; calls: Call[]; usage?: Usage };
-export type Model = {
+export type Model = Limits & {
   readonly name: string;
   readonly endpoint: string;
   complete(
@@ -78,6 +79,7 @@ export async function converse(
   clock: () => Date,
   propose?: (proposal: Proposal) => string,
   checkAccess?: () => void,
+  historyPairs = 0,
 ) {
   const calls: Tool[] = [];
   const ids = new Set<string>();
@@ -100,6 +102,8 @@ export async function converse(
       text += delta;
       if (delta) emit({ type: "text", delta });
     }
+    historyPairs -= trimHistory(model, messages, tools, historyPairs);
+    if (!fits(model, messages, tools)) throw new ContextLimitError();
     const reply = await request(model, messages, tools, signal, append);
     signal.throwIfAborted();
     if (!streamed) append(reply.text);

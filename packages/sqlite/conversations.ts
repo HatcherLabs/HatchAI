@@ -1,3 +1,4 @@
+import { fits, trimHistory } from "../conversation/budget.ts";
 import {
   recap,
   contextPrompt,
@@ -97,6 +98,7 @@ export class Conversations {
             ? JSON.parse(String(evidence))
             : null) as Context | null,
           id: String(row.id),
+          prompt: String(row.prompt),
           status: String(row.status),
           answer: row.answer,
           usage: JSON.parse(String(row.usage)),
@@ -255,20 +257,11 @@ export class Conversations {
         contextPrompt(prompt, notes, summary).length > available
       )
         summary.shift();
-      context.recent = recent.map((p) => p.id);
-      context.summary = summary.map((p) => p.id);
       for (const prior of recent)
         messages.push(
           { role: "user", content: prior.prompt },
           { role: "assistant", content: prior.answer },
         );
-      const inherit = this.db.prepare(
-        "INSERT OR IGNORE INTO chat_memory SELECT ?,memory FROM chat_memory WHERE turn=?",
-      );
-      for (const prior of [...recent, ...summary]) inherit.run(turn, prior.id);
-      this.db
-        .prepare("INSERT INTO chat_context VALUES(?,?,?)")
-        .run(turn, Number(memory), JSON.stringify(context));
       const system = [
         this.profile
           ? "You are Hatch. Answer the user directly. Only use tools provided in this request. Do not claim actions you have not performed."
@@ -294,6 +287,27 @@ export class Conversations {
         role: "user",
         content: contextPrompt(prompt, notes, summary),
       });
+
+      // Drop the oldest recap excerpts before recent pairs. Keep notes and
+      // the question verbatim. Persist only the evidence actually selected.
+      while (summary.length && !fits(model, messages, tools)) {
+        summary.shift();
+        messages[messages.length - 1].content = contextPrompt(
+          prompt,
+          notes,
+          summary,
+        );
+      }
+      recent.splice(0, trimHistory(model, messages, tools, recent.length));
+      context.recent = recent.map((p) => p.id);
+      context.summary = summary.map((p) => p.id);
+      const inherit = this.db.prepare(
+        "INSERT OR IGNORE INTO chat_memory SELECT ?,memory FROM chat_memory WHERE turn=?",
+      );
+      for (const prior of [...recent, ...summary]) inherit.run(turn, prior.id);
+      this.db
+        .prepare("INSERT INTO chat_context VALUES(?,?,?)")
+        .run(turn, Number(memory), JSON.stringify(context));
 
       return {
         messages,
@@ -375,6 +389,7 @@ export class Conversations {
         () => {
           if (!valid()) throw Error("Turn cancelled or permissions changed");
         },
+        pending.context.recent.length,
       );
       signal.throwIfAborted();
       const saved = this.journal.atomic(() => {
