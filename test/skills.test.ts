@@ -149,6 +149,46 @@ test("private notes respect project, review state, expiry and correction", async
     engine.close();
   }
 });
+test("the six-record limit holds for distinct notes, in selection order", () => {
+  const engine = new HatchEngine(":memory:", () => when);
+  try {
+    const notes = [1, 2, 3, 4, 5, 6, 7].map((n) =>
+      engine.memory.remember({ key: `note.item${n}`, value: `detail-${n}` }),
+    );
+    assert.equal(new Set(notes.map((note) => note.id)).size, 7);
+    const six = notes.slice(0, 6).reverse();
+    const preview = engine.skills.preview(
+      {
+        skill: "recall",
+        question: "What did I save?",
+        selection: six.map((note) => note.id),
+      },
+      model,
+    );
+    assert.deepEqual(
+      preview.records.map((r) => r.ref),
+      [1, 2, 3, 4, 5, 6],
+    );
+    assert.deepEqual(
+      preview.records.map((r) => r.detail),
+      ["detail-6", "detail-5", "detail-4", "detail-3", "detail-2", "detail-1"],
+    );
+    assert.throws(
+      () =>
+        engine.skills.preview(
+          {
+            skill: "recall",
+            question: "What did I save?",
+            selection: notes.map((note) => note.id),
+          },
+          model,
+        ),
+      /1–6 distinct records/,
+    );
+  } finally {
+    engine.close();
+  }
+});
 test("unknown skills, arbitrary tools, stale feeds, duplicate IDs and remote endpoints fail before inference", async () => {
   const engine = new HatchEngine(":memory:", () => when);
   try {
