@@ -30,7 +30,17 @@ const { id } = directory.create(
   {
     name: "Agenda",
     template: "personal",
-    modules: ["personal"],
+    modules: ["calendar"],
+    model: directory.list("operator", models, true).models[0].key,
+  },
+  models,
+);
+const inbox = directory.create(
+  "operator",
+  {
+    name: "Mailbox",
+    template: "personal",
+    modules: ["mail"],
     model: directory.list("operator", models, true).models[0].key,
   },
   models,
@@ -48,6 +58,10 @@ try {
     models,
     agents: new Map([
       [id, async () => fixture("events@example.org", ["calendar"])],
+      [
+        inbox.id,
+        async () => fixture("letters@example.org", ["gmail", "calendar"]),
+      ],
     ]),
     ...fixture("private@example.org", ["gmail"]),
   });
@@ -80,6 +94,20 @@ try {
     await page.fill("#code", admin.invite(page === pc ? "Windows" : "Phone"));
     await page.click("#pair button");
     await page.waitForSelector("#app");
+    await nav(page, "Settings");
+    await tap(page, "Diagnostics");
+    await page
+      .getByText("Host · " + req("../package.json").version, { exact: true })
+      .waitFor();
+    await page
+      .getByText(
+        page === pc
+          ? "Windows client · " + req("./package.json").version
+          : "Client · Unavailable",
+        { exact: true },
+      )
+      .waitFor();
+    await page.click("#close");
     if (page === pc) {
       await nav(pc, "Connections");
       await tap(pc, "Gmail · Enable");
@@ -175,6 +203,45 @@ try {
   await nav(phone, "Connections");
   await phone.getByText("Calendar · Enable", { exact: true }).waitFor();
   assert.deepEqual(reads, ["events@example.org www.googleapis.com"]);
+  for (const page of [pc, phone]) {
+    await page.click("#close");
+    await nav(page, "My agents");
+    const modal = page.locator("#agentWizard");
+    const choose = (label) => modal.getByText(label, { exact: true }).click();
+    await choose("Enter an agent code");
+    await modal
+      .getByLabel("Agent code")
+      .fill(directory.operatorInvite(inbox.id).code);
+    await choose("Link agent");
+    await choose("Mailbox");
+    await modal.waitFor({ state: "detached" });
+    await nav(page, "Connections");
+    await page
+      .locator("#body")
+      .getByText(/Gmail · (Enable|Stop)/)
+      .waitFor();
+    assert.doesNotMatch(
+      await page.locator("#body").innerText(),
+      /Calendar|events@example/,
+    );
+    if (page === pc) {
+      await tap(page, "Gmail · Enable");
+      await tap(page, "Confirm");
+    }
+    await page.getByText("Gmail · Stop", { exact: true }).waitFor();
+    await page.click("#close");
+    await nav(page, "Inbox");
+    await tap(page, "Sample request");
+  }
+  assert.ok(
+    reads.slice(1).length > 0 &&
+      reads
+        .slice(1)
+        .every((r) => r === "letters@example.org gmail.googleapis.com"),
+  );
+  console.log(
+    "Independent mail and calendar agents verified with desktop, touch and host versions.",
+  );
   console.log(
     "Windows enabled only Calendar. Revocation cleared the open event on the linked phone.",
   );

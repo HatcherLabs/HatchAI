@@ -67,6 +67,7 @@ export class Briefing {
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA busy_timeout=5000;
  ${sourceSchema}
+ CREATE TABLE IF NOT EXISTS source_kinds(id TEXT PRIMARY KEY,kind TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS source_alerts(device TEXT NOT NULL,source TEXT NOT NULL,PRIMARY KEY(device,source));
  CREATE TRIGGER IF NOT EXISTS clear_source_alerts AFTER UPDATE OF enabled ON mobile_sources
  WHEN NEW.enabled=0 BEGIN DELETE FROM source_alerts WHERE source=NEW.id; END;
@@ -82,6 +83,9 @@ export class Briefing {
       this.db
         .prepare("INSERT OR IGNORE INTO mobile_sources(id) VALUES(?)")
         .run(id);
+      this.db
+        .prepare("INSERT OR REPLACE INTO source_kinds VALUES(?,?)")
+        .run(id, source.kind === "calendar" ? "calendar" : "mail");
       if (!source.google && source.kind !== "gmail")
         this.db.prepare("INSERT OR IGNORE INTO mcp_feed_ids VALUES(?)").run(id);
     }

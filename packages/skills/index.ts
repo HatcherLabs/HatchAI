@@ -145,10 +145,22 @@ export class Skills {
   private running = new Map<AbortController, string>();
   private catalog(): Skill[] {
     const personal = enabled(this.profile, "personal");
-    const allowed = (skill: Skill) =>
-      personal || skill.kinds.every((k) => k === "note");
+    const available = (kind: Kind) =>
+      kind === "note" || personal || enabled(this.profile, kind);
+    const allowed = (skill: Skill) => skill.kinds.every(available);
     return [
-      ...skills.filter(allowed),
+      ...skills.flatMap((skill) => {
+        if (skill.id !== "brief") return allowed(skill) ? [skill] : [];
+        if (!personal && !enabled(this.profile, "briefing")) return [];
+        return [
+          {
+            ...skill,
+            description:
+              "Plan from the notes and connected records you select.",
+            kinds: skill.kinds.filter(available),
+          },
+        ];
+      }),
       ...specialties
         .filter((s) => enabled(this.profile, s.module))
         .map(({ module, ...skill }) => skill),

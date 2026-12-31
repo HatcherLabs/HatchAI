@@ -134,12 +134,14 @@ export class AgentDirectory {
         ...t,
         modules: resolveModules(t.modules),
       })),
-      modules: modules.map(({ id, name, description, requires }) => ({
-        id,
-        name,
-        description,
-        requires,
-      })),
+      modules: modules
+        .filter((m) => m.id !== "personal")
+        .map(({ id, name, description, requires }) => ({
+          id,
+          name,
+          description,
+          requires,
+        })),
     };
   }
   transition(device: string, p: Record<string, unknown>) {

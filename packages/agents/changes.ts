@@ -1,5 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import { modules, readProfile, resolveModules, type Profile } from "./index.ts";
+import {
+  individualModules,
+  modules,
+  readProfile,
+  resolveModules,
+  type Profile,
+} from "./index.ts";
 
 // The caller holds the profile lease. Publish the new runtime only after
 // the permission changes, profile revision and module schemas commit together.
@@ -22,8 +28,9 @@ export function revise<T>(
       new Set(requested).size !== requested.length
     )
       throw Error("Invalid modules");
-    const next = resolveModules(requested);
-    if (next.length !== requested.length)
+    const selected = resolveModules(requested);
+    const next = individualModules(selected);
+    if (selected.length !== requested.length)
       throw Error("Missing required module");
     if (JSON.stringify(next) === JSON.stringify(p.modules))
       throw Error("Module already in requested state");
@@ -60,9 +67,17 @@ export function revise<T>(
             "UPDATE mobile_sources SET enabled=0 WHERE id IN (SELECT id FROM mcp_feed_ids)",
           );
       }
-      if (module === "personal") {
-        db.exec("UPDATE mobile_sources SET enabled=0");
+      if (module === "mail" || module === "calendar") {
+        // A pre-upgrade journal may not yet have seen all registered sources.
+        // Never revive an unclassified grant after a source module is removed.
+        db.exec(
+          "CREATE TABLE IF NOT EXISTS source_kinds(id TEXT PRIMARY KEY,kind TEXT NOT NULL)",
+        );
+        db.prepare(
+          "UPDATE mobile_sources SET enabled=0 WHERE id NOT IN (SELECT id FROM source_kinds WHERE kind<>?)",
+        ).run(module);
         if (
+          module === "mail" &&
           db
             .prepare("SELECT 1 FROM sqlite_master WHERE name='local_replies'")
             .get()

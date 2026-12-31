@@ -1,5 +1,8 @@
 // A shared, unprivileged view. Only the host chooses model endpoints and files.
 const shapes = {
+  mail: "M3 5h18v14H3zM3 6l9 7 9-7",
+  calendar: "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h2m4 0h2M8 17h2",
+  briefing: "M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5",
   personal: "M4 17a8 8 0 0 1 16 0M12 3v3M4 6l2 2M20 6l-2 2M3 17h18M8 21h8",
   "crypto.solana": "M6 4h15l-3 3H3zM3 10.5h15l3 3H6zM6 17h15l-3 3H3z",
   media: "M4 10h16v10H4zM4 10l-1-4 16-3 1 4zM7 6l3 3m3-4 3 3M10 13l4 2-4 2z",
@@ -20,7 +23,7 @@ const shapes = {
   tick: "M4 12l5 5L20 6",
 };
 const copy = {
-  personal: "Plan your day and prepare replies.",
+  personal: "Choose mail, calendar and daily planning separately.",
   "crypto.solana": "Review transfers and fees from notes.",
   media: "Turn a brief into a storyboard.",
   developer: "Plan tests and triage issue reports.",

@@ -92,3 +92,11 @@ Run `npm run soak` for four cycles. Run `npm run soak -- --hours 24` for a longe
 The runner creates a new temporary directory, ignores host profile settings and accepts no profile or endpoint arguments. Each cycle checks isolated markers in two agents, simulates a failed request and cancellation, then verifies a successful response and the three journal states. Each turn has a five-second timeout. Threads rotate every 20 cycles. Every two short cycles or 60 long cycles, it closes both engines, rereads saved progress, reopens the databases and checks the last answers, integrity and foreign keys. This is an engine restart in the same process.
 
 JSON reports distinguish injected outages, cancellations, recoveries and unexpected failures. Compare RSS and heap bytes, sampled peak RSS, event-loop lag and p95 cycle latency on equivalent machines. Cycle latency excludes pacing waits. A final cleanup flag confirms removal of the temporary directory. The long run is opt-in. The ordinary suite interrupts a disposable child to verify cleanup.
+
+## Client and host versions
+
+Open **Settings → Diagnostics**. A connected client displays the host package version and its Windows or Android application version separately. In standalone Windows, the second build is the local engine bundled with the app. Updating a host can change the connected interface without changing the installed application.
+
+Only the version strings are shown. A browser or older shell without a HatchAI version marker displays **Client · Unavailable**. An older host may lack this screen or omit its version. The UI never substitutes an Electron, Chrome, OS or host version for a missing client version. The version marker is informational and plays no role in authentication or authorization.
+
+Report these two lines when filing a bug. Leave account and device details out. Reproduce the fallback cases with `node --test test/versions.mjs`.

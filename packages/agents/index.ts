@@ -37,6 +37,32 @@ export const modules = [
       "Help organize the user's day. Separate fixed events, requests and optional plans. Never assume access to messages or calendars.",
   },
   {
+    id: "mail",
+    name: "Mail",
+    requires: [],
+    description:
+      "Review unread mail and prepare replies. Each inbox needs separate approval.",
+    instruction: "Review only supplied messages. Never claim to send mail.",
+  },
+  {
+    id: "calendar",
+    name: "Calendar",
+    requires: [],
+    description:
+      "Review upcoming events and reminders. Each calendar needs separate approval.",
+    instruction:
+      "Prepare for supplied events without assuming availability or changing attendance.",
+  },
+  {
+    id: "briefing",
+    name: "Daily briefing",
+    requires: [],
+    description:
+      "Plan from notes and any enabled mail or calendar sources. Grants no account access.",
+    instruction:
+      "Separate fixed events, requests and optional plans. Never assume account access.",
+  },
+  {
     id: "solana",
     name: "Solana research",
     requires: [],
@@ -67,7 +93,7 @@ export const templates = [
   {
     id: "personal",
     name: "Personal Assistant",
-    modules: ["personal", "tasks"],
+    modules: ["mail", "calendar", "briefing", "tasks"],
   },
   { id: "crypto.solana", name: "Solana Analyst", modules: ["solana", "tools"] },
   { id: "media", name: "Media Creator", modules: ["media"] },
@@ -118,7 +144,18 @@ export function resolveModules(requested: readonly string[]) {
     active.add(m.id);
   }
   requested.forEach(add);
+  if (active.has("personal") && personalModules.some((id) => active.has(id)))
+    throw Error("Choose individual personal modules or the legacy bundle");
   return modules.map((m) => m.id).filter((id) => active.has(id));
+}
+export const personalModules = ["mail", "calendar", "briefing"] as const;
+// Legacy journals retain their exact on-disk representation until the next edit.
+export function individualModules(active: readonly ModuleId[]) {
+  return active.includes("personal")
+    ? resolveModules(
+        active.flatMap((m) => (m === "personal" ? [...personalModules] : [m])),
+      )
+    : [...active];
 }
 export function readProfile(
   db: DatabaseSync,
@@ -161,7 +198,7 @@ export function readProfile(
     id,
     template: template(row.template).id,
     revision: row.revision,
-    modules: Object.freeze(active as ModuleId[]),
+    modules: Object.freeze(individualModules(active as ModuleId[])),
   });
 }
 export function enabled(profile: Profile | undefined, id: ModuleId) {

@@ -1,3 +1,8 @@
+import {
+  individualModules,
+  resolveModules,
+  type ModuleId,
+} from "../agents/index.ts";
 import { ContextLimitError } from "../conversation/budget.ts";
 import { MCP, type Connector } from "../mcp/index.ts";
 import { Registry } from "../server/access.ts";
@@ -30,7 +35,10 @@ import { identity, type Source } from "./sources.ts";
 
 type Connections = { sources: Source[]; mcp: Connector[] };
 type Config = {
-  agents?: ReadonlyMap<string, () => Promise<Connections>>;
+  agents?: ReadonlyMap<
+    string,
+    (modules: readonly ModuleId[]) => Promise<Connections>
+  >;
   connectionError?: boolean;
   agentId?: string;
   path: string;
@@ -47,7 +55,18 @@ type Config = {
   | { registry: string; onCode?: never; tls?: PrivateListener }
   | { registry?: never; tls?: never; onCode: (value: string) => void }
 );
+function packageVersion() {
+  try {
+    return JSON.parse(
+      readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+    ).version;
+  } catch {
+    return undefined;
+  }
+}
+const hostVersion = packageVersion();
 const files = new Map([
+  ["/versions.js", "text/javascript"],
   ["/", "text/html"],
   ["/skill-editor.js", "text/javascript"],
   ["/memory-page.js", "text/javascript"],
@@ -150,9 +169,15 @@ export async function mobile(config: Config) {
       await host.close();
       throw Error("Agent identity changed");
     }
+    if (child)
+      Object.assign(config, await connections(child, host.profile!.modules));
     const devices = new Devices(config.path, now);
     const scoped = !host.profile || host.profile.id === config.agentId;
-    const personalFeeds = host.has("personal");
+    const accepts = (kind: Source["kind"]) =>
+      host.has("personal") ||
+      host.has(kind === "calendar" ? "calendar" : "mail");
+    const hasFeeds = () => accepts("calendar") || accepts("mail");
+    let configuring = false;
     try {
       if (scoped && host.has("mcp"))
         for (const connector of config.mcp ?? []) host.mcp.register(connector);
@@ -176,9 +201,11 @@ export async function mobile(config: Config) {
     const makeBriefing = () =>
       new Briefing(
         config.path,
-        scoped && host.has("personal")
+        scoped && hasFeeds()
           ? (config.sources ?? []).filter(
-              (s) => s.google || s.kind === "gmail" || host.has("mcp"),
+              (s) =>
+                accepts(s.kind) &&
+                (s.google || s.kind === "gmail" || host.has("mcp")),
             )
           : [],
         () => host.paused,
@@ -232,7 +259,7 @@ export async function mobile(config: Config) {
     let timer: ReturnType<typeof setInterval> | undefined;
     function schedule() {
       clearInterval(timer);
-      if (!host.has("personal") || (child && !config.sources?.length)) return;
+      if (!hasFeeds() || (child && !config.sources?.length)) return;
       void check();
       timer = setInterval(check, 300000);
     }
@@ -252,7 +279,7 @@ export async function mobile(config: Config) {
       if (typeof op !== "string") return json(null, 400);
       if (
         (op.startsWith("mcp") && !host.has("mcp")) ||
-        (!host.has("personal") &&
+        (!hasFeeds() &&
           [
             "source",
             "draft",
@@ -273,11 +300,23 @@ export async function mobile(config: Config) {
             p.tools === true))
       )
         return json(null, 403);
+      if (configuring && op !== "sync") return json(null, 409);
       if (op === "agentModules") {
         if (!child) return json(null, 403);
         if (active || host.busy || p.revision !== host.profile?.revision)
           return json(null, 409);
-        const result = host.updateModules(p, config.mcp);
+        if (!Array.isArray(p.modules)) throw Error("Invalid modules");
+        const choices = individualModules(resolveModules(p.modules));
+        configuring = true;
+        let result;
+        try {
+          const links = await connections(child, choices);
+          if (!valid(auth, scope)) return json(null, 401);
+          result = host.updateModules(p, links.mcp);
+          Object.assign(config, links);
+        } finally {
+          configuring = false;
+        }
         briefing.close();
         briefing = makeBriefing();
         schedule();
@@ -289,6 +328,7 @@ export async function mobile(config: Config) {
         if (!valid(auth, scope)) return json(null, 401);
         return json({
           ...metrics.snapshot(),
+          hostVersion,
           paused: host.paused,
           busy: !!active || host.busy,
           backup: config.backupHome
@@ -544,7 +584,7 @@ export async function mobile(config: Config) {
       host,
       devices,
       briefing,
-      personalFeeds,
+      personalFeeds: hasFeeds(),
       async close() {
         if (child) live.delete(child.id);
         clearInterval(monitor);
@@ -562,13 +602,13 @@ export async function mobile(config: Config) {
       ? new AgentDirectory(dirname(config.path), now)
       : undefined;
   const children = new AgentRuntimes<Awaited<ReturnType<typeof runtime>>>(now);
-  async function openChild(child: Child) {
+  async function connections(child: Child, modules: readonly ModuleId[]) {
     const provider = config.agents?.get(child.id);
     let links: Connections = { sources: [], mcp: [] };
     let connectionError = false;
     if (provider) {
       try {
-        const supplied = await provider();
+        const supplied = await provider(modules);
         if (
           new Set(supplied.sources.map(identity)).size !==
           supplied.sources.length
@@ -586,12 +626,14 @@ export async function mobile(config: Config) {
         console.warn("Agent connections unavailable", child.id);
       }
     }
+    return { ...links, connectionError };
+  }
+  async function openChild(child: Child) {
     return runtime(
       {
         ...config,
-        sources: links.sources,
-        mcp: links.mcp,
-        connectionError,
+        sources: [],
+        mcp: [],
         path: child.path,
         agentId: child.id,
         models: [config.models[child.model]],
@@ -696,6 +738,7 @@ export async function mobile(config: Config) {
       if (req.method === "GET" && files.has(path)) {
         const data = readFileSync(
           [
+            "/versions.js",
             "/memory-page.js",
             "/excerpts.js",
             "/steps.js",

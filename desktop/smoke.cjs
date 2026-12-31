@@ -82,6 +82,19 @@ async function run() {
     assert.equal(await w.locator("html").getAttribute("lang"), "en");
     if (process.env.HATCH_DOCS_SHOTS)
       await w.screenshot({ path: "../docs/desktop.png" });
+    await action("settings");
+    await button("Diagnostics");
+    await w
+      .getByText("Windows client · " + require("./package.json").version, {
+        exact: true,
+      })
+      .waitFor();
+    await w
+      .getByText("Local engine · " + require("../package.json").version, {
+        exact: true,
+      })
+      .waitFor();
+    await escape();
     await action("agents");
     const aw = w.locator("#agentWizard");
     const pick = (label) => aw.getByText(label, { exact: true }).click();

@@ -39,7 +39,7 @@ Maintainers and community contributors work from the same [roadmap](ROADMAP.md).
 
 ## Create a specialized agent
 
-On Windows or Android, open **My agents → Create agent**. Pick Personal Assistant, Solana Analyst, Media Creator, Developer or Custom. Choose a name, a configured model and the modules you need. Each agent starts with its own journal, memory and permissions.
+On Windows or Android, open **My agents → Create agent**. Pick Personal Assistant, Solana Analyst, Media Creator, Developer or Custom. Choose a name, a configured model and the modules you need. Each agent starts with its own journal, memory and permissions. The [Personal Assistant pack](docs/agents.md#personal-assistant-pack) lets you choose Mail, Calendar and Daily briefing independently.
 
 Open [Workspace](docs/agents.md#customize-the-workspace) to customize widgets, change modules or jump into a specialty. Try saving a creative brief in Storyboard studio and selecting it to draft a shot list.
 

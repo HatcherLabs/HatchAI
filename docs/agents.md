@@ -11,7 +11,20 @@ Open **My agents** in the Windows sidebar or the Android menu. Use the default P
 3. Check **Review agent**, then choose **Create agent**. Messages will use the selected model and endpoint. If that model becomes unavailable, restore its configuration on the host. HatchAI does not silently substitute another provider.
 4. Open **My agents** to switch back. Finish or stop generation first. Chat drafts stay in the window per agent. Save attachments before switching. Each window selects its own agent.
 
-The original Personal Assistant keeps its connected accounts, notifications, permissions and history. New agents start empty. The Personal briefing and MCP modules do not copy Gmail, Calendar, server tools or account grants. The wizard supports up to 32 agents per home. CLI-created profiles stay outside this menu.
+The original Personal Assistant keeps its connected accounts, notifications, permissions and history. New agents start empty. Modules do not copy Gmail, Calendar, server tools or account grants. The wizard supports up to 32 agents per home. CLI-created profiles stay outside this menu.
+
+### Personal Assistant pack
+
+In **My agents → Create agent → Personal Assistant**, select the modules you need. For a minimal agenda, keep **Calendar** only. Uncheck Task execution before Native tools. Create another agent with just **Mail** to keep inbox access separate. Configure each account [on the host](#connect-one-agent), confirm the source in **Connections** and link each device separately. Standalone Windows can manage the modules. Account reads require a connected host.
+
+- **Calendar** includes the agenda skill, upcoming events and reminders. **Mail** includes inbox prioritization and reviewed reply suggestions. Neither requires Daily briefing.
+- **Daily briefing** adds a combined overview and planning skill. With no source modules, planning uses confirmed notes alone. Custom skills requiring an unavailable source stay hidden.
+- A missing registration prompts host setup. A configured source starts off. A successful read with zero items and a failed read have different messages. Use **Settings** for host quiet hours. Android notifications require another opt-in per agent source and device. An enabled source does not automatically enable reply generation.
+- **Workspace → Manage modules** changes a linked agent on every device. Removing a source module disables its reads and alerts. Adding it back requires a fresh opt-in. Turning off Daily briefing preserves the source choices.
+
+Existing wizard and CLI profiles with the legacy `personal` module open as all three choices. Opening them does not rewrite the saved module list or grant new access. The next module edit stores the individual choices. CLI `module enable` and `module disable` still accept `personal` as a bundle. When removing a source module offline, older sources whose kind has never been recorded are disconnected conservatively. The original default assistant keeps its existing Personal briefing and grants. Restore preserves the module choices with sources off, no device links and the journal paused.
+
+Run `node --test test/personal.test.ts` offline to exercise the two-agent setup, reminder timing, source removal, old journals and restore. With desktop dependencies and Chromium installed, `node test/agent-smoke.mjs` checks connected Windows and a touch viewport with synthetic accounts.
 
 ### Archive and reopen
 
@@ -33,11 +46,11 @@ Links belong to a device enrollment. After logout, expiry or revocation, pair ag
 
 ## Connect one agent
 
-On a connected Windows or Android client, open **My agents**, switch to the new agent and choose **Connections**. The host operator registers accounts by agent ID. A linked device then enables each source. All devices linked to that agent can see the available account labels and manage access. Choosing **Personal briefing** or **MCP** alone grants no reads.
+On a connected Windows or Android client, open **My agents**, switch to the new agent and choose **Connections**. The host operator registers accounts by agent ID. A linked device then enables each source. All devices linked to that agent can see the available account labels and manage access. Choosing a module grants no reads.
 
 ### Try a Calendar-only agent
 
-1. Enable **Personal briefing**. Copy the agent ID shown under **Connections**, or use `node packages/cli/index.ts agent list --home PATH` on the host. Use the generated ID, even if you have two agents with similar names.
+1. Enable **Calendar**. Copy the agent ID shown under **Connections**, or use `node packages/cli/index.ts agent list --home PATH` on the host. Use the generated ID, even if you have two agents with similar names.
 2. On a trusted computer, follow [Google setup](proactive.md#google-on-the-personal-server) for a Desktop OAuth client. For this agent, use the following command and approve only the requested permissions. Keep the output file private and transfer it securely to a path readable by the service user.
 
    ```sh
@@ -63,7 +76,7 @@ On a connected Windows or Android client, open **My agents**, switch to the new 
    }
    ```
 
-4. Restart the Personal Server. In Agenda, select **Connections → Google Calendar · Enable** and confirm the account. Check **Daily briefing**. Gmail and manual tools belong to the other agent. Register both grants under one ID if that agent should offer both choices. Manual [MCP tools](mcp.md) need the MCP module, discovery and separate approval for each read. Periodic [MCP feeds](mobile.md#models-and-connections) use `sources` under the same ID and require both modules.
+4. Restart the Personal Server. In Agenda, select **Connections → Google Calendar · Enable** and confirm the account. Check **Upcoming events** or **Daily briefing**. Gmail and manual tools belong to the other agent. Register both grants under one ID if that agent should offer both choices. Manual [MCP tools](mcp.md) need the MCP module, discovery and separate approval for each read. Periodic [MCP feeds](mobile.md#models-and-connections) use `sources` under the same ID and require MCP and the corresponding Mail or Calendar module.
 5. On Android, opt in below an enabled source to receive count-only notifications on that device. The default profile's switch stays in Settings. Each agent ranks its own briefing and observes its own quiet hours. Tap the generic notification to choose a subscribed briefing when several agents are active. For Gmail, automatic suggestions require [separate consent](proactive.md#suggested-replies) and a loopback model. Linked devices share this preference.
 
 ### Stop access and upgrade
@@ -82,7 +95,9 @@ On a connected Windows or Android client, open **Workspace** from the menu. Stan
 | Media planning | Open Storyboard studio, save a creative brief and select it for the storyboard skill |
 | Solana research | Save a public activity record and compare selected records. Keep private keys and recovery phrases out of notes |
 | Development review | Save a test case and use it to prepare a test plan |
-| Personal briefing | Check connected sources, review the day and prepare a plan |
+| Mail | Review messages, prioritize them and prepare replies |
+| Calendar | Review upcoming events and reminders and prepare an agenda |
+| Daily briefing | Plan from confirmed notes and any enabled sources |
 | Task execution and Native tools | Check the queue and review proposed actions |
 | Issue triage | View responsibilities imported on the host |
 | MCP | Review configured tools on a connected host |
@@ -93,7 +108,7 @@ Saving a form writes a note to this agent’s memory. Review the selected notes 
 
 **Manage modules** changes the capabilities of a wizard-created agent across its linked devices. Any device linked to that agent can review and apply changes. Finish active work first. The review shows additions, removals and any effects on pending work or grants. Changes are applied together. If another device changed the same profile, reopen Workspace to review the current configuration. Your notes, chat history and original template remain available.
 
-The default assistant and dedicated CLI profiles allow widget customization. Their module configuration stays under host control. Enabling Personal briefing or MCP on a wizard agent does not give it the default profile’s connectors.
+The default assistant and dedicated CLI profiles allow widget customization. Their module configuration stays under host control. Enabling Mail, Calendar or MCP on a wizard agent does not give it the default profile’s connectors.
 
 ### Contribute an interface
 
@@ -116,7 +131,7 @@ Nova can draft a storyboard. Atlas can review supplied Solana records. Both incl
 
 | Template | Starting modules | What to try |
 | --- | --- | --- |
-| `personal` | personal, tasks, tools | Prioritize selected messages and plan work |
+| `personal` | mail, calendar, briefing, tasks, tools | Prioritize selected messages and plan work |
 | `crypto.solana` | solana, tools | Compare reported token transfers and fees in saved notes |
 | `media` | media | Turn a saved creative brief into a shot list |
 | `developer` | developer, issues, tasks, tools | Prepare a test plan or triage a local issue file |
@@ -161,7 +176,7 @@ node server/start.mjs
 
 Use the same home and agent environment when running `node server/start.mjs pair Studio` in another shell. Connect to the matching origin following [server setup](server.md). Check **Settings → Agent profile**. The welcome screen and menus follow active modules. Use the host CLI for subsequent module changes. A device cannot select an unrelated agent by changing a request parameter.
 
-For a second instance use a distinct port, private origin and device enrollment. Keep Google grants in the corresponding agent directory as `google-grant.json` and model credentials in the host environment referenced by `keyEnv`. Named servers ignore the default model, account and connector settings. An MCP feed requires both personal and MCP. Enabling a module still requires the appropriate source or tool approvals.
+For a second instance use a distinct port, private origin and device enrollment. Keep Google grants in the corresponding agent directory as `google-grant.json` and model credentials in the host environment referenced by `keyEnv`. Named servers ignore the default model, account and connector settings. An MCP feed requires MCP and either Mail or Calendar. Use a matching single-service Google grant for a named server that only has one source module. Enabling a module still requires the appropriate source or tool approvals.
 
 The existing default server continues to use its original profile and settings. Profile isolation is an application boundary for one owner. Use separate OS accounts and directories for mutually untrusted operators. Secure each profile directory, including its configuration and lock files.
 

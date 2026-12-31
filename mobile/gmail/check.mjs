@@ -115,6 +115,18 @@ try {
     links.sources.map((s) => s.kind),
     ["calendar"],
   );
+  const scoped = await agentConnections(
+    { calendarGrant: file, gmailGrant: join(dir, "unavailable.json") },
+    ["calendar"],
+  );
+  assert.deepEqual(
+    scoped.sources.map((s) => s.kind),
+    ["calendar"],
+  );
+  assert.deepEqual(
+    (await agentConnections({ calendarGrant: file }, ["briefing"])).sources,
+    [],
+  );
   const [agenda] = googleFeeds(file, Refresh, "calendar");
   globalThis.fetch = async (url, options) => {
     assert.equal(url, "https://openidconnect.googleapis.com/v1/userinfo");

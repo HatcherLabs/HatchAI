@@ -5,12 +5,13 @@ plugins {
 android {
     namespace 'com.hatcherlabs.hatchai'
     compileSdk 36
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId 'com.hatcherlabs.hatchai'
         minSdk 29
         targetSdk 36
         if (project.hasProperty("hatchPrivate")) applicationIdSuffix ".personal"
-        versionCode 5
-        versionName '0.5.0'
+        versionCode 6
+        versionName '0.6.0'
     }
 }

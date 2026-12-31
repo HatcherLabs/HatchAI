@@ -44,6 +44,11 @@ await build({
   bundle: true,
   platform: "browser",
   target: "chrome140",
+  define: {
+    HATCH_ENGINE_VERSION: JSON.stringify(
+      JSON.parse(readFileSync("../package.json", "utf8")).version,
+    ),
+  },
   outfile: "ui/app.js",
   legalComments: "eof",
   minify: true,

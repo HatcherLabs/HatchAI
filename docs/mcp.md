@@ -59,3 +59,28 @@ npm start -- mcp revoke calendar-math
 ~~~
 
 For embedding use `HatchEngine.mcp`. Register trusted connectors at startup. See [the tests](../test/mcp.test.ts) for registration, review, invocation, cancellation and reconnection. Run `node --test test/mcp.test.ts` offline to exercise the loopback fixtures and real local subprocess.
+
+## Offline compatibility matrix
+
+Run `npm run test:mcp` from the repository root. The test starts one local peer per transport using the same synthetic tool definitions. Each row emits a JSON diagnostic with the observed counts after the assertions pass. The ordinary suite includes this matrix. It needs no SDK, hosted service, account or model.
+
+| Transport | Catalog | Approval | Valid read | Abort during read | Changed schema |
+| --- | --- | --- | --- | --- | --- |
+| Local stdio | 6 tools | Required | 1 result | MCP stopped | New review |
+| Loopback HTTP JSON | 6 tools | Required | 1 result | MCP stopped | New review |
+| Loopback HTTP SSE | 6 tools | Required | 1 result | MCP stopped | New review |
+
+Each row counts two dispatches. One returned a result and one was deliberately held for cancellation. No other request reached the tool. Cancellation cannot undo work already performed by a peer. Widening the array limit changes the reviewed contract and drops the grant before another invocation.
+
+| Example | Expected result |
+| --- | --- |
+| Nested object with a required enum and a bounded integer array, `{"filter":{"scope":"day"},"ids":[1,2]}` | Succeeds after approval |
+| Missing field, unknown enum, out-of-range integer, too many items or an undeclared key | MCP permission or arguments invalid |
+| Object union, pattern, reference or array at the root | Blocked as schema, MCP review required |
+| Missing read-only hint | Blocked as write, MCP review required |
+
+[The fixture](../test/mcp-peer.ts) and [the runner](../test/mcp-matrix.test.ts) exercise the real client. The peer negotiates protocol 2025-06-18. These checks cover the listed shapes and transports only.
+
+### Optional SDK comparison
+
+Keep external SDK experiments outside the default suite. In a separate temporary project pin a specific server SDK version, lock its dependencies and register the same six synthetic tools using the fixture contracts. Bind only to loopback or use a local stdio process. In a disposable checkout, point the matrix transport factory at that peer and provide the same ready, hold and changed modes and dispatch counter. Run the same assertions. Record the SDK name and exact version, Node version, OS, protocol, transport, generated schema and any differences in behavior. Report unsupported translations explicitly. No third-party SDK version is certified by the offline results.

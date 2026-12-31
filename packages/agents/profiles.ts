@@ -14,6 +14,7 @@ import { HatchEngine } from "../engine/index.ts";
 import { sourceSchema } from "../sqlite/sources.ts";
 import {
   agentId,
+  personalModules,
   lease,
   readProfile,
   resolveModules,
@@ -119,6 +120,12 @@ export class Profiles {
           (p) => {
             if (action !== "enable" && action !== "disable")
               throw Error("Unknown module action");
+            if (name === "personal")
+              return action === "enable"
+                ? resolveModules([...p.modules, ...personalModules])
+                : p.modules.filter(
+                    (m) => !personalModules.some((k) => k === m),
+                  );
             const module = resolveModules([name]).find((x) => x === name)!;
             const next =
               action === "enable"

@@ -125,6 +125,7 @@ public final class MainActivity extends Activity {
         web = new WebView(this);
         root.addView(web);
         WebSettings settings = web.getSettings();
+        settings.setUserAgentString(settings.getUserAgentString() + " HatchAI-Android/" + BuildConfig.VERSION_NAME);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);

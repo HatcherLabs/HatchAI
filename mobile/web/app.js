@@ -1,3 +1,4 @@
+import { versions } from "./versions.js";
 import { pageRequest, reconcile } from "./memory-page.js";
 const messageDrafts = new Map(),
   noteDrafts = new Map();
@@ -298,6 +299,18 @@ function ranked() {
     );
 }
 const hasModule = (id) => state.agent.modules.some((m) => m.id === id);
+const hasBriefing = () => hasModule("personal") || hasModule("briefing");
+const wantsMail = () => hasModule("personal") || hasModule("mail");
+const wantsCalendar = () => hasModule("personal") || hasModule("calendar");
+const hasFeeds = () => wantsMail() || wantsCalendar();
+const feedTitle = () =>
+  hasBriefing()
+    ? "Daily briefing"
+    : wantsCalendar()
+      ? wantsMail()
+        ? "Mail and events"
+        : "Upcoming events"
+      : "Inbox";
 function myAgents(briefingId) {
   if (busy || requesting) return;
   close();
@@ -371,6 +384,8 @@ async function openWorkspace(screen) {
       skills: skillMenu,
       skill: chooseSkill,
       briefing: inbox,
+      events: () => inbox("calendar"),
+      messages: () => inbox("mail"),
       mcp: mcpMenu,
       sources,
     },
@@ -390,13 +405,12 @@ function navigation() {
     ...shortcuts(state).map((w) =>
       btn(w.name, () => openWorkspace(w.id), "spark"),
     ),
-    hasModule("personal") && btn("Daily briefing", inbox, "mail"),
+    (hasFeeds() || hasBriefing()) && btn(feedTitle(), inbox, "mail"),
     btn("Skills", skillMenu, "spark"),
     hasModule("tasks") && btn("Tasks", tasks, "plan"),
     hasModule("tools") && btn("Approvals", approvals, "shield"),
     btn("Memory", memory, "spark"),
-    (hasModule("personal") || hasModule("mcp")) &&
-      btn("Connections", sources, "link"),
+    (hasFeeds() || hasModule("mcp")) && btn("Connections", sources, "link"),
     btn("Settings", settings, "more"),
   ].filter(Boolean);
 }
@@ -759,7 +773,15 @@ function renderTurns(turns) {
               ? state.agent.name
               : state.agent.modules
                   .filter((m) =>
-                    ["personal", "media", "solana", "developer"].includes(m.id),
+                    [
+                      "personal",
+                      "mail",
+                      "calendar",
+                      "briefing",
+                      "media",
+                      "solana",
+                      "developer",
+                    ].includes(m.id),
                   )
                   .map((m) => m.name)
                   .join(" · ") || "Custom agent"
@@ -1838,7 +1860,7 @@ function toolPanel(c, t, back) {
 
 async function sources() {
   await refresh();
-  if (!hasModule("personal")) return mcpMenu();
+  if (!hasFeeds()) return mcpMenu();
   const items = [
     note(
       "When enabled, the host checks every 5 minutes while running. Two dismissals pause the source.",
@@ -1937,15 +1959,27 @@ async function sources() {
         ),
       );
   }
-  if (!state.sources.length)
-    items.push(
-      box(
-        hasModule("mcp")
-          ? "Add Gmail, Google Calendar or an MCP server in the host settings. Keys stay on the host."
-          : "Add Gmail or Google Calendar in the host settings. Keys stay on the host.",
-      ),
-    );
-  items.push(btn("View briefing", inbox, "mail"));
+  if (!state.connectionError) {
+    if (wantsCalendar() && !state.sources.some((s) => s.kind === "calendar"))
+      items.push(
+        box(
+          "No calendar configured. Ask the host to add a read-only Calendar connection for this agent.",
+        ),
+      );
+    if (wantsMail() && !state.sources.some((s) => s.kind !== "calendar"))
+      items.push(
+        box(
+          "No inbox configured. Ask the host to add a read-only Gmail connection for this agent.",
+        ),
+      );
+  }
+  items.push(
+    btn(
+      hasBriefing() ? "View briefing" : "View " + feedTitle().toLowerCase(),
+      inbox,
+      "mail",
+    ),
+  );
   show("Connections", items);
 }
 function senderOrTime(s, item) {
@@ -1956,29 +1990,52 @@ function senderOrTime(s, item) {
     });
   return (item.direction === "outgoing" ? "To " : "") + item.from;
 }
-async function inbox() {
+async function inbox(scope) {
+  const sectionName =
+    scope === "mail"
+      ? "Inbox"
+      : scope === "calendar"
+        ? "Upcoming events"
+        : undefined;
+  const include = (s) =>
+    !sectionName || (scope === "calendar") === (s.kind === "calendar");
   await refresh();
+  if (!hasFeeds() && !hasBriefing()) return menu();
+  if (!hasFeeds())
+    return show("Daily briefing", [
+      note("Use confirmed notes to plan your day. No account is connected."),
+      btn(
+        "Plan my day",
+        () => chooseSkill(state.skills.find((s) => s.id === "brief")),
+        "plan",
+      ),
+      btn("Memory", memory, "spark"),
+    ]);
+  const visible = state.sources.filter(include);
   const items = [
     note(
       "Connected sources · " +
         (state.quiet ? "Quiet hours" : "Up to two alerts per day"),
     ),
   ];
-  for (const s of state.sources.filter((s) => s.enabled && s.failed))
+  for (const s of visible.filter((s) => s.enabled && s.failed))
     items.push(note(s.name + " · Connection unavailable"));
   let section = "";
   for (const { source: s, item } of ranked()) {
+    if (!include(s)) continue;
     const title = item.alert
       ? "Alerts"
       : item.eligible
         ? "Worth a look"
-        : "In your briefing";
+        : !sectionName && hasBriefing()
+          ? "In your briefing"
+          : "More updates";
     if (section !== title) {
       items.push(el("strong", title, "digest-title"));
       section = title;
     }
     const b = entry(item.subject, senderOrTime(s, item) + " · " + s.name, () =>
-      detail(s, item),
+      detail(s, item, sectionName ? () => inbox(scope) : inbox),
     );
     b.append(
       el(
@@ -1995,14 +2052,26 @@ async function inbox() {
     if (item.alert) b.classList.add("priority");
     items.push(b);
   }
-  if (!state.sources.some((s) => s.items.length))
+  if (!visible.some((s) => s.items.length))
     items.push(
       box(
-        "Nothing new. Check connected sources for unread messages or events.",
+        !visible.length
+          ? "No sources configured for this agent."
+          : !visible.some((s) => s.enabled)
+            ? "Enable a source in Connections to see updates."
+            : visible.some((s) => s.enabled && s.failed)
+              ? "Check Connections before relying on these results."
+              : scope === "calendar" ||
+                  (!sectionName && wantsCalendar() && !wantsMail())
+                ? "No upcoming events."
+                : scope === "mail" ||
+                    (!sectionName && wantsMail() && !wantsCalendar())
+                  ? "No unread messages."
+                  : "Nothing new. Check connected sources for unread messages or events.",
       ),
     );
   items.push(btn("Connections", sources, "link"));
-  show("Daily briefing", items);
+  show(sectionName ?? feedTitle(), items);
 }
 function editor(text, caption, choices = []) {
   const edit = el("textarea");
@@ -2092,7 +2161,7 @@ function calendarReply(item, reschedule) {
     inbox,
   );
 }
-async function detail(s, item) {
+async function detail(s, item, back = inbox) {
   const p = {
     id: s.id,
     item: item.id,
@@ -2145,7 +2214,7 @@ async function detail(s, item) {
               m.provider +
               ") to suggest a reply? Any answer you enter stays on this device.",
             async () => {
-              show("Drafting", [note("Preparing a suggestion…")], inbox);
+              show("Drafting", [note("Preparing a suggestion…")], back);
               let draft;
               try {
                 draft = await api("draft", p);
@@ -2157,9 +2226,9 @@ async function detail(s, item) {
                       note(
                         "Check the model and reopen the message. Content can change between checks.",
                       ),
-                      btn("Back to briefing", inbox),
+                      btn("Back to updates", back),
                     ],
-                    inbox,
+                    back,
                   );
                 return;
               }
@@ -2171,7 +2240,7 @@ async function detail(s, item) {
                   box(item.text || "No excerpt available"),
                   ...reviewEditor(draft),
                 ],
-                inbox,
+                back,
               );
               sheet.dataset.reply = JSON.stringify(p);
             },
@@ -2185,16 +2254,16 @@ async function detail(s, item) {
       "Snooze for an hour",
       async () => {
         await api("later", p);
-        await inbox();
+        await back();
       },
       "sync",
     ),
     btn("Not interested", async () => {
       await api("seen", { ...p, dismiss: true });
-      await inbox();
+      await back();
     }),
   );
-  show(calendar ? "Calendar" : "Email", items, inbox);
+  show(calendar ? "Calendar" : "Email", items, back);
   if (!calendar) sheet.dataset.reply = JSON.stringify(p);
 }
 function theme(dark) {
@@ -2207,6 +2276,7 @@ async function diagnostics() {
   const {
     operations,
     uptimeSeconds,
+    hostVersion,
     paused,
     busy: working,
     backup,
@@ -2373,6 +2443,7 @@ async function diagnostics() {
           Math.floor((uptimeSeconds % 3600) / 60) +
           "m",
       ),
+      ...versions(hostVersion, navigator.userAgent).map((line) => note(line)),
       health,
       transfer,
       table,
@@ -2452,12 +2523,12 @@ function settings() {
           "\nAccess until " +
           new Date(state.server.expires).toLocaleString("en-US"),
       ),
-    !activeAgent && hasModule("personal") && notificationButton(),
+    !activeAgent && hasFeeds() && notificationButton(),
     activeAgent &&
       android &&
-      hasModule("personal") &&
+      hasFeeds() &&
       btn("Manage alerts by source", sources, "mail"),
-    hasModule("personal") &&
+    hasFeeds() &&
       android &&
       nativeEnabled &&
       state.notifications &&
@@ -2473,10 +2544,10 @@ function settings() {
       },
       "moon",
     ),
-    hasModule("personal") &&
+    hasFeeds() &&
       note("Quiet hours on the host. Set identical times to turn them off."),
-    hasModule("personal") && row,
-    hasModule("personal") &&
+    hasFeeds() && row,
+    hasFeeds() &&
       btn("Save quiet hours", async () => {
         Object.assign(
           state,
@@ -2615,6 +2686,9 @@ async function sync() {
       sheet.open &&
       [
         "Daily briefing",
+        "Upcoming events",
+        "Inbox",
+        "Mail and events",
         "Connections",
         "Calendar",
         "Email",
@@ -2710,7 +2784,7 @@ setInterval(async () => {
   if (
     token &&
     state &&
-    hasModule("personal") &&
+    hasFeeds() &&
     !state.server &&
     !document.hidden &&
     !busy

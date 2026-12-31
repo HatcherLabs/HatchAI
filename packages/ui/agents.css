@@ -357,6 +357,14 @@
   color: var(--tone);
   border-radius: 18px;
 }
+#agentWizard .ws-feature[data-module="calendar"] {
+  --tone: #18549a;
+  --light: #e2efff;
+}
+#agentWizard .ws-feature[data-module="mail"] {
+  --tone: #883b32;
+  --light: #ffe8de;
+}
 #agentWizard .ws-feature[data-module="media"] {
   --tone: #943908;
   --light: #ffe6d2;

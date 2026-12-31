@@ -926,11 +926,21 @@ async function search() {
   await find();
 }
 function settings() {
+  const versions = () =>
+    button("Diagnostics", () =>
+      dialog(
+        "Diagnostics",
+        p("Windows client · " + (config.clientVersion || "Unavailable")),
+        p("Local engine · " + HATCH_ENGINE_VERSION),
+        button("Back", settings),
+      ),
+    );
   if (activeAgent)
     return dialog(
       "Agent settings",
       p(state.agentLabel + " · Template · " + state.agent.name),
       p("Model · " + config.model),
+      versions(),
       p(state.agent.modules.map((m) => m.name).join(", ") || "Core only"),
       button("My agents", myAgents),
     );
@@ -976,6 +986,7 @@ function settings() {
       "The key is used only for this session. Saving an empty field removes the key.",
     ),
     actions(button("Save connection", () => save(false), "primary")),
+    versions(),
   );
   dialog("Model and connection", ...nodes);
 }

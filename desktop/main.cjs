@@ -46,6 +46,7 @@ function emit(event) {
 }
 function settings(choice = options) {
   return {
+    clientVersion: app.getVersion(),
     baseURL: choice.baseURL,
     model: choice.model,
     hasKey: !!choice.key,
@@ -209,6 +210,9 @@ async function launchRemote(origin, personal) {
     win = null;
     app.quit();
   });
+  win.webContents.setUserAgent(
+    win.webContents.getUserAgent() + " HatchAI-Windows/" + app.getVersion(),
+  );
   await win.loadURL(origin);
   win.show();
 }

@@ -13,7 +13,11 @@ function withKey({ keyEnv, key, ...rest }) {
 }
 
 // Host-only registrations. No default provider or account is inherited.
-export async function agentConnections(settings) {
+export async function agentConnections(settings, modules) {
+  const has = (id) =>
+    !modules ||
+    (modules.includes("personal") && id !== "mcp") ||
+    modules.includes(id);
   const { calendarGrant, gmailGrant, mcp, sources = [] } = settings;
   if (
     Object.keys(settings).some(
@@ -21,28 +25,38 @@ export async function agentConnections(settings) {
     )
   )
     throw Error("Unexpected agent connection setting");
-  const feeds = sources.map((s) => {
-    if (!["calendar", "mail"].includes(s.kind) || s.google || !s.tool || !s.url)
-      throw Error("Expected an MCP feed");
-    return withKey(s);
-  });
+  const feeds = sources
+    .filter((s) => has("mcp") && has(s.kind))
+    .map((s) => {
+      if (
+        !["calendar", "mail"].includes(s.kind) ||
+        s.google ||
+        !s.tool ||
+        !s.url
+      )
+        throw Error("Expected an MCP feed");
+      return withKey(s);
+    });
   for (const [kind, path] of [
     ["calendar", calendarGrant],
     ["gmail", gmailGrant],
   ]) {
-    if (path !== undefined) {
+    if (path !== undefined && has(kind === "gmail" ? "mail" : "calendar")) {
       const { googleFeeds } = await import("./gmail/grant.mjs");
       feeds.push(...googleFeeds(path, undefined, kind));
     }
   }
-  return { sources: feeds, mcp: connectors(mcp) };
+  return { sources: feeds, mcp: connectors(has("mcp") ? mcp : undefined) };
 }
 
 export async function configuration(file, grantFile, profile) {
   const settings = file ? load(file) : {};
   const has = (id) => !profile || profile.modules.includes(id);
+  const mail = has("personal") || has("mail"),
+    calendar = has("personal") || has("calendar");
   const sources = await Promise.all(
-    (has("personal") ? (settings.sources ?? []) : [])
+    (settings.sources ?? [])
+      .filter((source) => (source.kind === "calendar" ? calendar : mail))
       .filter((source) => source.kind === "gmail" || has("mcp"))
       .map(async (source) =>
         source.oauthClientEnv
@@ -50,8 +64,14 @@ export async function configuration(file, grantFile, profile) {
           : withKey(source),
       ),
   );
-  if (grantFile && has("personal"))
-    sources.push(...(await import("./gmail/grant.mjs")).googleFeeds(grantFile));
+  if (grantFile && (mail || calendar))
+    sources.push(
+      ...(await import("./gmail/grant.mjs")).googleFeeds(
+        grantFile,
+        undefined,
+        mail && calendar ? "both" : mail ? "gmail" : "calendar",
+      ),
+    );
   const models = (settings.models ?? []).map((m) => httpModel(withKey(m)));
   if (!profile && process.env.HATCH_MODEL)
     models.push(
@@ -83,7 +103,7 @@ export async function configuration(file, grantFile, profile) {
     for (const [id, entry] of Object.entries(settings.agents)) {
       if (!/^agent-[a-f0-9]{16}$/.test(id))
         throw Error("Expected a wizard agent ID");
-      agents.set(id, () => agentConnections(entry));
+      agents.set(id, (modules) => agentConnections(entry, modules));
     }
   }
   return { models, sources, mcp, routing: settings.routing, agents };

@@ -4,6 +4,50 @@ import { openPanel, moduleChoices } from "./agents.js";
 // A profile supplies module IDs and data, never markup or callback names.
 const count = (n, label, plural = label + "s") =>
   n + " " + (n === 1 ? label : plural);
+function sourceWidget(calendar) {
+  const name = calendar ? "Calendar" : "Mail";
+  const relevant = (s) =>
+    (s.sources || []).filter((f) => (f.kind === "calendar") === calendar);
+  return {
+    name,
+    skill: calendar ? "agenda" : "inbox",
+    actions: [calendar ? "events" : "messages", "skill", "sources"],
+    description: calendar
+      ? "Review events and reminders."
+      : "Review unread messages and suggested replies.",
+    summary: (s) =>
+      !s.sources
+        ? "Connect a Personal Server"
+        : s.connectionError
+          ? "Check host setup"
+          : !relevant(s).length
+            ? "Set up on host"
+            : !relevant(s).some((f) => f.enabled)
+              ? "Disconnected"
+              : relevant(s).some((f) => f.enabled && f.failed)
+                ? "Check connection"
+                : count(
+                    relevant(s)
+                      .filter((f) => f.enabled)
+                      .flatMap((f) => f.items).length,
+                    calendar ? "event" : "message",
+                  ),
+    lines: (s) =>
+      relevant(s).map(
+        (f) =>
+          f.name +
+          " · " +
+          (!f.enabled
+            ? "Off"
+            : f.failed
+              ? "Read failed"
+              : !f.checked
+                ? "Checking…"
+                : count(f.items.length, "item")),
+      ),
+    empty: "Use a connected client and configure this source on the host.",
+  };
+}
 const confirmed = (s) =>
   s.memory.filter((m) => m.state === "confirmed" && m.key?.startsWith("note."));
 const notes = (s) =>
@@ -72,6 +116,23 @@ const contributions = {
     ],
     ["Add test case", "Feature", "Test input", "Expected behavior"],
   ),
+  briefing: {
+    name: "Daily overview",
+    description: "Plan from confirmed notes and enabled sources.",
+    summary: (s) => (feeds(s).length ? sources(s) : "Plan from saved notes"),
+    lines: (s) =>
+      feeds(s).map(
+        (f) =>
+          f.name +
+          " · " +
+          (f.failed ? "Check connection" : count(f.items.length, "item")),
+      ),
+    empty: "Choose saved notes to plan your day.",
+    skill: "brief",
+    actions: ["briefing", "skill"],
+  },
+  calendar: sourceWidget(true),
+  mail: sourceWidget(false),
   personal: {
     name: "Daily overview",
     description: "Review your agenda and messages.",
@@ -163,7 +224,11 @@ function hidden(s) {
 export function shortcuts(state) {
   const off = hidden(state);
   return widgets(state).filter(
-    (w) => w.skill && w.id !== "personal" && !off.has(w.id),
+    (w) =>
+      w.skill &&
+      w.id !== "personal" &&
+      !off.has(w.id) &&
+      (state.sources || !["mail", "calendar"].includes(w.id)),
   );
 }
 export function workspace({ state, api, actions, editable, refresh, screen }) {
@@ -176,6 +241,8 @@ export function workspace({ state, api, actions, editable, refresh, screen }) {
   const current = state.agent.modules.map((m) => m.id);
   const labels = {
     briefing: "View daily briefing",
+    events: "View upcoming events",
+    messages: "View inbox",
     sources: "Connections",
     tasks: "Open tasks",
     approvals: "Open approvals",
@@ -186,6 +253,12 @@ export function workspace({ state, api, actions, editable, refresh, screen }) {
   };
   function launch(action, w) {
     const skill = state.skills.find((s) => s.id === w.skill);
+    if (
+      action === "skill" &&
+      !state.sources &&
+      ["mail", "calendar"].includes(w.id)
+    )
+      return;
     if (!actions[action] || (action === "skill" && (!skill || state.paused)))
       return;
     return click(action === "skill" ? skill.name : labels[action], async () => {
@@ -388,6 +461,11 @@ export function workspace({ state, api, actions, editable, refresh, screen }) {
         tasks: "Unfinished tasks will be paused.",
         issues: "Active responsibilities will be paused.",
         mcp: "Tool grants will be revoked and MCP feeds turned off.",
+        calendar:
+          "Calendar reads and event alerts will stop. Reconnecting requires a new opt-in.",
+        mail: "Mail reads, inbox alerts and automatic suggestions will stop. Prepared replies will be removed.",
+        briefing:
+          "Daily planning will be hidden. Your source settings stay unchanged.",
         personal:
           "Sources, device alerts and automatic suggestions will be turned off. Prepared replies will be removed.",
       };

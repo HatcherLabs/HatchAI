@@ -213,6 +213,10 @@ test("diagnostics are owner-only and contain no prompt, device, model, source or
   const id = await (await api("create")).json();
   await (await api("send", { id, text: "private-prompt" })).text();
   const result = await (await api("diagnostics")).json();
+  assert.equal(
+    result.hostVersion,
+    JSON.parse(readFileSync("package.json", "utf8")).version,
+  );
   assert.doesNotMatch(
     JSON.stringify(result),
     /private|http|endpoint|token|subject|label|@/i,
