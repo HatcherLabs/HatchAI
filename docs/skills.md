@@ -75,6 +75,18 @@ npm start -- skills run request.json REVIEW_DIGEST
 
 Use the digest printed by the preview after checking the data. The standalone CLI can use local notes. Connected feeds require the running host. Use `npm run demo:skills` for a synthetic example with no credentials, model server or network.
 
+### What the offline demo checks
+
+Run `npm run demo:skills` from the repository root. The [demo](../examples/skills-demo.ts) prints this line when all checks pass:
+
+~~~text
+Native skills verified with selected context, no tools and withdrawal after forgetting.
+~~~
+
+1. The demo asks “Which tag?” and selects only `note.release`. The preview contains one record. The simulated model receives “Release tag is r42.” and an empty tool list. The unrelated note “Not selected” stays out of the messages.
+2. The simulated model returns the fixed reply `r42 [1]`. The demo checks that chat history stays empty.
+3. The demo forgets the release note and retries with the original preview digest. The runner rejects that request because the reviewed record is no longer available.
+
 ## Development
 
 The [catalog and runner](../packages/skills/index.ts) are part of HatchEngine. Each built-in skill declares its input kinds and instructions. The host supplies a read-only snapshot function. Adding a new input kind requires code review and tests. The engine does not load executable third-party plugins. Run `node --test test/skills.test.ts` and the [mobile smoke test](mobile.md#tests).
