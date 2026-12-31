@@ -4,7 +4,7 @@ Hatch executes a bounded plan in the foreground. It saves each verified result i
 
 ## What the offline demo shows
 
-`npm run demo:tasks` prints two lines:
+Look for these two lines in the output of `npm run demo:tasks`:
 
 ~~~text
 Checkpoint saved { value: 72 }
