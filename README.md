@@ -4,6 +4,14 @@
 
 [Try the alpha](https://github.com/HatcherLabs/HatchAI/issues/8) · [Roadmap](ROADMAP.md) · [Good first issues](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md)
 
+## What can your agent see?
+
+[Try the browser demo](https://hatcher.host/opensource/hatchai) · [Download the source preview](https://github.com/HatcherLabs/HatchAI/releases/tag/v0.1.0-alpha.1) · [Read the example](examples/skills-demo.ts)
+
+Select a note and run the preview. Forget the note, then retry. The old preview is blocked before a second model call. The browser simulates this with sample data in your tab. Run `npm run demo:skills` in a checkout to test the engine with a simulated model.
+
+[<img src="docs/skills-demo.gif" alt="The selected release note yields r42. Forgetting the note blocks a retry and keeps the model call count at one." width="480">](https://hatcher.host/opensource/hatchai)
+
 ## Try it offline
 
 What happens if the connection drops just after an action starts? With **Node.js 24.12 or newer**, run this simulation from a fresh checkout. After cloning, you can run it offline without installing dependencies, downloading a model or creating an account.
