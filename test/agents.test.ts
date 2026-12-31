@@ -68,6 +68,18 @@ test("five templates use separate identities, memory, threads, skills and permis
     main.close();
   }
 });
+test("module resolution includes tools once before tasks regardless of request order", () => {
+  assert.deepEqual(resolveModules([]), []);
+  for (const requested of [
+    ["tasks"],
+    ["tasks", "tools"],
+    ["tools", "tasks"],
+    ["tasks", "tools", "tasks", "tools"],
+  ]) {
+    assert.deepEqual(resolveModules(requested), ["tools", "tasks"]);
+  }
+});
+
 test("module revisions are atomic, dependencies enforced and operating profiles locked", (t) => {
   const { profiles } = fixture(t);
   assert.throws(() => profiles.create("../escape", "media"));
