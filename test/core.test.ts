@@ -129,6 +129,37 @@ test("interrupted claim blocks a second connection until explicit recovery", asy
     "duplicate",
   );
 });
+test("a different batch points to the original claim after reopening and runs once it is resolved", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "hatch-"));
+  const file = join(home, "db");
+  let db = new Journal(file);
+  t.after(() => {
+    db.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const claim = db.claim(parseIssues([a]), "test");
+  assert.ok(typeof claim !== "string");
+  db.close();
+  db = new Journal(file);
+
+  // The titles of a and b normalize to the same string, so b needs its own.
+  const other = { ...b, title: "Different batch" };
+  const execute = t.mock.fn(simulator.execute);
+  const [busy] = (await triage([other], db, { ...simulator, execute })).results;
+  assert.equal(busy.status, "busy");
+  assert.ok("queued" in busy);
+  assert.equal(busy.queued, false);
+  assert.equal(busy.blockingRun, claim.id);
+  assert.equal(execute.mock.callCount(), 0);
+  assert.equal(db.snapshot().runs.length, 1);
+
+  db.resolve(claim.id, "skip");
+  assert.equal(
+    (await triage([other], db, { ...simulator, execute })).results[0].status,
+    "done",
+  );
+  assert.equal(execute.mock.callCount(), 1);
+});
 test("no automatic retry after uncertain results", async (t) => {
   const db = memory();
   t.after(() => db.close());
