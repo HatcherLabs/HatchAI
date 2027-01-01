@@ -96,3 +96,48 @@ test("indexed retrieval matches each full ordering across competing scopes, expi
   assert(app.journal.paused);
   compare();
 });
+
+test("ranking runs before the three-note limit and ties keep insertion order", (t) => {
+  const app = new HatchEngine(
+    ":memory:",
+    () => new Date("2035-01-01T00:00:00Z"),
+  );
+  t.after(() => app.close());
+  const memory = app.memory,
+    q = "meeting";
+  // Every timestamp ties. The exact word arrives fourth, after three aliases.
+  for (const [key, value] of [
+    ["zulu", "Ședință"],
+    ["echo", "call"],
+    ["alpha", "appointment"],
+    ["bravo", "meeting"],
+    ["delta", "premeeting"],
+  ])
+    memory.remember({ key: `note.${key}`, value });
+
+  function check(recall: string[], relevant: string[]) {
+    const all = memory.recall(repo, q),
+      top = memory.relevant(repo, q);
+    assert.deepEqual(
+      all.map((m) => m.value),
+      recall,
+    );
+    assert.deepEqual(
+      top.map((m) => m.value),
+      relevant,
+    );
+    assert.deepEqual(all, scan(app, q, true));
+    assert.deepEqual(top, scan(app, q, false));
+  }
+
+  check(
+    ["meeting", "premeeting", "Ședință", "call", "appointment"],
+    ["meeting", "Ședință", "call"],
+  );
+  // A project override hides the exact match, so the next note moves up.
+  memory.remember({ repo, key: "note.bravo", value: "tea break" });
+  check(
+    ["premeeting", "Ședință", "call", "appointment"],
+    ["Ședință", "call", "appointment"],
+  );
+});
