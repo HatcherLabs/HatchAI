@@ -67,7 +67,7 @@ export const modules = [
     name: "Solana research",
     requires: [],
     description:
-      "Check native SOL manually and review activity from selected notes.",
+      "Check native SOL on demand or on an approved schedule. Review activity from notes.",
     instruction:
       "Help interpret supplied Solana records. Separate token amounts, fees and timestamps. Do not invent live balances or prices, request signing secrets or claim to sign transactions.",
   },

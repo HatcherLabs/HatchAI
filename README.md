@@ -6,7 +6,7 @@
 
 ## Solana Operator for project teams
 
-Check how much native SOL is left in your treasury, rewards and operating accounts. Each manual check shows the change since the last successful reading, the time and the finalized slot. [Try the watchlist](docs/agents.md#solana-operator) on Windows or Android. Refreshing requires explicit approval. The agent cannot sign or move funds.
+Check how much native SOL is left in your treasury, rewards and operating accounts. Choose a single balance check or approve a five-minute schedule with per-account minimums, a daily report and optional Android alerts. [Try the watchlist](docs/agents.md#solana-operator) on Windows or Android. Scheduled checks are off by default. The agent cannot sign or move funds.
 
 Run `npm run demo:solana` offline with Node.js 24.12+ to compare two simulated readings without an account, model or RPC connection.
 

@@ -1,5 +1,6 @@
+import { treasury } from "./treasury.js";
 // Shared by the local desktop app and the server-rendered Android/Windows client.
-export function balances(panel, api, paused, back) {
+export function balances(panel, api, paused, back, notifications) {
   const { draw, click, once, text, node, error, modal } = panel;
   const time = (at) =>
     new Date(at).toLocaleString("en-US", {
@@ -19,7 +20,7 @@ export function balances(panel, api, paused, back) {
     });
   }
   const load = () => run("view");
-  function card(a, data) {
+  function card(a, data, index) {
     const box = node("section", "sw-account");
     const amount = a.sol === undefined ? "No reading" : a.sol + " SOL";
     box.append(
@@ -39,6 +40,10 @@ export function balances(panel, api, paused, back) {
         status.textContent +=
           (status.textContent ? " · " : "") + "Stale · last known balance";
       box.classList.add("sw-old");
+      const badge = box.querySelector(".sw-minimum");
+      if (badge)
+        badge.textContent =
+          "Minimum · " + data.monitor.minimums[index] + " SOL";
     }
     if (a.stale || ["missing", "unavailable"].includes(a.status)) stale();
     else if (a.status === "saved")
@@ -62,7 +67,20 @@ export function balances(panel, api, paused, back) {
     }
     if (a.checked !== undefined)
       box.append(node("small", "", time(a.checked) + " · Slot " + a.slot));
-    if (!data.sample) {
+    const min = data.monitor?.minimums[index];
+    if (min)
+      box.append(
+        node(
+          "strong",
+          "sw-minimum",
+          (data.monitor.low[index] && !a.stale
+            ? "Below minimum · "
+            : "Minimum · ") +
+            min +
+            " SOL",
+        ),
+      );
+    if (!data.sample && !data.monitor) {
       const remove = link("Remove", () =>
         draw(
           "Remove account",
@@ -112,9 +130,11 @@ export function balances(panel, api, paused, back) {
                   limit +
                   " public addresses, then choose when to check their native SOL balances.",
               )
-            : text(
-                "Manual snapshots · Native SOL only. Token balances and transaction history are excluded.",
-              ),
+            : data.monitor
+              ? null
+              : text(
+                  "Manual snapshots · Native SOL only. Token balances and transaction history are excluded.",
+                ),
         !sample &&
           paused &&
           text("Paused. Resume this agent to add or refresh accounts."),
@@ -122,9 +142,13 @@ export function balances(panel, api, paused, back) {
           data.attempt &&
           accounts.some((a) => ["missing", "unavailable"].includes(a.status)) &&
           text("Last attempt · " + time(data.attempt)),
-        ...accounts.map((a) => card(a, data)),
+        ...(!sample && accounts.length
+          ? treasury(panel, data, run, load, paused, notifications)
+          : []),
+        ...accounts.map((a, i) => card(a, data, i)),
         !sample &&
           accounts.length > 0 &&
+          !data.monitor &&
           accounts.length < limit &&
           !paused &&
           link("Add account", add),
@@ -138,6 +162,36 @@ export function balances(panel, api, paused, back) {
             ? [click("Review refresh", () => review(data))]
             : [click("Add account", add)],
     );
+    if (!sample && modal.open) {
+      const area = modal.querySelector(".aw-content");
+      area.dataset.treasuryView = "";
+      if (data.monitor) {
+        // Update the visible list from the journal only. Never refresh a form
+        // or query the provider from a client timer.
+        const reload = async () => {
+          if (!area.isConnected || !modal.open) return;
+          if (!document.hidden && !modal.hasAttribute("aria-busy")) {
+            try {
+              const saved = await api("solanaWatch", { action: "view" });
+              if (!area.isConnected || !modal.open) return;
+              if (
+                !modal.hasAttribute("aria-busy") &&
+                saved.revision !== data.revision
+              ) {
+                const scroll = area.scrollTop;
+                list(saved);
+                modal.querySelector(".aw-content").scrollTop = scroll;
+                return;
+              }
+            } catch {
+              /* Keep the timed stale marker until the host is reachable. */
+            }
+          }
+          setTimeout(reload, 30000);
+        };
+        setTimeout(reload, 30000);
+      }
+    }
   }
   function form(data) {
     function field(name, max, placeholder) {

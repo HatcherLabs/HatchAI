@@ -76,16 +76,41 @@ let android,
   nativeEnabled = false,
   openDigest = false;
 async function openAlerts() {
+  const panel = document.getElementById("agentWizard");
+  if (panel) {
+    if (
+      panel.hasAttribute("aria-busy") ||
+      !panel.querySelector("[data-treasury-view]")
+    )
+      return toast(
+        "Finish this screen, then open your agent to review updates.",
+      );
+    panel.close();
+    panel.remove();
+  }
   if (!state.workspace) return inbox();
   const profiles = await api("alertProfiles");
   if (!profiles.length) return myAgents();
   const current = activeAgent || "default";
-  if (profiles.length === 1 && profiles[0].id === current) return inbox();
+  const visit = (a) =>
+    a.id === current
+      ? a.treasury
+        ? openWorkspace("treasury")
+        : inbox()
+      : myAgents(a.id, !!a.treasury);
+  if (profiles.length === 1 && profiles[0].id === current)
+    return visit(profiles[0]);
   show("Briefings", [
     note("Choose an agent to review its updates."),
     ...profiles.map((a) =>
-      entry(a.label, a.id === "default" ? "Default profile" : a.id, () =>
-        a.id === current ? inbox() : myAgents(a.id),
+      entry(
+        a.label,
+        a.treasury
+          ? "SOL watchlist"
+          : a.id === "default"
+            ? "Default profile"
+            : a.id,
+        () => visit(a),
       ),
     ),
   ]);
@@ -122,6 +147,8 @@ function onAndroid(message) {
   if (message === "off" || message === "on") {
     nativeEnabled = message === "on";
     if (sheet.open && $("h2").textContent === "Settings" && state) settings();
+    if (sheet.open && $("h2").textContent === "Treasury alerts" && state)
+      return treasuryAlerts();
     if (sheet.open && $("h2").textContent === "Connections" && state)
       return sources();
   }
@@ -131,6 +158,19 @@ window.addEventListener("message", (e) => {
   android = e.ports[0];
   android.onmessage = (event) => guard(() => onAndroid(event.data))();
 });
+async function treasuryAlerts() {
+  await refresh();
+  show(
+    "Treasury alerts",
+    [
+      note(
+        "Android periodically checks for new low balances and daily reports. Only a count appears on the lock screen. Open HatchAI for details.",
+      ),
+      notificationButton({ id: "treasury", name: "treasury" }),
+    ],
+    () => openWorkspace("treasury"),
+  );
+}
 function notificationButton(source) {
   if (!android) return null;
   const enabled =
@@ -158,6 +198,7 @@ function notificationButton(source) {
         );
       else state.notifications = false;
       if (!result.active) android.postMessage("disable");
+      else if (source?.id === "treasury") await treasuryAlerts();
       else if (source) await sources();
       else await settings();
     },
@@ -311,7 +352,7 @@ const feedTitle = () =>
         ? "Mail and events"
         : "Upcoming events"
       : "Inbox";
-function myAgents(briefingId) {
+function myAgents(briefingId, treasury = false) {
   if (busy || requesting) return;
   close();
   return agents({
@@ -319,10 +360,10 @@ function myAgents(briefingId) {
     briefingId: typeof briefingId === "string" ? briefingId : undefined,
     current: activeAgent || "default",
 
-    activate: (id) => activateAgent(id, briefingId),
+    activate: (id) => activateAgent(id, briefingId, treasury),
   });
 }
-async function activateAgent(id, briefingId) {
+async function activateAgent(id, briefingId, treasury) {
   const next = id === "default" ? null : id;
   const snapshot = await api(
     "snapshot",
@@ -357,7 +398,8 @@ async function activateAgent(id, briefingId) {
   prompt.value = draft?.text || "";
   resize();
   update();
-  if (typeof briefingId === "string") await inbox();
+  if (typeof briefingId === "string")
+    await (treasury ? openWorkspace("treasury") : inbox());
 }
 function rebuildNavigation() {
   $("#sidebar").hidden = true;
@@ -383,6 +425,8 @@ async function openWorkspace(screen) {
       approvals,
       skills: skillMenu,
       skill: chooseSkill,
+      treasuryAlerts:
+        android && activeAgent && state.workspace ? treasuryAlerts : undefined,
       briefing: inbox,
       events: () => inbox("calendar"),
       messages: () => inbox("mail"),

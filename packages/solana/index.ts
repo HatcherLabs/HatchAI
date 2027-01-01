@@ -1,3 +1,12 @@
+import { sol } from "./amount.ts";
+import {
+  interval,
+  monitor,
+  summary,
+  plan,
+  record,
+  clearMonitor,
+} from "./monitor.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import {
@@ -20,25 +29,13 @@ type Account = {
   };
   status: "saved" | "checked" | "missing" | "unavailable";
 };
-type Watch = {
+export type Watch = {
   revision: string;
   accounts: Account[];
   slot?: number;
   attempt?: number;
 };
-const freshness = 5 * 60 * 1000;
-function sol(value: bigint) {
-  const n = value < 0n ? -value : value;
-  const fraction = (n % 1000000000n)
-    .toString()
-    .padStart(9, "0")
-    .replace(/0+$/, "");
-  return (
-    (value < 0n ? "-" : "") +
-    (n / 1000000000n).toString() +
-    (fraction ? "." + fraction : "")
-  );
-}
+const freshness = interval;
 function apply(w: Watch, reading: Reading, at: number) {
   if (w.slot !== undefined && reading.slot < w.slot) throw Error("Older slot");
   w.accounts = w.accounts.map((account, i) => {
@@ -140,12 +137,25 @@ export async function watch(
     .prepare("SELECT revision,data FROM solana_watch WHERE id=1")
     .get()!;
   const w: Watch = { ...JSON.parse(String(row.data)), revision: row.revision };
+  let schedule = monitor(db);
+  function resultView() {
+    const at = clock();
+    return { ...view(w, at), monitor: summary(schedule, w, at) };
+  }
   if (p.action === "view") {
     exact();
-    return view(w, clock());
+    return resultView();
   }
-  if (p.revision !== w.revision) throw Error("Reopen the watchlist");
+  if (p.action === "stop") {
+    exact("id");
+    if (!schedule || schedule.id !== p.id) throw Error("Schedule changed");
+    schedule = undefined;
+  } else if (schedule && p.action !== "refresh")
+    throw Error("Stop monitoring first");
+  else if (p.revision !== w.revision) throw Error("Reopen the watchlist");
   switch (p.action) {
+    case "stop":
+      break;
     case "add": {
       exact("revision", "address", "label");
       if (
@@ -179,8 +189,16 @@ export async function watch(
       }
       break;
     }
+    case "start":
     case "refresh": {
-      exact("revision", "addresses", "provider");
+      exact(
+        "revision",
+        "addresses",
+        "provider",
+        ...(p.action === "start"
+          ? ["minimums", "reportAt", "quietFrom", "quietUntil"]
+          : []),
+      );
       const addresses = w.accounts.map((a) => a.address);
       if (
         !addresses.length ||
@@ -188,6 +206,7 @@ export async function watch(
         JSON.stringify(p.addresses) !== JSON.stringify(addresses)
       )
         throw Error("Confirm this batch first");
+      if (p.action === "start") schedule = plan(p, addresses);
       try {
         const reading = await readBalances(addresses, signal);
         apply(w, reading, clock());
@@ -204,11 +223,21 @@ export async function watch(
   signal.throwIfAborted();
   const next = randomUUID();
   const { revision, ...data } = w;
-  const result = db
-    .prepare(
-      "UPDATE solana_watch SET revision=?, data=? WHERE id=1 AND revision=?",
-    )
-    .run(next, JSON.stringify(data), revision);
-  if (!result.changes) throw Error("Watchlist changed");
-  return view({ ...data, revision: next }, clock());
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = db
+      .prepare(
+        "UPDATE solana_watch SET revision=?, data=? WHERE id=1 AND revision=?",
+      )
+      .run(next, JSON.stringify(data), revision);
+    if (!result.changes) throw Error("Watchlist changed");
+    if (schedule) record(db, schedule, w);
+    else if (p.action === "stop") clearMonitor(db);
+    db.exec("COMMIT");
+  } catch (e) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw e;
+  }
+  w.revision = next;
+  return resultView();
 }

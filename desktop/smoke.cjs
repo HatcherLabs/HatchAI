@@ -183,6 +183,12 @@ async function run() {
     await aw.getByLabel("Account label").fill("Rewards");
     await aw.getByLabel("Public address").fill("1".repeat(31) + "2");
     await pick("Save account");
+    await pick("Set up monitoring");
+    await aw.getByLabel("Rewards · Minimum SOL").fill("1.2");
+    await pick("Review schedule");
+    await aw.getByText("Alert below 1.2 SOL", { exact: true }).waitFor();
+    await aw.getByLabel("Back", { exact: true }).click();
+    await aw.getByLabel("Back", { exact: true }).click();
     await pick("Review refresh");
     await aw.getByText("Refresh once", { exact: true }).waitFor();
     await aw.getByLabel("Close", { exact: true }).click();

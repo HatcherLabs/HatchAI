@@ -1,3 +1,4 @@
+import { configured as hasMonitor } from "../solana/monitor.ts";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -171,6 +172,27 @@ export class AgentDirectory {
   }
   open(device: string, id: unknown, models: Target[]) {
     return this.runtime(this.entry(device, id), models);
+  }
+  monitored() {
+    const ids: string[] = [];
+    for (const { id } of this.db
+      .prepare("SELECT agent AS id FROM lifecycle WHERE archived=0")
+      .all()) {
+      try {
+        const db = new DatabaseSync(
+          join(this.profiles.directory(String(id)), "journal.sqlite"),
+          { readOnly: true },
+        );
+        try {
+          if (hasMonitor(db)) ids.push(String(id));
+        } finally {
+          db.close();
+        }
+      } catch {
+        console.warn("Could not check a treasury schedule");
+      }
+    }
+    return ids;
   }
   // The host can restart scheduled reads before a device reconnects.
   scheduled(id: string, models: Target[]) {

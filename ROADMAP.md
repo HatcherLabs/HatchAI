@@ -5,7 +5,7 @@
 ## Solana Operator
 
 1. **Available in alpha** · [Manual SOL watchlist #35](docs/agents.md#solana-operator). Review up to five addresses, compare finalized balances and distinguish missing or stale data from zero. Run `npm run demo:solana` with synthetic data.
-2. **Proposed next** · Add an optional minimum SOL level per account and a daily report with explicit scheduling consent, quiet hours, deduplication and a stop control. Pilot with small teams and measure repeat use, missed checks and useful alerts.
+2. **Available in alpha** · [Proactive treasury monitoring](docs/agents.md#proactive-treasury-monitoring) with optional per-account minimums, a daily report, quiet hours, deduplication and a stop control. Next, pilot with small teams and measure repeat use, missed checks and useful alerts.
 3. **Proposed later** · Compare token balances by mint and owner, reconcile transfers and fees against transaction signatures, and surface unexplained changes for review. Keep signing and transaction execution out of this module.
 4. **Hosting pilot** · Evaluate an isolated HatchAI runtime for new Solana agents. Verify resource limits, per-agent storage, permissions, recovery and rollback before offering migration. Existing hosted agents stay on their current runtimes.
 

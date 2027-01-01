@@ -66,6 +66,7 @@ function packageVersion() {
 }
 const hostVersion = packageVersion();
 const files = new Map([
+  ["/treasury.js", "text/javascript"],
   ["/solana.js", "text/javascript"],
   ["/versions.js", "text/javascript"],
   ["/", "text/html"],
@@ -154,7 +155,9 @@ export async function mobile(config: Config) {
     model: unknown;
   };
   const live = new Map<string, () => Briefing>();
+  const treasuries = new Map<string, DesktopSession>();
   const subscribed = (device: string) =>
+    [...treasuries.values()].some((host) => host.treasurySubscribed(device)) ||
     [...live.values()].some((get) => get().subscriptions(device).length > 0);
   async function runtime(config: Config, child?: Child) {
     const routes = routing(
@@ -165,6 +168,7 @@ export async function mobile(config: Config) {
       config.path,
       () => briefing.view().sources,
       config.agentId,
+      now,
     );
     if (child && host.identity !== child.identity) {
       await host.close();
@@ -218,7 +222,11 @@ export async function mobile(config: Config) {
       );
 
     let briefing = makeBriefing();
-    if (child) live.set(child.id, () => briefing);
+    if (child) {
+      live.set(child.id, () => briefing);
+      treasuries.set(child.id, host);
+    }
+    host.resumeTreasury();
     const epoch = randomBytes(12).toString("hex");
     let polls = 0,
       active: string | undefined,
@@ -281,6 +289,12 @@ export async function mobile(config: Config) {
       if (
         (op.startsWith("mcp") && !host.has("mcp")) ||
         (!hasFeeds() &&
+          !(
+            op === "notifications" &&
+            child &&
+            p.id === "treasury" &&
+            host.has("solana")
+          ) &&
           [
             "source",
             "draft",
@@ -369,7 +383,9 @@ export async function mobile(config: Config) {
         if (typeof p.enabled !== "boolean" || (p.enabled && host.paused))
           return json(null, 400);
         if (device) {
-          if (child) briefing.subscribe(device.id, p.id, p.enabled);
+          if (child && p.id === "treasury")
+            host.treasurySubscribe(device.id, p.enabled);
+          else if (child) briefing.subscribe(device.id, p.id, p.enabled);
           const delivery = personal!.delivery(
             scope,
             device.id,
@@ -507,7 +523,12 @@ export async function mobile(config: Config) {
             : devices.enabled(),
           channel: device ? !!device.notifications : devices.enabled(),
           alertSources:
-            child && device ? briefing.subscriptions(device.id) : [],
+            child && device
+              ? [
+                  ...briefing.subscriptions(device.id),
+                  ...(host.treasurySubscribed(device.id) ? ["treasury"] : []),
+                ]
+              : [],
           connectionError: config.connectionError,
           server: device
             ? {
@@ -599,6 +620,9 @@ export async function mobile(config: Config) {
     }
     return {
       handle,
+      get monitoring() {
+        return host.monitoring;
+      },
       get busy() {
         return !!background || !!active || host.busy;
       },
@@ -607,7 +631,10 @@ export async function mobile(config: Config) {
       briefing,
       personalFeeds: hasFeeds(),
       async close() {
-        if (child) live.delete(child.id);
+        if (child) {
+          live.delete(child.id);
+          treasuries.delete(child.id);
+        }
         clearInterval(monitor);
         clearInterval(timer);
         devices.close();
@@ -669,10 +696,13 @@ export async function mobile(config: Config) {
       child.id,
       () => openChild(child),
       async () => {},
-      true,
+      config.agents?.has(child.id),
     );
-  if (directory && config.agents)
-    for (const id of config.agents.keys()) {
+  if (directory)
+    for (const id of new Set([
+      ...(config.agents?.keys() ?? []),
+      ...directory.monitored(),
+    ])) {
       try {
         await resume(directory.scheduled(id, config.models));
       } catch {
@@ -740,6 +770,7 @@ export async function mobile(config: Config) {
             ? briefing.claimNotifications(id)
             : 0;
           for (const agent of directory?.linkedAgents(id) ?? []) {
+            count += treasuries.get(agent.id)?.treasuryClaim(id) ?? 0;
             const feed = live.get(agent.id)?.();
             if (feed) {
               const subscriptions = feed.subscriptions(id);
@@ -759,6 +790,7 @@ export async function mobile(config: Config) {
       if (req.method === "GET" && files.has(path)) {
         const data = readFileSync(
           [
+            "/treasury.js",
             "/solana.js",
             "/versions.js",
             "/memory-page.js",
@@ -851,13 +883,17 @@ export async function mobile(config: Config) {
           const profiles = directory
             .linkedAgents(owner)
             .filter((a) => live.get(a.id)?.().subscriptions(owner).length);
+          const treasury = directory
+            .linkedAgents(owner)
+            .filter((a) => treasuries.get(a.id)?.treasurySubscribed(owner))
+            .map((a) => ({ ...a, treasury: true }));
           if (personal.defaultAlerts(owner))
             profiles.unshift({
               id: "default",
               label: "Personal Assistant",
               template: "default",
             });
-          return json(profiles);
+          return json([...profiles, ...treasury]);
         }
         if (op === "agentList")
           return json(directory.list(owner, config.models, true));
@@ -867,7 +903,7 @@ export async function mobile(config: Config) {
           if (children.busy(p.id)) return json(null, 409);
           const id = directory.transition(owner, p);
           if (p.archived) await children.retire(id);
-          else if (config.agents?.has(id))
+          else if (config.agents?.has(id) || directory.monitored().includes(id))
             await resume(directory.scheduled(id, config.models));
           return json(true);
         }

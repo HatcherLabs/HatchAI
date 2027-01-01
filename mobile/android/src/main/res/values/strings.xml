@@ -5,11 +5,11 @@
     <string name="title">HatchAI</string>
     <string name="hint">%1$s\n\nUse the HTTPS address of your host or connect your PC via USB.</string>
     <string name="connect">Connect</string>
-    <string name="alert_channel">Daily briefing</string>
-    <string name="alert_text">One update in your daily briefing.</string>
-    <string name="alert_many">%1$d updates in your daily briefing.</string>
-    <string name="view_briefing">View briefing</string>
+    <string name="alert_channel">Agent updates</string>
+    <string name="alert_text">One update to review.</string>
+    <string name="alert_many">%1$d updates to review.</string>
+    <string name="view_briefing">Review updates</string>
     <string name="alert_title">Enable notifications?</string>
-    <string name="alert_info">Android will check %1$s periodically for up to 30 days, even after a restart. Messages, events and suggestions stay hidden until you open the app.</string>
+    <string name="alert_info">Android will check %1$s periodically for up to 30 days, even after a restart. Balances, messages, events and suggestions stay hidden until you open the app.</string>
     <string name="enable">Enable</string>
 </resources>

@@ -321,7 +321,13 @@ export function workspace({ state, api, actions, editable, refresh, screen }) {
     if (w.id === "solana")
       controls.unshift(
         click("Open SOL watchlist", () =>
-          balances(panel, api, state.paused, () => open(w)),
+          balances(
+            panel,
+            api,
+            state.paused,
+            () => open(w),
+            actions.treasuryAlerts,
+          ),
         ),
       );
     for (const button of controls.slice(1)) button.className = "aw-link";
@@ -520,6 +526,17 @@ export function workspace({ state, api, actions, editable, refresh, screen }) {
       );
     }
     edit();
+  }
+  if (screen === "treasury") {
+    const solana = all.find((w) => w.id === "solana");
+    if (solana)
+      return balances(
+        panel,
+        api,
+        state.paused,
+        () => open(solana),
+        actions.treasuryAlerts,
+      ).catch(() => dashboard());
   }
   const target = all.find((w) => w.id === screen && !off.has(w.id));
   if (target) open(target);

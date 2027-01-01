@@ -88,6 +88,8 @@ async function request(method, p = {}, active = null) {
     if (agents.busy(p.id)) throw Error("Agent busy");
     const changed = directory.transition("local", p);
     if (p.archived) await agents.retire(changed);
+    else if (directory.monitored().includes(changed))
+      await request("snapshot", { paged: true }, changed);
     return true;
   }
   const id = active;
@@ -103,6 +105,7 @@ async function request(method, p = {}, active = null) {
         await selected.close();
         throw Error("Agent identity changed");
       }
+      selected.resumeTreasury();
       return selected;
     },
     async (selected) => {
@@ -243,6 +246,10 @@ async function launch() {
     : saved && !saved.local
       ? { baseURL: saved.baseURL, model: saved.model }
       : runner?.options || { baseURL: "http://127.0.0.1:8080/v1", model: "" };
+  for (const id of directory.monitored())
+    await request("snapshot", { paged: true }, id).catch(() =>
+      console.warn("Could not resume a treasury monitor"),
+    );
   if (options === runner?.options) runner.ready().catch(() => {});
   session.defaultSession.setPermissionRequestHandler(
     (web, permission, respond) => respond(false),

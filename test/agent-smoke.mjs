@@ -300,12 +300,32 @@ try {
     if (page === phone) {
       await modal.getByText(/\+1 SOL since/).waitFor();
       assert.ok(await modal.evaluate((e) => e.scrollWidth <= e.clientWidth));
+      await choose("Set up monitoring");
+      await modal.getByLabel("Operations · Minimum SOL").fill("3");
+      await modal.getByLabel("Daily report · UTC").fill("00:00");
+      await choose("Review schedule");
+      assert.equal(batches, 2);
+      await choose("Start monitoring");
+      await modal.getByText("Below minimum · 3 SOL", { exact: true }).waitFor();
+      await choose("Daily treasury report");
+      await modal.getByText("Below minimum", { exact: true }).waitFor();
+      await choose("Back to watchlist");
+      await choose("Android alerts");
+      await tap(phone, "Enable Android notifications for treasury");
+      await phone
+        .getByText("Turn off Android notifications for treasury", {
+          exact: true,
+        })
+        .waitFor();
+      await phone.click("#back");
+      await choose("Stop monitoring");
+      await choose("Confirm stop");
       await modal.getByLabel("Remove Operations").click();
       await modal.getByRole("button", { name: "Remove account" }).click();
       await modal.getByText(/No accounts connected/).waitFor();
     }
   }
-  assert.equal(batches, 2);
+  assert.equal(batches, 3);
   console.log(
     "Solana watchlist shared across devices with one confirmation per synthetic RPC read.",
   );

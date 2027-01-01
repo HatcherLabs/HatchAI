@@ -36,7 +36,10 @@ export function revise<T>(
       throw Error("Module already in requested state");
     for (const module of p.modules) {
       if (next.includes(module)) continue;
-      if (module === "solana") db.exec("DROP TABLE IF EXISTS solana_watch");
+      if (module === "solana")
+        db.exec(
+          "DROP TABLE IF EXISTS solana_watch; DROP TABLE IF EXISTS solana_monitor; DROP TABLE IF EXISTS solana_subscriptions",
+        );
       if (module === "tools") {
         db.exec(
           "UPDATE tool_actions SET state='revoked',updated=CURRENT_TIMESTAMP WHERE state IN ('pending','approved');INSERT INTO tool_policies SELECT thread,revision+1,'[]',CURRENT_TIMESTAMP FROM tool_policies p WHERE revision=(SELECT max(t.revision) FROM tool_policies t WHERE t.thread=p.thread)",

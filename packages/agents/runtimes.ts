@@ -1,4 +1,8 @@
-type Runtime = { readonly busy: boolean; close(): Promise<void> };
+type Runtime = {
+  readonly monitoring?: boolean;
+  readonly busy: boolean;
+  close(): Promise<void>;
+};
 type Slot<T> = {
   pending: Promise<T>;
   value?: T;
@@ -51,7 +55,12 @@ export class AgentRuntimes<T extends Runtime> {
   }
   async sweep() {
     for (const [id, s] of this.slots) {
-      if (!s.scheduled && this.clock() - s.last >= 600000 && !this.busy(id))
+      if (
+        !s.scheduled &&
+        !s.value?.monitoring &&
+        this.clock() - s.last >= 600000 &&
+        !this.busy(id)
+      )
         await this.retire(id).catch(() =>
           console.warn("Could not close idle agent"),
         );

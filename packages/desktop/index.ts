@@ -1,3 +1,11 @@
+import {
+  monitor,
+  configured,
+  interval,
+  claim,
+  subscribed,
+  subscribe,
+} from "../solana/monitor.ts";
 import { watch } from "../solana/index.ts";
 export { AgentRuntimes } from "../agents/runtimes.ts";
 import type { Connector } from "../mcp/index.ts";
@@ -32,12 +40,79 @@ export class DesktopSession {
   private checkingBalances = false;
   private pending?: Promise<unknown>;
   private feeds: Feeds;
-  constructor(path: string, feeds: Feeds = () => [], expected?: string) {
+  private clock: () => number;
+  private treasuryTimer?: ReturnType<typeof setInterval>;
+  private check?: { controller: AbortController; pending: Promise<unknown> };
+  constructor(
+    path: string,
+    feeds: Feeds = () => [],
+    expected?: string,
+    clock = Date.now,
+  ) {
+    this.clock = clock;
     this.feeds = feeds;
     this.app = new HatchEngine(path, undefined, expected);
     this.app.journal.db.exec(`CREATE TABLE IF NOT EXISTS desktop_labels(
       thread TEXT PRIMARY KEY REFERENCES chat_threads(id) ON DELETE CASCADE,
       title TEXT NOT NULL)`);
+  }
+  get monitoring() {
+    return this.has("solana") && configured(this.app.journal.db);
+  }
+  treasurySubscribed(device: string) {
+    return this.has("solana") && subscribed(this.app.journal.db, device);
+  }
+  treasurySubscribe(device: string, on: boolean) {
+    if (!this.has("solana") || (on && this.paused)) throw Error("Unavailable");
+    subscribe(this.app.journal.db, device, on);
+  }
+  treasuryClaim(device: string) {
+    return this.has("solana") && !this.paused
+      ? claim(this.app.journal.db, device, this.clock())
+      : 0;
+  }
+  // Start only after the runtime has verified this journal's identity.
+  resumeTreasury() {
+    if (this.treasuryTimer || !this.monitoring) return;
+    const run = () =>
+      void this.checkTreasury().catch(() =>
+        console.warn("Treasury check interrupted"),
+      );
+    this.treasuryTimer = setInterval(run, 15000);
+    this.treasuryTimer.unref();
+    run();
+  }
+  async checkTreasury() {
+    if (this.check || this.busy || this.paused || !this.has("solana")) return;
+    const db = this.app.journal.db;
+    const m = monitor(db);
+    if (!m || this.clock() < (m.last ?? 0) + interval) return;
+    const revision = db
+      .prepare("SELECT revision FROM solana_watch WHERE id=1")
+      .get()?.revision;
+    const controller = new AbortController();
+    const pending = watch(
+      db,
+      {
+        action: "refresh",
+        revision,
+        provider: m.provider,
+        addresses: m.addresses,
+      },
+      controller.signal,
+      this.clock,
+    );
+    this.check = { controller, pending };
+    try {
+      await pending;
+    } finally {
+      this.check = undefined;
+    }
+  }
+  private haltTreasury() {
+    clearInterval(this.treasuryTimer);
+    this.treasuryTimer = undefined;
+    this.check?.controller.abort();
   }
   get mcp() {
     return this.app.mcp;
@@ -63,13 +138,16 @@ export class DesktopSession {
     )
       throw Error("Unavailable agent");
     this.app.configureModules(revision(p.revision), p.modules, registrations);
+    if (!this.has("solana")) this.haltTreasury();
     return describe(this.profile);
   }
   get paused() {
     return this.app.journal.paused;
   }
   async close() {
+    this.haltTreasury();
     this.active?.abort();
+    await this.check?.pending.catch(() => {});
     await this.pending?.catch(() => {});
     this.app.close();
   }
@@ -121,6 +199,7 @@ export class DesktopSession {
           this.active ||
           (this.paused &&
             p.action !== "view" &&
+            p.action !== "stop" &&
             p.action !== "remove" &&
             p.action !== "example")
         )
@@ -129,8 +208,13 @@ export class DesktopSession {
         this.active = controller;
         this.checkingBalances = true;
         try {
-          this.pending = watch(a.journal.db, p, controller.signal);
-          return await this.pending;
+          if (p.action === "refresh" && this.check)
+            throw Error("Check already running");
+          this.pending = watch(a.journal.db, p, controller.signal, this.clock);
+          const result = await this.pending;
+          if (p.action === "start") this.resumeTreasury();
+          if (p.action === "stop") this.haltTreasury();
+          return result;
         } finally {
           this.active = undefined;
           this.checkingBalances = false;
@@ -259,6 +343,7 @@ export class DesktopSession {
       }
       case "pause": {
         if (typeof p.paused !== "boolean") throw Error("Invalid state");
+        if (p.paused) this.check?.controller.abort();
         if (p.paused && this.has("mcp")) a.mcp.interrupt();
         if (p.paused && (this.runningSkill || this.checkingBalances))
           this.active?.abort();
