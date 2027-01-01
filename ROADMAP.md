@@ -42,7 +42,7 @@ These are open design questions. Scope and order can change as we test the core.
 
 - [Media Creator pack #36](https://github.com/HatcherLabs/HatchAI/issues/36) for reviewed generation from a saved brief.
 - [Model routing #37](https://github.com/HatcherLabs/HatchAI/issues/37) and [an optional hosted provider adapter #41](https://github.com/HatcherLabs/HatchAI/issues/41) with explicit usage limits.
-- [Community module manifests #38](https://github.com/HatcherLabs/HatchAI/issues/38) and [owner-approved sharing between agents #39](https://github.com/HatcherLabs/HatchAI/issues/39).
+- [Community module manifests #38](https://github.com/HatcherLabs/HatchAI/issues/38) and [owner-approved sharing between agents #39](https://github.com/HatcherLabs/HatchAI/issues/39). See the [sharing design](docs/sharing.md).
 - [Offline Android drafts #40](https://github.com/HatcherLabs/HatchAI/issues/40) with conflict handling on reconnect.
 
 ## Get involved
