@@ -141,6 +141,41 @@ export function details(id: string, signal: AbortSignal) {
     signal,
   );
 }
+export const priceSource = "api.dexscreener.com";
+export const wrappedSol = "So11111111111111111111111111111111111111112";
+export function mintAccounts(mints: string[], signal: AbortSignal) {
+  if (!mints.length || mints.length > 5 || !mints.every(publicAddress))
+    throw Error("Invalid mint list");
+  return request(
+    "getMultipleAccounts",
+    [mints, { commitment: "finalized", encoding: "jsonParsed" }],
+    signal,
+  );
+}
+export function largestAccounts(mint: string, signal: AbortSignal) {
+  if (!publicAddress(mint)) throw Error("Invalid mint");
+  return request(
+    "getTokenLargestAccounts",
+    [mint, { commitment: "finalized" }],
+    signal,
+  );
+}
+export async function dexPairs(mints: string[], signal: AbortSignal) {
+  if (!mints.length || mints.length > 6 || !mints.every(publicAddress))
+    throw Error("Invalid market request");
+  signal.throwIfAborted();
+  const res = await fetch(
+    "https://" + priceSource + "/tokens/v1/solana/" + mints.join(","),
+    {
+      method: "GET",
+      redirect: "error",
+      credentials: "omit",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+      headers: { accept: "application/json" },
+    },
+  );
+  return responseText(res, 524288);
+}
 async function request(method: string, params: unknown[], signal: AbortSignal) {
   signal.throwIfAborted();
   const res = await fetch("https://" + provider + "/", {
@@ -156,6 +191,14 @@ async function request(method: string, params: unknown[], signal: AbortSignal) {
       params,
     }),
   });
+  return responseText(
+    res,
+    method === "getTransaction" || method === "getTokenAccountsByOwner"
+      ? 262144
+      : 32768,
+  );
+}
+async function responseText(res: Response, max: number) {
   if (!res.ok || !res.body) {
     await res.body?.cancel();
     throw Error("RPC unavailable");
@@ -165,13 +208,7 @@ async function request(method: string, params: unknown[], signal: AbortSignal) {
   const decoder = new TextDecoder("utf-8", { fatal: true });
   for await (const chunk of res.body) {
     size += chunk.length;
-    if (
-      size >
-      (method === "getTransaction" || method === "getTokenAccountsByOwner"
-        ? 262144
-        : 32768)
-    )
-      throw Error("Response too large");
+    if (size > max) throw Error("Response too large");
     raw += decoder.decode(chunk, { stream: true });
   }
   return raw + decoder.decode();

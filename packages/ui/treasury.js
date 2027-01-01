@@ -248,7 +248,7 @@ export function treasury(panel, data, run, load, paused, notifications) {
       load,
       [
         text(
-          "Stop scheduled reads and clear thresholds, reports, tracked tokens, activity and treasury notifications for all linked devices? Saved addresses and latest SOL readings stay available.",
+          "Stop scheduled reads and clear thresholds, reports, tracked tokens, market checks, activity and treasury notifications for all linked devices? Saved addresses and latest SOL readings stay available.",
         ),
       ],
       [click("Confirm stop", () => run("stop", { id: m.id }))],
@@ -293,6 +293,10 @@ export function treasury(panel, data, run, load, paused, notifications) {
               m.tokens.percent +
               "%",
       ),
+    );
+  if (m.market)
+    status.append(
+      node("small", "", "Market checks · " + m.market.percent + "% threshold"),
     );
   if (m.activity)
     status.append(

@@ -8,7 +8,8 @@ import { mobile } from "../packages/mobile/index.ts";
 import { AgentDirectory } from "../packages/agents/directory.ts";
 import { Registry } from "../packages/server/access.ts";
 import { fixture, providers } from "./agent-fixture.ts";
-import { simulatedTokens } from "./token-fixture.ts";
+import { simulatedTokens, mint } from "./token-fixture.ts";
+import { marketRpc, pairs } from "./market-fixture.ts";
 import { wallet, entry, packet, transfer } from "./activity-fixture.ts";
 
 const req = createRequire(new URL("../desktop/package.json", import.meta.url));
@@ -53,10 +54,17 @@ const google = providers(now, reads);
 let batches = 0;
 let historyReads = 0;
 let tokenReads = 0;
+let marketReads = 0;
 globalThis.fetch = async (input, options) => {
+  if (String(input).startsWith("https://api.dexscreener.com/")) {
+    marketReads++;
+    return Response.json(pairs());
+  }
   if (String(input) !== "https://api.mainnet.solana.com/")
     return google(input, options);
   const { method, params } = JSON.parse(options.body);
+  const risk = marketRpc(method, params);
+  if (risk) return Response.json(risk);
   const tokenResult = simulatedTokens(method, params, true);
   if (tokenResult) {
     tokenReads++;
@@ -360,7 +368,22 @@ try {
       await modal
         .getByText("No changes recorded yet.", { exact: true })
         .waitFor();
+      await choose("Review market & risk");
+      await modal.getByLabel("Include " + mint, { exact: true }).check();
+      await choose("Review sources");
+      await modal.getByText("api.dexscreener.com", { exact: true }).waitFor();
+      assert.equal(marketReads, 0);
+      await choose("Enable market checks");
+      await modal.getByText("$450.00", { exact: true }).waitFor();
+      await modal
+        .getByText("Top 10 accounts · 35.00% of supply", { exact: true })
+        .waitFor();
+      assert.ok(await modal.evaluate((e) => e.scrollWidth <= e.clientWidth));
       await choose("Back to watchlist");
+      await choose("View market & risk");
+      await choose("Stop market checks");
+      await choose("Confirm stop");
+      await modal.getByText("View tracked tokens", { exact: true }).waitFor();
       await choose("View tracked activity");
       await modal.getByText("Transfer · Review", { exact: true }).waitFor();
       assert.ok(await modal.evaluate((e) => e.scrollWidth <= e.clientWidth));
@@ -383,9 +406,10 @@ try {
       await modal.getByText(/No accounts connected/).waitFor();
     }
   }
-  assert.equal(batches, 3);
+  assert.equal(batches, 4);
   assert.equal(historyReads, 2);
-  assert.equal(tokenReads, 7);
+  assert.equal(tokenReads, 9);
+  assert.equal(marketReads, 1);
   console.log(
     "Solana watchlist shared across devices with one confirmation per synthetic RPC read.",
   );

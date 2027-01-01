@@ -200,6 +200,7 @@ export class DesktopSession {
           (this.paused &&
             p.action !== "view" &&
             p.action !== "stop" &&
+            p.action !== "stopMarket" &&
             p.action !== "remove" &&
             p.action !== "example")
         )
@@ -214,6 +215,7 @@ export class DesktopSession {
           const result = await this.pending;
           if (p.action === "start") this.resumeTreasury();
           if (p.action === "stop") this.haltTreasury();
+          if (p.action==="stopMarket")this.check?.controller.abort();
           return result;
         } finally {
           this.active = undefined;

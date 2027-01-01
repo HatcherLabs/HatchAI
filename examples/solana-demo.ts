@@ -25,5 +25,14 @@ console.table(
   ),
 );
 console.log("Treasury · Sample transactions");
+console.log(
+  "Simulated market subtotal · $" +
+    sample.market.subtotal +
+    " · " +
+    sample.market.priced +
+    " of " +
+    sample.market.positions.length +
+    " positions priced",
+);
 for (const row of sample.activity.rows)
   console.log(row.description, "Net", row.net, "SOL");

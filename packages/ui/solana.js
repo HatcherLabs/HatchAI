@@ -1,5 +1,6 @@
 import { treasury } from "./treasury.js";
 import { tokenPages } from "./tokens.js";
+import { marketPages } from "./market.js";
 // Shared by the local desktop app and the server-rendered Android/Windows client.
 export function balances(panel, api, paused, back, notifications) {
   const { draw, click, once, text, node, error, modal } = panel;
@@ -22,7 +23,8 @@ export function balances(panel, api, paused, back, notifications) {
     });
   }
   const load = () => run("view");
-  const tokens = tokenPages(panel, api, load, paused, time);
+  const market = marketPages(panel, api, load, time);
+  const tokens = tokenPages(panel, api, load, paused, time, market);
   function history(data, activity, scheduled) {
     const { address, checked, rows, threshold } = activity;
     const label = data.accounts.find((a) => a.address === address).label;
@@ -258,6 +260,13 @@ export function balances(panel, api, paused, back, notifications) {
         ...(!sample && accounts.length
           ? treasury(panel, data, run, load, paused, notifications)
           : []),
+        sample &&
+          data.market &&
+          link("Sample market & risk", () => market.show(data, data.market)),
+        data.monitor?.market &&
+          link("View market & risk", () =>
+            market.show(data, data.monitor.market, true),
+          ),
         data.monitor?.tokens &&
           link("View tracked tokens", () =>
             tokens.show(data, data.monitor.tokens),
@@ -382,6 +391,10 @@ export function balances(panel, api, paused, back, notifications) {
           "The public RPC provider sees your host’s IP and can associate these addresses. We exclude labels and prior readings.",
         ),
         ...data.accounts.map((a) => node("p", "sw-address", a.address)),
+        data.monitor?.market &&
+          text(
+            "Also update market data. Approved mint addresses are sent to DEX Screener.",
+          ),
         data.monitor?.tokens &&
           text(
             "Also refresh SPL Token and Token-2022 holdings for the tracked owner. Flagged changes can send token account addresses and signatures to the provider.",

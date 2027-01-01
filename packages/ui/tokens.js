@@ -1,5 +1,5 @@
 // Shared by the Windows app and the linked Personal Server clients.
-export function tokenPages(panel, api, load, paused, time) {
+export function tokenPages(panel, api, load, paused, time, market) {
   const { node, draw, click, text, once, error } = panel;
   const link = (name, fn) => click(name, fn, "aw-link");
   const key = (value) => node("div", "sw-address", value);
@@ -228,6 +228,9 @@ export function tokenPages(panel, api, load, paused, time) {
       [
         caption(name + " · " + data.provider),
         key(p.owner),
+        !data.sample &&
+          !paused &&
+          link("Review market & risk", () => market.choose(data, p, reopen)),
         p.percent &&
           text(
             "Flag changes of " +

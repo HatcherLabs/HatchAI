@@ -178,6 +178,13 @@ async function run() {
     await pick("Open SOL watchlist");
     await pick("Try offline example");
     await aw.getByText("44.25 SOL", { exact: true }).waitFor();
+    await pick("Sample market & risk");
+    await aw.getByText("$4673.50", { exact: true }).waitFor();
+    await aw
+      .getByText("Top 10 accounts · 42.50% of supply", { exact: true })
+      .waitFor();
+    await pick("Back to watchlist");
+    await pick("Try offline example");
     await pick("Sample tokens");
     await aw.getByText("124.25 tokens", { exact: true }).waitFor();
     await aw.getByText("80.5 tokens", { exact: true }).waitFor();

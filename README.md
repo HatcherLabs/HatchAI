@@ -12,6 +12,8 @@ Check how much native SOL is left in your treasury, rewards and operating accoun
 
 [Track SPL Token and Token-2022 holdings](docs/agents.md#solana-token-intelligence) by owner and mint. Inspect individual token accounts and direct transfers, or choose a percentage change that deserves an alert. Token reads are off by default.
 
+[Estimate selected holdings in USD](docs/agents.md#solana-market-and-risk-intelligence) and see which positions lack a usable price. Review pool liquidity, mint and freeze authorities, and the share held by the largest token accounts. Market checks require separate approval. Try **Sample market & risk** in the offline example.
+
 Run `npm run demo:solana` offline with Node.js 24.12+ to compare simulated readings, token holdings and transfers without an account, model or RPC connection.
 
 ## What can your agent see?

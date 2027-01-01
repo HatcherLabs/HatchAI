@@ -5,6 +5,12 @@ import {
   reviewTransfers,
   sampleTokens,
 } from "./tokens.ts";
+import {
+  beginMarket,
+  marketView,
+  updateMarket,
+  sampleMarket,
+} from "./market.ts";
 import { activityView, scan, type Activity } from "./activity.ts";
 import { sol } from "./amount.ts";
 import {
@@ -13,6 +19,7 @@ import {
   summary,
   plan,
   record,
+  saveMonitor,
   clearMonitor,
 } from "./monitor.ts";
 import type { DatabaseSync } from "node:sqlite";
@@ -119,6 +126,7 @@ export function example(now = Date.now()) {
   return {
     ...view(w, now, true),
     tokens: sampleTokens(w.accounts[0].address, now),
+    market: sampleMarket(w.accounts[0].address, now),
     activity: activityView({
       address: w.accounts[0].address,
       threshold: "1000000000",
@@ -166,6 +174,7 @@ export async function watch(
   ReturnType<typeof view> & {
     monitor?: ReturnType<typeof summary>;
     tokens?: ReturnType<typeof portfolioView>;
+    market?: ReturnType<typeof marketView>;
     transfers?: Awaited<ReturnType<typeof reviewTransfers>>;
     activity?: ReturnType<typeof activityView>;
   }
@@ -201,6 +210,7 @@ export async function watch(
   if (
     p.action === "activity" ||
     p.action === "tokens" ||
+    p.action === "market" ||
     p.action === "transfers"
   ) {
     exact(
@@ -208,6 +218,7 @@ export async function watch(
       "revision",
       "provider",
       ...(p.action === "transfers" ? ["mint", "program", "account"] : []),
+      ...(p.action === "market" ? ["source", "mints", "percent"] : []),
     );
     if (p.revision !== w.revision || p.provider !== provider)
       throw Error("Review activity again");
@@ -217,7 +228,11 @@ export async function watch(
     )
       throw Error("Review activity again");
     let output;
-    if (p.action === "transfers") {
+    if (p.action === "market") {
+      output = {
+        market: marketView(await beginMarket(p.address, p, signal, clock)),
+      };
+    } else if (p.action === "transfers") {
       output = { transfers: await reviewTransfers(p.address, p, signal) };
     } else if (p.action === "tokens") {
       const a = portfolio(
@@ -243,10 +258,43 @@ export async function watch(
     exact("id");
     if (!schedule || schedule.id !== p.id) throw Error("Schedule changed");
     schedule = undefined;
+  } else if (p.action === "startMarket") {
+    exact(
+      "revision",
+      "address",
+      "id",
+      "provider",
+      "mints",
+      "source",
+      "percent",
+    );
+    if (
+      !schedule?.tokens ||
+      schedule.market ||
+      schedule.id !== p.id ||
+      p.provider !== provider ||
+      p.revision !== w.revision ||
+      schedule.tokens.owner !== p.address ||
+      !w.accounts.some((a) => a.address === p.address)
+    )
+      throw Error("Review token monitoring again");
+    schedule.market = await beginMarket(
+      schedule.tokens.owner,
+      p,
+      signal,
+      clock,
+    );
+  } else if (p.action === "stopMarket") {
+    exact("id");
+    if (!schedule?.market || schedule.market.id !== p.id)
+      throw Error("Market settings changed");
+    delete schedule.market;
   } else if (schedule && p.action !== "refresh")
     throw Error("Stop monitoring first");
   else if (p.revision !== w.revision) throw Error("Reopen the watchlist");
   switch (p.action) {
+    case "startMarket":
+    case "stopMarket":
     case "stop":
       break;
     case "add": {
@@ -321,6 +369,18 @@ export async function watch(
         schedule?.activity && scan(schedule.activity, signal, clock),
         schedule?.tokens && readPortfolio(schedule.tokens, signal, clock),
       ]);
+      if (schedule?.market && schedule.tokens) {
+        const owner = w.accounts.find(
+          (a) => a.address === schedule?.market?.owner,
+        );
+        await updateMarket(
+          schedule.market,
+          schedule.tokens,
+          owner?.status === "checked" ? owner.latest?.amount : undefined,
+          signal,
+          clock,
+        );
+      }
       break;
     }
     default:
@@ -337,7 +397,9 @@ export async function watch(
       )
       .run(next, JSON.stringify(data), revision);
     if (!result.changes) throw Error("Watchlist changed");
-    if (schedule) record(db, schedule, w);
+    if (schedule && (p.action === "startMarket" || p.action === "stopMarket"))
+      saveMonitor(db, schedule);
+    else if (schedule) record(db, schedule, w);
     else if (p.action === "stop") clearMonitor(db);
     db.exec("COMMIT");
   } catch (e) {

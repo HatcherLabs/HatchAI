@@ -60,7 +60,19 @@ For ongoing checks, select one owner in **Set up monitoring → Track token port
 * For up to two flagged mints per check, the host examines one changed token account per mint for direct transfers in the interval. These examples may only explain part of a change. Movements that cancel out between checks can be missed.
 * Subscribed Android devices can claim each retained alert once within 24 hours, subject to quiet hours. Stop monitoring to clear token tracking and history. Managed restores require fresh consent.
 
-Run `node --test test/solana.test.ts test/treasury.test.ts test/activity.test.ts test/tokens.test.ts` for offline fixtures. Run `node test/agent-smoke.mjs` with the desktop dependencies and Chromium for the two-device test.
+#### Solana market and risk intelligence
+
+Open **Try offline example → Sample market & risk** for simulated data. For a saved wallet, open a one-time token reading or **View tracked tokens → Review market & risk**. Native SOL is included. Select up to five positive token holdings, then **Review sources**. The host checks ownership again before requesting prices. New mints require a new selection.
+
+* **Check market once** keeps the result in this view. The Solana RPC provider sees the wallet and mint queries. [DEX Screener](https://docs.dexscreener.com/api/reference) sees the host IP and the selected public mint addresses together with wrapped SOL. HatchAI sends it no wallet field, quantities or labels. Both services may be able to associate requests. No signing or model calls are involved.
+* **Enable market checks** requires ongoing token tracking. Linked devices share the latest reading and up to 20 changes. Checks run on refresh and roughly every five minutes. The first valid reading for each metric sets a silent baseline. Missing metrics keep their last valid comparison point. **Stop market checks** clears the market history and leaves token monitoring running.
+* A whole percentage from 1 to 100 sets the threshold for price moves in either direction and liquidity drops in the same pool. A change of reference pool triggers its own alert. Changes to [mint or freeze authority](https://solana.com/developers/docs/tokens/basics/set-authority) and increases of at least five percentage points in the top ten token accounts’ share also trigger alerts. Android subscribers receive a count subject to quiet hours and the 24-hour delivery window.
+
+**Reading the estimate.** HatchAI uses the highest reported USD liquidity among returned Solana pools with the selected mint as base and USDC or wrapped SOL as quote. Wrapped SOL supplies the reference price for native SOL. The subtotal includes frozen holdings with usable prices. Missing prices and unsupported interest-bearing or scaled amounts are excluded. Check the coverage count. Quotes can be stale or manipulated and do not predict sale proceeds.
+
+**Reading the indicators.** The host compares the [largest token accounts](https://solana.com/developers/docs/rpc/http/gettokenlargestaccounts) with mint supply at finalized slots up to 32 slots apart. Accounts can belong to pools or custodians, and several may share an owner. These signals cover only some token permissions and cannot establish that a token is safe.
+
+Run `node --test test/solana.test.ts test/treasury.test.ts test/activity.test.ts test/tokens.test.ts test/market.test.ts` for offline fixtures. Run `node test/agent-smoke.mjs` with the desktop dependencies and Chromium for the two-device test.
 
 ### Personal Assistant pack
 

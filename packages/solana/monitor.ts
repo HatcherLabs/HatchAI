@@ -4,6 +4,7 @@ import {
   tokenAlerts,
   type Portfolio,
 } from "./tokens.ts";
+import { marketAlerts, marketView, type Market } from "./market.ts";
 import {
   track,
   activityAlerts,
@@ -35,6 +36,7 @@ type Monitor = {
   last?: number;
   activity?: Activity;
   tokens?: Portfolio;
+  market?: Market;
   report?: { day: string; at: number; slot?: number; rows: ReportRow[] };
 };
 function time(v: unknown) {
@@ -98,6 +100,7 @@ export function matches(m: Monitor, w: Watch) {
   return (
     m.provider === provider &&
     (!m.tokens || m.addresses.includes(m.tokens.owner)) &&
+    (!m.market || m.market.owner === m.tokens?.owner) &&
     (!m.activity || m.addresses.includes(m.activity.address)) &&
     JSON.stringify(m.addresses) ===
       JSON.stringify(w.accounts.map((a) => a.address))
@@ -139,6 +142,9 @@ export function record(db: DatabaseSync, m: Monitor, w: Watch) {
   db.exec(
     "CREATE TABLE IF NOT EXISTS solana_monitor(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS solana_subscriptions(device TEXT PRIMARY KEY,seen TEXT NOT NULL)",
   );
+  saveMonitor(db, m);
+}
+export function saveMonitor(db: DatabaseSync, m: Monitor) {
   db.prepare("INSERT OR REPLACE INTO solana_monitor VALUES(1,?)").run(
     JSON.stringify(m),
   );
@@ -150,6 +156,7 @@ export function summary(m: Monitor | undefined, w: Watch, now: number) {
     id: m.id,
     activity: m.activity && activityView(m.activity),
     tokens: m.tokens && portfolioView(m.tokens),
+    market: m.market && marketView(m.market),
     minimums: m.minimums.map((v) => (v === null ? "" : sol(BigInt(v)))),
     reportAt: m.reportAt,
     quietFrom: m.quietFrom,
@@ -212,6 +219,7 @@ export function claim(db: DatabaseSync, device: string, now: number) {
   const activity = [
     ...activityAlerts(m.activity, now),
     ...tokenAlerts(m.tokens, now),
+    ...marketAlerts(m.market, now),
   ];
   pending.push(...activity.filter((id) => !seen.includes(id)));
   const report = m.report?.day;
