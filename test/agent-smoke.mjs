@@ -8,6 +8,7 @@ import { mobile } from "../packages/mobile/index.ts";
 import { AgentDirectory } from "../packages/agents/directory.ts";
 import { Registry } from "../packages/server/access.ts";
 import { fixture, providers } from "./agent-fixture.ts";
+import { simulatedTokens } from "./token-fixture.ts";
 import { wallet, entry, packet, transfer } from "./activity-fixture.ts";
 
 const req = createRequire(new URL("../desktop/package.json", import.meta.url));
@@ -51,10 +52,16 @@ const reads = [];
 const google = providers(now, reads);
 let batches = 0;
 let historyReads = 0;
+let tokenReads = 0;
 globalThis.fetch = async (input, options) => {
   if (String(input) !== "https://api.mainnet.solana.com/")
     return google(input, options);
-  const { method } = JSON.parse(options.body);
+  const { method, params } = JSON.parse(options.body);
+  const tokenResult = simulatedTokens(method, params, true);
+  if (tokenResult) {
+    tokenReads++;
+    return Response.json(tokenResult);
+  }
   if (method === "getSignaturesForAddress") {
     historyReads++;
     return Response.json(packet([entry(1)]));
@@ -309,6 +316,22 @@ try {
       .waitFor();
     if (page === phone) {
       await modal.getByText(/\+1 SOL since/).waitFor();
+      await choose("Review tokens");
+      assert.equal(tokenReads, 0);
+      await choose("Check tokens once");
+      await modal.getByText("100 tokens", { exact: true }).waitFor();
+      await modal.getByText("80.5 tokens", { exact: true }).waitFor();
+      assert.equal(tokenReads, 2);
+      assert.ok(await modal.evaluate((e) => e.scrollWidth <= e.clientWidth));
+      await modal
+        .getByText("Review transfers", { exact: true })
+        .first()
+        .click();
+      assert.equal(tokenReads, 2);
+      await choose("Inspect transfers once");
+      await modal.getByText("25 tokens", { exact: true }).waitFor();
+      await choose("Back to portfolio");
+      await choose("Back to watchlist");
       await choose("Review activity");
       assert.equal(historyReads, 0);
       await choose("Check activity once");
@@ -318,10 +341,14 @@ try {
       assert.ok(await modal.evaluate((e) => e.scrollWidth <= e.clientWidth));
       await choose("Set up monitoring");
       await modal.getByLabel("Track transactions").selectOption(wallet);
+      await modal.getByLabel("Track token portfolio").selectOption(wallet);
+      await modal.getByLabel("Flag token changes from · %").fill("20");
       await modal.getByLabel("Flag movements from · SOL").fill("2");
       await modal.getByLabel("Operations · Minimum SOL").fill("3");
       await modal.getByLabel("Daily report · UTC").fill("00:00");
       await choose("Review schedule");
+      await modal.getByText("Track tokens · 20%", { exact: true }).waitFor();
+      assert.equal(tokenReads, 5);
       await modal
         .getByText("Track activity · 2 SOL", { exact: true })
         .waitFor();
@@ -329,6 +356,11 @@ try {
       assert.equal(batches, 2);
       await choose("Start monitoring");
       await modal.getByText("Below minimum · 3 SOL", { exact: true }).waitFor();
+      await choose("View tracked tokens");
+      await modal
+        .getByText("No changes recorded yet.", { exact: true })
+        .waitFor();
+      await choose("Back to watchlist");
       await choose("View tracked activity");
       await modal.getByText("Transfer · Review", { exact: true }).waitFor();
       assert.ok(await modal.evaluate((e) => e.scrollWidth <= e.clientWidth));
@@ -353,6 +385,7 @@ try {
   }
   assert.equal(batches, 3);
   assert.equal(historyReads, 2);
+  assert.equal(tokenReads, 7);
   console.log(
     "Solana watchlist shared across devices with one confirmation per synthetic RPC read.",
   );

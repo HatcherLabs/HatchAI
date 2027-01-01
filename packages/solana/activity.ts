@@ -41,7 +41,7 @@ export function track(
 }
 // Keep the exact integer literal before JSON number rounding. Never retain
 // logs, arbitrary instruction payloads or provider-supplied descriptions.
-function result(raw: string) {
+export function result(raw: string) {
   const packet = JSON.parse(raw, (_key, v, ctx?: { source?: string }) => {
     if (typeof v !== "number") return v;
     if (!ctx?.source || !/^\d{1,20}$/.test(ctx.source)) return undefined; // Ignore unrelated floats such as token UI amounts.
@@ -62,7 +62,7 @@ function failed(error: unknown) {
     throw Error("Missing status");
   return true;
 }
-function entries(raw: string): Entry[] {
+export function entries(raw: string): Entry[] {
   const list = result(raw);
   if (!Array.isArray(list) || list.length > windowSize + 1)
     throw Error("Invalid history");

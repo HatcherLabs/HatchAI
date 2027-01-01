@@ -13,6 +13,17 @@ console.table(
 console.log(
   "The rewards account fell by 2 SOL. Check its transfers before attributing the difference.",
 );
+console.log("Treasury · Sample token portfolio");
+console.table(
+  sample.tokens.sections.flatMap(
+    (s) =>
+      s.holdings?.map((h) => ({
+        Program: s.program,
+        Mint: h.mint,
+        Tokens: h.amount,
+      })) ?? [],
+  ),
+);
 console.log("Treasury · Sample transactions");
 for (const row of sample.activity.rows)
   console.log(row.description, "Net", row.net, "SOL");

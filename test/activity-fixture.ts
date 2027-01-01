@@ -44,6 +44,6 @@ export function transfer(slot: number, incoming = true, failed = false) {
     },
   };
 }
-export function packet(result: unknown) {
+export function packet<T>(result: T) {
   return { id: 1, jsonrpc: "2.0", result };
 }

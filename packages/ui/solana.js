@@ -1,4 +1,5 @@
 import { treasury } from "./treasury.js";
+import { tokenPages } from "./tokens.js";
 // Shared by the local desktop app and the server-rendered Android/Windows client.
 export function balances(panel, api, paused, back, notifications) {
   const { draw, click, once, text, node, error, modal } = panel;
@@ -21,6 +22,7 @@ export function balances(panel, api, paused, back, notifications) {
     });
   }
   const load = () => run("view");
+  const tokens = tokenPages(panel, api, load, paused, time);
   function history(data, activity, scheduled) {
     const { address, checked, rows, threshold } = activity;
     const label = data.accounts.find((a) => a.address === address).label;
@@ -185,6 +187,10 @@ export function balances(panel, api, paused, back, notifications) {
       box.append(
         link("Sample activity", () => history(data, data.activity, false)),
       );
+    if (data.sample && data.tokens?.owner === a.address)
+      box.append(link("Sample tokens", () => tokens.show(data, data.tokens)));
+    if (!data.sample && !paused)
+      box.append(link("Review tokens", () => tokens.review(data, a)));
     if (!data.sample && !paused)
       box.append(link("Review activity", () => reviewHistory(data, a)));
     if (!data.sample && !data.monitor) {
@@ -240,7 +246,7 @@ export function balances(panel, api, paused, back, notifications) {
             : data.monitor
               ? null
               : text(
-                  "Native SOL only. Choose a balance check or review recent transactions for one account.",
+                  "Check SOL balances or review tokens and recent transactions for one account.",
                 ),
         !sample &&
           paused &&
@@ -252,6 +258,10 @@ export function balances(panel, api, paused, back, notifications) {
         ...(!sample && accounts.length
           ? treasury(panel, data, run, load, paused, notifications)
           : []),
+        data.monitor?.tokens &&
+          link("View tracked tokens", () =>
+            tokens.show(data, data.monitor.tokens),
+          ),
         data.monitor?.activity &&
           link("View tracked activity", () =>
             history(data, data.monitor.activity, true),
@@ -372,6 +382,10 @@ export function balances(panel, api, paused, back, notifications) {
           "The public RPC provider sees your host’s IP and can associate these addresses. We exclude labels and prior readings.",
         ),
         ...data.accounts.map((a) => node("p", "sw-address", a.address)),
+        data.monitor?.tokens &&
+          text(
+            "Also refresh SPL Token and Token-2022 holdings for the tracked owner. Flagged changes can send token account addresses and signatures to the provider.",
+          ),
         text(
           data.monitor?.activity
             ? "Refresh balances and tracked activity now. The provider also receives transaction signatures for the tracked account."

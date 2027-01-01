@@ -91,7 +91,7 @@ const contributions = {
     ...research(
       "Solana treasury",
       "solana-activity",
-        "Check public SOL balances, inspect transactions or compare notes.",
+        "Review SOL and token portfolios, inspect transactions or compare notes.",
       [
         "Save public transaction records with dates and amounts.",
         "Select the records to compare. Leave out keys and seed phrases.",
@@ -105,7 +105,7 @@ const contributions = {
       ],
     ),
     icon: "crypto.solana",
-    summary: () => "Native SOL · Read-only",
+    summary: () => "SOL and tokens · Read-only",
   },
   developer: research(
     "Test planner",

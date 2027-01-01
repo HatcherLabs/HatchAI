@@ -96,6 +96,28 @@ export async function readBalances(
   );
 }
 export const windowSize = 5;
+export const tokenPrograms = {
+  "SPL Token": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "Token-2022": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+} as const;
+export type Program = keyof typeof tokenPrograms;
+export function tokenAccounts(
+  owner: string,
+  program: Program,
+  signal: AbortSignal,
+) {
+  if (!publicAddress(owner) || !Object.hasOwn(tokenPrograms, program))
+    throw Error("Invalid token request");
+  return request(
+    "getTokenAccountsByOwner",
+    [
+      owner,
+      { programId: tokenPrograms[program] },
+      { commitment: "finalized", encoding: "jsonParsed" },
+    ],
+    signal,
+  );
+}
 export function recent(address: string, signal: AbortSignal) {
   if (!publicAddress(address)) throw Error("Invalid address");
   return request(
@@ -143,7 +165,12 @@ async function request(method: string, params: unknown[], signal: AbortSignal) {
   const decoder = new TextDecoder("utf-8", { fatal: true });
   for await (const chunk of res.body) {
     size += chunk.length;
-    if (size > (method === "getTransaction" ? 262144 : 32768))
+    if (
+      size >
+      (method === "getTransaction" || method === "getTokenAccountsByOwner"
+        ? 262144
+        : 32768)
+    )
       throw Error("Response too large");
     raw += decoder.decode(chunk, { stream: true });
   }

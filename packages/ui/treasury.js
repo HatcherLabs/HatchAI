@@ -36,6 +36,18 @@ export function treasury(panel, data, run, load, paused, notifications) {
         new Option(a.label + " · " + a.address.slice(-6), a.address),
       );
     activity.append(selection);
+    const tokenLabel = node("label", "aw-label", "Track token portfolio");
+    const owner = selection.cloneNode(true);
+    owner.options[0].text = "Off · no token reads";
+    tokenLabel.append(owner);
+    const percentage = field("Flag token changes from · %", "10", "text");
+    const percent = inputs.pop();
+    percent.placeholder = "1 to 100";
+    percent.inputMode = "numeric";
+    percentage.hidden = true;
+    owner.onchange = () => {
+      percentage.hidden = !owner.value;
+    };
     const threshold = field("Flag movements from · SOL", "1", "text");
     const floor = inputs.pop();
     floor.placeholder = "Required for activity";
@@ -52,6 +64,8 @@ export function treasury(panel, data, run, load, paused, notifications) {
             "Check every 5 minutes while the host runs. Leave a minimum blank for reporting only.",
           ),
           ...fields,
+          tokenLabel,
+          percentage,
           activity,
           threshold,
           ...times,
@@ -69,6 +83,13 @@ export function treasury(panel, data, run, load, paused, notifications) {
       const activityAddress = selection.value;
       const activityThreshold = floor.value.trim();
       const tracked = accounts.find((a) => a.address === activityAddress);
+      const tokenOwner = owner.value,
+        tokenPercent = Number(percent.value);
+      if (tokenOwner && !/^([1-9]\d?|100)$/.test(percent.value.trim())) {
+        error.textContent = "Enter a whole percentage from 1 to 100.";
+        percent.focus();
+        return;
+      }
       if (tracked && !activityThreshold) {
         error.textContent = "Enter a positive activity threshold.";
         floor.focus();
@@ -103,6 +124,12 @@ export function treasury(panel, data, run, load, paused, notifications) {
           text(
             "The host will send these public addresses together now and every 5 minutes until stopped, including after restarts. The provider can associate them with the host IP. No labels, signing or model calls.",
           ),
+          tokenOwner &&
+            text(
+              "Also request finalized SPL Token and Token-2022 accounts. Flag changes from a positive balance of " +
+                tokenPercent +
+                "% or more and mints no longer listed. Save the portfolio and up to 20 changes. Check up to three recent transactions for each of two flagged token accounts. The provider sees those accounts and signatures. The first reading is silent.",
+            ),
           tracked &&
             text(
               "Also request finalized signatures and up to five transactions per check for " +
@@ -122,6 +149,10 @@ export function treasury(panel, data, run, load, paused, notifications) {
                   : "Balance report only",
               ),
             );
+            if (a.address === tokenOwner)
+              box.append(
+                node("strong", "", "Track tokens · " + tokenPercent + "%"),
+              );
             if (tracked === a)
               box.append(
                 node(
@@ -154,6 +185,7 @@ export function treasury(panel, data, run, load, paused, notifications) {
               quietFrom,
               quietUntil,
               minimums,
+              ...(tokenOwner ? { tokenOwner, tokenPercent } : {}),
               ...(tracked ? { activityAddress, activityThreshold } : {}),
             }),
           ),
@@ -216,7 +248,7 @@ export function treasury(panel, data, run, load, paused, notifications) {
       load,
       [
         text(
-          "Stop scheduled reads and clear the thresholds, report, tracked activity and treasury notifications for all linked devices? Saved accounts and latest readings stay available.",
+          "Stop scheduled reads and clear thresholds, reports, tracked tokens, activity and treasury notifications for all linked devices? Saved addresses and latest SOL readings stay available.",
         ),
       ],
       [click("Confirm stop", () => run("stop", { id: m.id }))],
@@ -246,6 +278,20 @@ export function treasury(panel, data, run, load, paused, notifications) {
         "small",
         "",
         m.next <= data.now ? "Check due" : "Next check around " + clock(m.next),
+      ),
+    );
+  if (m.tokens)
+    status.append(
+      node(
+        "small",
+        "",
+        m.tokens.sections.some((s) => s.unavailable)
+          ? "Token data incomplete · Check saved results"
+          : "Tracking tokens · " +
+              accounts.find((a) => a.address === m.tokens.owner).label +
+              " · " +
+              m.tokens.percent +
+              "%",
       ),
     );
   if (m.activity)

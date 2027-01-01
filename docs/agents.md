@@ -46,7 +46,21 @@ The host explains native SOL changes locally. A payment of 2 SOL with a 0.000005
 
 The first successful scan is silent. New failures and changes at or above the threshold can trigger a count-only **Android alerts** notification per subscribed device. Quiet hours still apply. Alerts expire after 24 hours or when the result leaves saved history.
 
-Run `node --test test/solana.test.ts test/treasury.test.ts test/activity.test.ts` for offline fixtures. Run `node test/agent-smoke.mjs` with the desktop dependencies and Chromium for the two-device test.
+#### Solana token intelligence
+
+Open **Try offline example → Sample tokens** for simulated holdings. For a saved wallet, choose **Review tokens → Check tokens once**. This temporary view groups balances by owner, token program and mint. It lists each token account and marks frozen accounts. It uses raw quantities and mint decimals, without trusting display names or rounded UI amounts. Frozen balances are included. Display multipliers, accrued interest, confidential amounts and fiat prices are outside this view.
+
+The host calls [getTokenAccountsByOwner](https://solana.com/developers/docs/rpc/http/gettokenaccountsbyowner) separately for SPL Token and Token-2022 at finalized commitment. Each program has its own slot. Requests are limited to 128 returned accounts and 256 KiB per program. An invalid, oversized, older or unavailable response leaves that program's last good snapshot marked unavailable. An empty successful response means no accounts were returned.
+
+Choose **Review transfers → Inspect transfers once** for one token account. The host rechecks ownership, mint and program before requesting recent signatures for that account. It checks up to three successful transactions from the latest six signatures. A direct transfer requires a matching parsed token instruction and matching pre/post token balances for both accounts. The result shows the quantity debited or credited, the peer token account and any difference. It distinguishes moves between accounts of the same owner. Swaps, new or closed accounts, unparsed instructions and complex transactions may be absent.
+
+For ongoing checks, select one owner in **Set up monitoring → Track token portfolio** and choose a whole percentage from 1 to 100. Existing schedules need to be stopped and reviewed again to add token access. The provider can associate the wallet, token accounts and transaction signatures with your host IP. Linked devices share the saved portfolio. No keys, signing or model calls are involved.
+
+* Each program starts with a silent baseline. **View tracked tokens** shows the last readings and up to 20 changes. Checks run with the five-minute schedule and on manual refresh. A first positive balance appears without an alert. A change at or above the threshold from a previous positive balance is flagged. A previously funded mint that disappears is flagged as no longer listed.
+* For up to two flagged mints per check, the host examines one changed token account per mint for direct transfers in the interval. These examples may only explain part of a change. Movements that cancel out between checks can be missed.
+* Subscribed Android devices can claim each retained alert once within 24 hours, subject to quiet hours. Stop monitoring to clear token tracking and history. Managed restores require fresh consent.
+
+Run `node --test test/solana.test.ts test/treasury.test.ts test/activity.test.ts test/tokens.test.ts` for offline fixtures. Run `node test/agent-smoke.mjs` with the desktop dependencies and Chromium for the two-device test.
 
 ### Personal Assistant pack
 

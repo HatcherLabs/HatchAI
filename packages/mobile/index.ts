@@ -66,6 +66,7 @@ function packageVersion() {
 }
 const hostVersion = packageVersion();
 const files = new Map([
+  ["/tokens.js", "text/javascript"],
   ["/treasury.js", "text/javascript"],
   ["/solana.js", "text/javascript"],
   ["/versions.js", "text/javascript"],
@@ -790,6 +791,7 @@ export async function mobile(config: Config) {
       if (req.method === "GET" && files.has(path)) {
         const data = readFileSync(
           [
+            "/tokens.js",
             "/treasury.js",
             "/solana.js",
             "/versions.js",

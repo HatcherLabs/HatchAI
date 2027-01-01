@@ -1,3 +1,10 @@
+import {
+  portfolio,
+  portfolioView,
+  readPortfolio,
+  reviewTransfers,
+  sampleTokens,
+} from "./tokens.ts";
 import { activityView, scan, type Activity } from "./activity.ts";
 import { sol } from "./amount.ts";
 import {
@@ -111,6 +118,7 @@ export function example(now = Date.now()) {
   apply(w, { slot: 200, balances: ["44250000000", "500000000", "0"] }, now);
   return {
     ...view(w, now, true),
+    tokens: sampleTokens(w.accounts[0].address, now),
     activity: activityView({
       address: w.accounts[0].address,
       threshold: "1000000000",
@@ -157,6 +165,8 @@ export async function watch(
 ): Promise<
   ReturnType<typeof view> & {
     monitor?: ReturnType<typeof summary>;
+    tokens?: ReturnType<typeof portfolioView>;
+    transfers?: Awaited<ReturnType<typeof reviewTransfers>>;
     activity?: ReturnType<typeof activityView>;
   }
 > {
@@ -188,8 +198,17 @@ export async function watch(
     exact();
     return resultView();
   }
-  if (p.action === "activity") {
-    exact("address", "revision", "provider");
+  if (
+    p.action === "activity" ||
+    p.action === "tokens" ||
+    p.action === "transfers"
+  ) {
+    exact(
+      "address",
+      "revision",
+      "provider",
+      ...(p.action === "transfers" ? ["mint", "program", "account"] : []),
+    );
     if (p.revision !== w.revision || p.provider !== provider)
       throw Error("Review activity again");
     if (
@@ -197,15 +216,28 @@ export async function watch(
       !w.accounts.some((x) => x.address === p.address)
     )
       throw Error("Review activity again");
-    const a: Activity = { address: p.address, rows: [] };
-    await scan(a, signal, clock);
+    let output;
+    if (p.action === "transfers") {
+      output = { transfers: await reviewTransfers(p.address, p, signal) };
+    } else if (p.action === "tokens") {
+      const a = portfolio(
+        p.address,
+        w.accounts.map((x) => x.address),
+      );
+      await readPortfolio(a, signal, clock);
+      output = { tokens: portfolioView(a) };
+    } else {
+      const a: Activity = { address: p.address, rows: [] };
+      await scan(a, signal, clock);
+      output = { activity: activityView(a) };
+    }
     signal.throwIfAborted();
     if (
       db.prepare("SELECT revision FROM solana_watch WHERE id=1").get()
         ?.revision !== w.revision
     )
       throw Error("Watchlist changed");
-    return { ...resultView(), activity: activityView(a) };
+    return { ...resultView(), ...output };
   }
   if (p.action === "stop") {
     exact("id");
@@ -264,6 +296,8 @@ export async function watch(
               "quietUntil",
               "activityAddress",
               "activityThreshold",
+              "tokenOwner",
+              "tokenPercent",
             ]
           : []),
       );
@@ -283,7 +317,10 @@ export async function watch(
         w.attempt = clock();
         for (const a of w.accounts) a.status = "unavailable";
       }
-      if (schedule?.activity) await scan(schedule.activity, signal, clock);
+      await Promise.all([
+        schedule?.activity && scan(schedule.activity, signal, clock),
+        schedule?.tokens && readPortfolio(schedule.tokens, signal, clock),
+      ]);
       break;
     }
     default:

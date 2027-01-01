@@ -6,8 +6,9 @@
 
 1. **Available in alpha** · [Manual SOL watchlist #35](docs/agents.md#solana-operator). Review up to five addresses, compare finalized balances and distinguish missing or stale data from zero. Run `npm run demo:solana` with synthetic data.
 2. **Available in alpha** · [Proactive treasury monitoring](docs/agents.md#proactive-treasury-monitoring) with optional per-account minimums, a daily report, quiet hours, deduplication and a stop control. Next, pilot with small teams and measure repeat use, missed checks and useful alerts.
-3. **Available in alpha** · [Solana transaction intelligence](docs/agents.md#solana-transaction-intelligence) explains recent finalized native SOL changes and fees, identifies direct transfers and flags failures and large movements. Next, reconcile longer histories against balance snapshots and compare token balances by mint and owner. Keep signing and transaction execution out of this module.
-4. **Hosting pilot** · Evaluate an isolated HatchAI runtime for new Solana agents. Verify resource limits, per-agent storage, permissions, recovery and rollback before offering migration. Existing hosted agents stay on their current runtimes.
+3. **Available in alpha** · [Solana transaction intelligence](docs/agents.md#solana-transaction-intelligence) explains recent finalized native SOL changes and fees, identifies direct transfers and flags failures and large movements.
+4. **Available in alpha** · [Solana token intelligence](docs/agents.md#solana-token-intelligence) groups SPL Token and Token-2022 holdings by owner and mint, checks direct transfers and flags percentage changes. Next, reconcile longer histories against balance snapshots. Keep signing and transaction execution out of this module.
+5. **Hosting pilot** · Evaluate an isolated HatchAI runtime for new Solana agents. Verify resource limits, per-agent storage, permissions, recovery and rollback before offering migration. Existing hosted agents stay on their current runtimes.
 
 ## Modular core
 
