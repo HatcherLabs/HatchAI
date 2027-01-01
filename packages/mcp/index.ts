@@ -321,16 +321,18 @@ export class MCP {
       bound.throwIfAborted();
       if (this.closed || this.journal.paused) throw Error("MCP stopped");
     };
+    let reviewed = false,
+      connected = false;
     const monitor = setInterval(() => {
       try {
         valid();
-        call?.check();
+        // A rejected contract may still be closing its transport. Preserve
+        // that review decision while continuing to honor pause and abort.
+        if (!reviewed) call?.check();
       } catch {
         controller.abort();
       }
     }, 250);
-    let reviewed = false,
-      connected = false;
     try {
       const budget = new ReadBudget(15000);
       const text = await withDeadline(15000, bound, (readSignal) =>

@@ -36,6 +36,7 @@ async function fixture(t: TestContext) {
     version: 1,
     calls: 0,
     cleanup: 0,
+    delayCleanup: false,
     hold: false,
     started: Promise.withResolvers<void>(),
   };
@@ -43,6 +44,8 @@ async function fixture(t: TestContext) {
     assert.equal(req.headers.authorization, "Bearer secret-test");
     if (req.method === "DELETE") {
       s.cleanup++;
+      if (s.delayCleanup)
+        await new Promise((resolve) => setTimeout(resolve, 320));
       res.end();
       return;
     }
@@ -172,7 +175,10 @@ test("contract drift and tool removal permanently retire previous grants, even a
   const before = ref(await mcp.discover("demo"), "lookup");
   const allowed = ref(mcp.permit(before, true), "lookup");
   s.version++;
+  // Exercise a monitor tick during HTTP session cleanup after the schema changed.
+  s.delayCleanup = true;
   await assert.rejects(mcp.call(allowed, { count: 1 }), /review/);
+  s.delayCleanup = false;
   assert.equal(s.calls, 0);
   assert.equal(mcp.view("demo").enabled, 0);
   s.version--;
