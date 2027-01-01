@@ -34,7 +34,19 @@ Readings show the native SOL held at each address including any rent reserve. A 
 4. On Android with a linked Personal Server agent, open **Android alerts** and authorize notifications separately on each device. Android polls for a count on its own schedule, typically every 15 minutes or longer. The lock screen receives no addresses or balances. Quiet hours defer delivery. A low episode begins strictly below the minimum and ends on a successful reading at or above it. Outages do not reset it. A device can claim each active low episode once and the current UTC day's report once. Stale lows, recovered episodes and superseded reports are suppressed. Background notifications are best effort.
 5. The local Windows app must stay open for local checks. A Personal Server continues with clients closed. Checks resume on host restart. Pausing an agent or archiving it suspends checks and delivery. **Stop monitoring** clears the schedule, report, thresholds and treasury subscriptions for the agent, preserving saved accounts and their latest readings. Stop before editing the watchlist. Removing the Solana module clears the list too. Restored backups require fresh consent.
 
-Run `node --test test/solana.test.ts test/treasury.test.ts` for offline fixtures. Run `node test/agent-smoke.mjs` with the desktop dependencies and Chromium for the two-device test.
+#### Solana transaction intelligence
+
+Choose **Try offline example → Sample activity** to inspect a simulated payment and deposit. For a saved address choose **Review activity → Check activity once**. This requests recent finalized transactions for that address only. The one-time result stays out of the journal. Checking balances alone never enables history.
+
+For ongoing checks, use **Set up monitoring → Track transactions**. Optionally select one account per agent and set a positive threshold in SOL. Review the address and threshold before starting. An existing schedule remains balance-only until you stop it and approve a new one. **View tracked activity** reads saved results. Refreshing a tracked schedule also checks activity. Stopping clears tracked history along with the schedule. The host excludes this history from managed backups.
+
+The host requests up to six finalized signatures via [getSignaturesForAddress](https://solana.com/developers/docs/rpc/http/getsignaturesforaddress) and inspects the latest five via [getTransaction](https://solana.com/developers/docs/rpc/http/gettransaction). The sixth signature helps detect gaps. The provider can associate the address, signatures and host IP. The agent stores up to 20 tracked results for linked devices. Busy accounts can have gaps. Missing details are retried while still in the latest five. Check the last successful scan time and each transaction's block time when available.
+
+The host explains native SOL changes locally. A payment of 2 SOL with a 0.000005 SOL fee paid by the sender reduces that sender's balance by 2.000005 SOL. The threshold compares the absolute change excluding fees paid by the tracked address. Only a matching single System transfer names a counterparty. Other changes can involve rent, account closures or multiple instructions. A failed transaction can still cost a fee. The view does not reconstruct all flows, reconcile an entire interval, or cover token holdings.
+
+The first successful scan is silent. New failures and changes at or above the threshold can trigger a count-only **Android alerts** notification per subscribed device. Quiet hours still apply. Alerts expire after 24 hours or when the result leaves saved history.
+
+Run `node --test test/solana.test.ts test/treasury.test.ts test/activity.test.ts` for offline fixtures. Run `node test/agent-smoke.mjs` with the desktop dependencies and Chromium for the two-device test.
 
 ### Personal Assistant pack
 

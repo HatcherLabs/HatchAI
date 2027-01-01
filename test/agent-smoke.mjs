@@ -8,6 +8,7 @@ import { mobile } from "../packages/mobile/index.ts";
 import { AgentDirectory } from "../packages/agents/directory.ts";
 import { Registry } from "../packages/server/access.ts";
 import { fixture, providers } from "./agent-fixture.ts";
+import { wallet, entry, packet, transfer } from "./activity-fixture.ts";
 
 const req = createRequire(new URL("../desktop/package.json", import.meta.url));
 const { chromium, _electron } = req("playwright");
@@ -49,9 +50,18 @@ const original = globalThis.fetch;
 const reads = [];
 const google = providers(now, reads);
 let batches = 0;
+let historyReads = 0;
 globalThis.fetch = async (input, options) => {
   if (String(input) !== "https://api.mainnet.solana.com/")
     return google(input, options);
+  const { method } = JSON.parse(options.body);
+  if (method === "getSignaturesForAddress") {
+    historyReads++;
+    return Response.json(packet([entry(1)]));
+  }
+  if (method === "getTransaction")
+    return Response.json(packet(transfer(1, false)));
+  assert.equal(method, "getMultipleAccounts");
   batches++;
   return Response.json({
     jsonrpc: "2.0",
@@ -299,14 +309,30 @@ try {
       .waitFor();
     if (page === phone) {
       await modal.getByText(/\+1 SOL since/).waitFor();
+      await choose("Review activity");
+      assert.equal(historyReads, 0);
+      await choose("Check activity once");
+      await modal.getByText("-2.000005 SOL net", { exact: true }).waitFor();
+      await modal.getByText(/Sent 2 SOL in a direct transfer/).waitFor();
+      await choose("Back to watchlist");
       assert.ok(await modal.evaluate((e) => e.scrollWidth <= e.clientWidth));
       await choose("Set up monitoring");
+      await modal.getByLabel("Track transactions").selectOption(wallet);
+      await modal.getByLabel("Flag movements from · SOL").fill("2");
       await modal.getByLabel("Operations · Minimum SOL").fill("3");
       await modal.getByLabel("Daily report · UTC").fill("00:00");
       await choose("Review schedule");
+      await modal
+        .getByText("Track activity · 2 SOL", { exact: true })
+        .waitFor();
+      assert.equal(historyReads, 1);
       assert.equal(batches, 2);
       await choose("Start monitoring");
       await modal.getByText("Below minimum · 3 SOL", { exact: true }).waitFor();
+      await choose("View tracked activity");
+      await modal.getByText("Transfer · Review", { exact: true }).waitFor();
+      assert.ok(await modal.evaluate((e) => e.scrollWidth <= e.clientWidth));
+      await choose("Back to watchlist");
       await choose("Daily treasury report");
       await modal.getByText("Below minimum", { exact: true }).waitFor();
       await choose("Back to watchlist");
@@ -326,6 +352,7 @@ try {
     }
   }
   assert.equal(batches, 3);
+  assert.equal(historyReads, 2);
   console.log(
     "Solana watchlist shared across devices with one confirmation per synthetic RPC read.",
   );

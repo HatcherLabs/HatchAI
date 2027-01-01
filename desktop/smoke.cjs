@@ -178,6 +178,9 @@ async function run() {
     await pick("Open SOL watchlist");
     await pick("Try offline example");
     await aw.getByText("44.25 SOL", { exact: true }).waitFor();
+    await pick("Sample activity");
+    await aw.getByText(/Received 5 SOL in a direct transfer/).waitFor();
+    await aw.getByText("-0.75 SOL net", { exact: true }).waitFor();
     await pick("Back to watchlist");
     await pick("Add account");
     await aw.getByLabel("Account label").fill("Rewards");

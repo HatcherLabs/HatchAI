@@ -1,3 +1,9 @@
+import {
+  track,
+  activityAlerts,
+  activityView,
+  type Activity,
+} from "./activity.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { minimum, sol } from "./amount.ts";
@@ -21,6 +27,7 @@ type Monitor = {
   quietUntil: string;
   episodes: (string | null)[];
   last?: number;
+  activity?: Activity;
   report?: { day: string; at: number; slot?: number; rows: ReportRow[] };
 };
 function time(v: unknown) {
@@ -39,6 +46,10 @@ export function plan(p: Record<string, unknown>, addresses: string[]): Monitor {
     throw Error("Review all accounts");
   return {
     id: randomUUID(),
+    activity:
+      p.activityAddress === undefined && p.activityThreshold === undefined
+        ? undefined
+        : track(p.activityAddress, p.activityThreshold, addresses),
     provider,
     addresses,
     minimums: p.minimums.map(minimum),
@@ -73,6 +84,7 @@ export function clearMonitor(db: DatabaseSync) {
 export function matches(m: Monitor, w: Watch) {
   return (
     m.provider === provider &&
+    (!m.activity || m.addresses.includes(m.activity.address)) &&
     JSON.stringify(m.addresses) ===
       JSON.stringify(w.accounts.map((a) => a.address))
   );
@@ -122,6 +134,7 @@ export function summary(m: Monitor | undefined, w: Watch, now: number) {
   const report = m.report;
   return {
     id: m.id,
+    activity: m.activity && activityView(m.activity),
     minimums: m.minimums.map((v) => (v === null ? "" : sol(BigInt(v)))),
     reportAt: m.reportAt,
     quietFrom: m.quietFrom,
@@ -181,6 +194,8 @@ export function claim(db: DatabaseSync, device: string, now: number) {
       now - m.last < interval &&
       !seen.includes(id),
   );
+  const activity = activityAlerts(m.activity, now);
+  pending.push(...activity.filter((id) => !seen.includes(id)));
   const report = m.report?.day;
   if (
     report === new Date(now).toISOString().slice(0, 10) &&
@@ -188,7 +203,9 @@ export function claim(db: DatabaseSync, device: string, now: number) {
   )
     pending.push(report);
   if (pending.length) {
-    const keep = seen.filter((id) => m.episodes.includes(id) || id === report);
+    const keep = seen.filter(
+      (id) => m.episodes.includes(id) || id === report || activity.includes(id),
+    );
     db.prepare("UPDATE solana_subscriptions SET seen=? WHERE device=?").run(
       JSON.stringify([...keep, ...pending]),
       device,

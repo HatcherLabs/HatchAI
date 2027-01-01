@@ -12,7 +12,8 @@ export function balances(panel, api, paused, back, notifications) {
     return once(async () => {
       try {
         const data = await api("solanaWatch", { action, ...args });
-        list(data);
+        if (action === "activity") history(data, data.activity, false);
+        else list(data);
       } catch {
         error.textContent =
           "Could not confirm the change. Check the connection and reopen the watchlist.";
@@ -20,6 +21,106 @@ export function balances(panel, api, paused, back, notifications) {
     });
   }
   const load = () => run("view");
+  function history(data, activity, scheduled) {
+    const { address, checked, rows, threshold } = activity;
+    const label = data.accounts.find((a) => a.address === address).label;
+    const important = rows.filter((r) => r.important).length;
+    draw(
+      "SOL activity",
+      load,
+      [
+        node("strong", "sw-source", label + " · " + data.provider),
+        node("small", "sw-address", address),
+        activity.unavailable &&
+          text(
+            "History unavailable." + (checked ? " Showing saved results." : ""),
+          ),
+        checked !== undefined &&
+          text("Checked " + time(checked) + " · Finalized transactions"),
+        scheduled &&
+          text(
+            "Review movements of " +
+              threshold +
+              " SOL or more before fees, plus failures. " +
+              important +
+              " flagged in saved activity.",
+          ),
+        activity.gap &&
+          text(
+            "Some activity may be missing between checks. Only the latest five transactions are inspected each time.",
+          ),
+        !rows.length &&
+          !activity.unavailable &&
+          text("No recent transactions returned."),
+        ...rows.map((r) => {
+          const card = node("section", "sw-account");
+          const sign =
+            r.net !== undefined && r.net !== "0" && !r.net.startsWith("-")
+              ? "+"
+              : "";
+          card.append(
+            node(
+              "strong",
+              "sw-source",
+              (r.failed
+                ? "Failed"
+                : r.peer
+                  ? "Transfer"
+                  : r.net === undefined
+                    ? "Details unavailable"
+                    : "Balance change") +
+                (scheduled && r.important ? " · Review" : ""),
+            ),
+          );
+          if (r.net !== undefined)
+            card.append(node("div", "sw-balance", sign + r.net + " SOL net"));
+          card.append(node("div", "", r.description));
+          if (r.peer)
+            card.append(
+              node("small", "sw-address", "Counterparty · " + r.peer),
+            );
+          card.append(
+            node(
+              "small",
+              "",
+              (r.at === undefined ? "" : time(r.at) + " · ") + "Slot " + r.slot,
+            ),
+            node("small", "sw-address", r.signature),
+          );
+          return card;
+        }),
+        text(
+          "Native SOL only. Net includes fees paid by this address. Account changes can also reflect rent or program activity. This is a limited history.",
+        ),
+      ],
+      [click("Back to watchlist", load)],
+    );
+  }
+  function reviewHistory(data, a) {
+    draw(
+      "Review activity",
+      load,
+      [
+        node("strong", "sw-source", a.label + " · " + data.provider),
+        node("small", "sw-address", a.address),
+        text(
+          "Request recent finalized signatures for this address and inspect up to five transactions once. The provider can associate the address, signatures and host IP.",
+        ),
+        text(
+          "Results are shown here only. No signing, saved history or model calls.",
+        ),
+      ],
+      [
+        click("Check activity once", () =>
+          run("activity", {
+            provider: data.provider,
+            revision: data.revision,
+            address: a.address,
+          }),
+        ),
+      ],
+    );
+  }
   function card(a, data, index) {
     const box = node("section", "sw-account");
     const amount = a.sol === undefined ? "No reading" : a.sol + " SOL";
@@ -80,6 +181,12 @@ export function balances(panel, api, paused, back, notifications) {
             " SOL",
         ),
       );
+    if (data.sample && data.activity?.address === a.address)
+      box.append(
+        link("Sample activity", () => history(data, data.activity, false)),
+      );
+    if (!data.sample && !paused)
+      box.append(link("Review activity", () => reviewHistory(data, a)));
     if (!data.sample && !data.monitor) {
       const remove = link("Remove", () =>
         draw(
@@ -133,7 +240,7 @@ export function balances(panel, api, paused, back, notifications) {
             : data.monitor
               ? null
               : text(
-                  "Manual snapshots · Native SOL only. Token balances and transaction history are excluded.",
+                  "Native SOL only. Choose a balance check or review recent transactions for one account.",
                 ),
         !sample &&
           paused &&
@@ -145,6 +252,10 @@ export function balances(panel, api, paused, back, notifications) {
         ...(!sample && accounts.length
           ? treasury(panel, data, run, load, paused, notifications)
           : []),
+        data.monitor?.activity &&
+          link("View tracked activity", () =>
+            history(data, data.monitor.activity, true),
+          ),
         ...accounts.map((a, i) => card(a, data, i)),
         !sample &&
           accounts.length > 0 &&
@@ -262,7 +373,9 @@ export function balances(panel, api, paused, back, notifications) {
         ),
         ...data.accounts.map((a) => node("p", "sw-address", a.address)),
         text(
-          "One read of finalized SOL balances. No signing, background checks or model calls.",
+          data.monitor?.activity
+            ? "Refresh balances and tracked activity now. The provider also receives transaction signatures for the tracked account."
+            : "One read of finalized SOL balances. No signing or model calls.",
         ),
       ],
       [

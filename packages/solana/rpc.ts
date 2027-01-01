@@ -1,9 +1,13 @@
-// The only outbound Solana operation. No caller-supplied transport, URL or method.
+// Fixed read-only Solana operations. No caller-supplied transport, URL or method.
 export const provider = "api.mainnet.solana.com";
 export const limit = 5;
 const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-export function publicAddress(value: unknown): value is string {
-  if (typeof value !== "string" || value.length < 32 || value.length > 44)
+function base58(value: unknown, bytes: number): value is string {
+  if (
+    typeof value !== "string" ||
+    value.length < bytes ||
+    value.length > bytes * 1.375
+  )
     return false;
   let n = 0n;
   for (const char of value) {
@@ -12,7 +16,13 @@ export function publicAddress(value: unknown): value is string {
     n = n * 58n + BigInt(digit);
   }
   const zeros = value.match(/^1*/)?.[0].length ?? 0;
-  return zeros + (n === 0n ? 0 : Math.ceil(n.toString(2).length / 8)) === 32;
+  return zeros + (n === 0n ? 0 : Math.ceil(n.toString(2).length / 8)) === bytes;
+}
+export function publicAddress(value: unknown): value is string {
+  return base58(value, 32);
+}
+export function signature(value: unknown): value is string {
+  return base58(value, 64);
 }
 
 export type Reading = { slot: number; balances: (string | null)[] };
@@ -69,6 +79,48 @@ export async function readBalances(
     new Set(addresses).size !== addresses.length
   )
     throw Error("Invalid accounts");
+  return parseReading(
+    await request(
+      "getMultipleAccounts",
+      [
+        addresses,
+        {
+          commitment: "finalized",
+          encoding: "base64",
+          dataSlice: { offset: 0, length: 0 },
+        },
+      ],
+      signal,
+    ),
+    addresses.length,
+  );
+}
+export const windowSize = 5;
+export function recent(address: string, signal: AbortSignal) {
+  if (!publicAddress(address)) throw Error("Invalid address");
+  return request(
+    "getSignaturesForAddress",
+    [address, { commitment: "finalized", limit: windowSize + 1 }],
+    signal,
+  );
+}
+export function details(id: string, signal: AbortSignal) {
+  if (!signature(id)) throw Error("Invalid signature");
+  return request(
+    "getTransaction",
+    [
+      id,
+      {
+        commitment: "finalized",
+        encoding: "jsonParsed",
+        maxSupportedTransactionVersion: 0,
+      },
+    ],
+    signal,
+  );
+}
+async function request(method: string, params: unknown[], signal: AbortSignal) {
+  signal.throwIfAborted();
   const res = await fetch("https://" + provider + "/", {
     method: "POST",
     redirect: "error",
@@ -78,15 +130,8 @@ export async function readBalances(
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
-      method: "getMultipleAccounts",
-      params: [
-        addresses,
-        {
-          commitment: "finalized",
-          encoding: "base64",
-          dataSlice: { offset: 0, length: 0 },
-        },
-      ],
+      method,
+      params,
     }),
   });
   if (!res.ok || !res.body) {
@@ -98,8 +143,9 @@ export async function readBalances(
   const decoder = new TextDecoder("utf-8", { fatal: true });
   for await (const chunk of res.body) {
     size += chunk.length;
-    if (size > 32768) throw Error("Response too large");
+    if (size > (method === "getTransaction" ? 262144 : 32768))
+      throw Error("Response too large");
     raw += decoder.decode(chunk, { stream: true });
   }
-  return parseReading(raw + decoder.decode(), addresses.length);
+  return raw + decoder.decode();
 }

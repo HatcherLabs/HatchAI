@@ -91,7 +91,7 @@ const contributions = {
     ...research(
       "Solana treasury",
       "solana-activity",
-      "Check public SOL balances or compare notes.",
+        "Check public SOL balances, inspect transactions or compare notes.",
       [
         "Save public transaction records with dates and amounts.",
         "Select the records to compare. Leave out keys and seed phrases.",

@@ -232,6 +232,9 @@
   font-weight: 450;
   text-overflow: ellipsis;
 }
+#agentWizard .aw-label[hidden] {
+  display: none;
+}
 #agentWizard .aw-label {
   display: block;
   font-size: 14px;

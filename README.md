@@ -8,7 +8,9 @@
 
 Check how much native SOL is left in your treasury, rewards and operating accounts. Choose a single balance check or approve a five-minute schedule with per-account minimums, a daily report and optional Android alerts. [Try the watchlist](docs/agents.md#solana-operator) on Windows or Android. Scheduled checks are off by default. The agent cannot sign or move funds.
 
-Run `npm run demo:solana` offline with Node.js 24.12+ to compare two simulated readings without an account, model or RPC connection.
+[Inspect recent transactions](docs/agents.md#solana-transaction-intelligence) to see how much SOL moved and who paid the fee. Track one address per schedule to flag large changes and failures. History needs separate approval.
+
+Run `npm run demo:solana` offline with Node.js 24.12+ to compare two simulated readings and inspect sample transfers without an account, model or RPC connection.
 
 ## What can your agent see?
 

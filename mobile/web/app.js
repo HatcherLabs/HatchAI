@@ -164,7 +164,7 @@ async function treasuryAlerts() {
     "Treasury alerts",
     [
       note(
-        "Android periodically checks for new low balances and daily reports. Only a count appears on the lock screen. Open HatchAI for details.",
+        "Android checks for low balances, daily reports and newly flagged transactions when tracking is enabled. Only a count appears on the lock screen. Open HatchAI for details.",
       ),
       notificationButton({ id: "treasury", name: "treasury" }),
     ],

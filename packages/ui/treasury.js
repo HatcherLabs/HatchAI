@@ -28,6 +28,21 @@ export function treasury(panel, data, run, load, paused, notifications) {
       field("Quiet from · UTC", "22:00"),
       field("Quiet until · UTC", "08:00"),
     ];
+    const activity = node("label", "aw-label", "Track transactions");
+    const selection = node("select", "aw-field");
+    selection.append(new Option("Off · balances only", ""));
+    for (const a of accounts)
+      selection.append(
+        new Option(a.label + " · " + a.address.slice(-6), a.address),
+      );
+    activity.append(selection);
+    const threshold = field("Flag movements from · SOL", "1", "text");
+    const floor = inputs.pop();
+    floor.placeholder = "Required for activity";
+    threshold.hidden = true;
+    selection.onchange = () => {
+      threshold.hidden = !selection.value;
+    };
     function edit() {
       draw(
         "Treasury monitoring",
@@ -37,6 +52,8 @@ export function treasury(panel, data, run, load, paused, notifications) {
             "Check every 5 minutes while the host runs. Leave a minimum blank for reporting only.",
           ),
           ...fields,
+          activity,
+          threshold,
           ...times,
           text(
             "Quiet hours delay notifications only. Set both times equal to allow alerts all day.",
@@ -49,7 +66,17 @@ export function treasury(panel, data, run, load, paused, notifications) {
       const values = inputs.map((i) => i.value.trim());
       const [reportAt, quietFrom, quietUntil] = values.slice(fields.length);
       const minimums = values.slice(0, fields.length);
-      const invalid = minimums.findIndex(
+      const activityAddress = selection.value;
+      const activityThreshold = floor.value.trim();
+      const tracked = accounts.find((a) => a.address === activityAddress);
+      if (tracked && !activityThreshold) {
+        error.textContent = "Enter a positive activity threshold.";
+        floor.focus();
+        return;
+      }
+      const invalid = (
+        tracked ? [...minimums, activityThreshold] : minimums
+      ).findIndex(
         (v) =>
           v &&
           (!/^(0|[1-9]\d{0,10})(\.\d{1,9})?$/.test(v) ||
@@ -61,7 +88,7 @@ export function treasury(panel, data, run, load, paused, notifications) {
       if (invalid >= 0) {
         error.textContent =
           "Use a positive SOL amount with up to 9 decimal places, or leave it blank.";
-        inputs[invalid].focus();
+        (invalid === minimums.length ? floor : inputs[invalid]).focus();
         return;
       }
       if (!reportAt || !quietFrom || !quietUntil) {
@@ -76,6 +103,14 @@ export function treasury(panel, data, run, load, paused, notifications) {
           text(
             "The host will send these public addresses together now and every 5 minutes until stopped, including after restarts. The provider can associate them with the host IP. No labels, signing or model calls.",
           ),
+          tracked &&
+            text(
+              "Also request finalized signatures and up to five transactions per check for " +
+                tracked.label +
+                ". Save up to 20 results for linked devices. Flag failures and movements of at least " +
+                activityThreshold +
+                " SOL before fees. The first scan sets a baseline without alerts. Busy accounts can have gaps.",
+            ),
           ...accounts.map((a, i) => {
             const box = node("div", "sw-account");
             box.append(
@@ -84,9 +119,17 @@ export function treasury(panel, data, run, load, paused, notifications) {
               text(
                 minimums[i]
                   ? "Alert below " + minimums[i] + " SOL"
-                  : "Report only",
+                  : "Balance report only",
               ),
             );
+            if (tracked === a)
+              box.append(
+                node(
+                  "strong",
+                  "",
+                  "Track activity · " + activityThreshold + " SOL",
+                ),
+              );
             return box;
           }),
           text(
@@ -111,6 +154,7 @@ export function treasury(panel, data, run, load, paused, notifications) {
               quietFrom,
               quietUntil,
               minimums,
+              ...(tracked ? { activityAddress, activityThreshold } : {}),
             }),
           ),
         ],
@@ -172,7 +216,7 @@ export function treasury(panel, data, run, load, paused, notifications) {
       load,
       [
         text(
-          "Stop scheduled reads and clear the thresholds, report and treasury notifications for all linked devices? Saved accounts and latest readings stay available.",
+          "Stop scheduled reads and clear the thresholds, report, tracked activity and treasury notifications for all linked devices? Saved accounts and latest readings stay available.",
         ),
       ],
       [click("Confirm stop", () => run("stop", { id: m.id }))],
@@ -202,6 +246,17 @@ export function treasury(panel, data, run, load, paused, notifications) {
         "small",
         "",
         m.next <= data.now ? "Check due" : "Next check around " + clock(m.next),
+      ),
+    );
+  if (m.activity)
+    status.append(
+      node(
+        "small",
+        "",
+        m.activity.unavailable
+          ? "Activity unavailable · Check saved results"
+          : "Tracking activity · " +
+              accounts.find((a) => a.address === m.activity.address).label,
       ),
     );
   if (m.report) status.append(link("Daily treasury report", report));

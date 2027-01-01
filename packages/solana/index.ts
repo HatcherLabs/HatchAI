@@ -1,3 +1,4 @@
+import { activityView, scan, type Activity } from "./activity.ts";
 import { sol } from "./amount.ts";
 import {
   interval,
@@ -108,7 +109,43 @@ export function example(now = Date.now()) {
     now - 86400000,
   );
   apply(w, { slot: 200, balances: ["44250000000", "500000000", "0"] }, now);
-  return view(w, now, true);
+  return {
+    ...view(w, now, true),
+    activity: activityView({
+      address: w.accounts[0].address,
+      threshold: "1000000000",
+      checked: now,
+      rows: [
+        {
+          signature: "Sample deposit",
+          slot: 190,
+          sinceStart: false,
+          failed: false,
+          important: true,
+          movement: {
+            flow: "5000000000",
+            net: "5000000000",
+            fee: "5000",
+            payer: false,
+            peer: "Sample sender",
+          },
+        },
+        {
+          signature: "Sample payment",
+          slot: 151,
+          sinceStart: false,
+          failed: false,
+          movement: {
+            flow: "-749995000",
+            net: "-750000000",
+            fee: "5000",
+            payer: true,
+            peer: "Sample recipient",
+          },
+        },
+      ],
+    }),
+  };
 }
 type Fields = Record<string, unknown>;
 // The journal belongs to one named agent. A saved address never grants network access.
@@ -117,7 +154,12 @@ export async function watch(
   p: Fields,
   signal: AbortSignal,
   clock = Date.now,
-) {
+): Promise<
+  ReturnType<typeof view> & {
+    monitor?: ReturnType<typeof summary>;
+    activity?: ReturnType<typeof activityView>;
+  }
+> {
   const exact = (...keys: string[]) => {
     if (Object.keys(p).some((k) => k !== "action" && !keys.includes(k)))
       throw Error("Unexpected field");
@@ -145,6 +187,25 @@ export async function watch(
   if (p.action === "view") {
     exact();
     return resultView();
+  }
+  if (p.action === "activity") {
+    exact("address", "revision", "provider");
+    if (p.revision !== w.revision || p.provider !== provider)
+      throw Error("Review activity again");
+    if (
+      !publicAddress(p.address) ||
+      !w.accounts.some((x) => x.address === p.address)
+    )
+      throw Error("Review activity again");
+    const a: Activity = { address: p.address, rows: [] };
+    await scan(a, signal, clock);
+    signal.throwIfAborted();
+    if (
+      db.prepare("SELECT revision FROM solana_watch WHERE id=1").get()
+        ?.revision !== w.revision
+    )
+      throw Error("Watchlist changed");
+    return { ...resultView(), activity: activityView(a) };
   }
   if (p.action === "stop") {
     exact("id");
@@ -196,7 +257,14 @@ export async function watch(
         "addresses",
         "provider",
         ...(p.action === "start"
-          ? ["minimums", "reportAt", "quietFrom", "quietUntil"]
+          ? [
+              "minimums",
+              "reportAt",
+              "quietFrom",
+              "quietUntil",
+              "activityAddress",
+              "activityThreshold",
+            ]
           : []),
       );
       const addresses = w.accounts.map((a) => a.address);
@@ -215,6 +283,7 @@ export async function watch(
         w.attempt = clock();
         for (const a of w.accounts) a.status = "unavailable";
       }
+      if (schedule?.activity) await scan(schedule.activity, signal, clock);
       break;
     }
     default:
