@@ -66,6 +66,7 @@ function packageVersion() {
 }
 const hostVersion = packageVersion();
 const files = new Map([
+  ["/solana.js", "text/javascript"],
   ["/versions.js", "text/javascript"],
   ["/", "text/html"],
   ["/skill-editor.js", "text/javascript"],
@@ -339,6 +340,26 @@ export async function mobile(config: Config) {
             : { state: "unconfigured" },
           evaluation,
         });
+      }
+      if (op === "solanaWatch") {
+        if (!host.has("solana")) return json(null, 403);
+        if (host.busy || active) return json(null, 409);
+        active = auth;
+        activeScope = scope;
+        const cancel = () => {
+          if (!res.writableEnded) void host.request("stop");
+        };
+        res.on("close", cancel);
+        try {
+          const result = await host.request(op, p);
+          if (!valid(auth, scope)) return json(null, 401);
+          if (!["view", "example"].includes(String(p.action))) polls++;
+          return json(result);
+        } finally {
+          res.off("close", cancel);
+          active = undefined;
+          activeScope = "";
+        }
       }
       if (op === "sync" && personal) return json({ revision: revision() });
 
@@ -738,6 +759,7 @@ export async function mobile(config: Config) {
       if (req.method === "GET" && files.has(path)) {
         const data = readFileSync(
           [
+            "/solana.js",
             "/versions.js",
             "/memory-page.js",
             "/excerpts.js",

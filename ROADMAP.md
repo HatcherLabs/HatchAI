@@ -1,8 +1,17 @@
 # HatchAI roadmap
 
-**Our next milestone is a second assistant you can trust with just your calendar.** Create it on Windows, link it to Android, choose its calendar and recover it on a fresh host. Your other assistant keeps its own inbox, history and permissions.
+**Our first specialist focus is Solana project operations.** A small team should be able to see what changed across its treasury, rewards and operations accounts and what needs attention. HatchAI remains a modular, open-source engine. Existing assistants keep their modules and permissions.
 
-HatchAI is in alpha. The [agent wizard](docs/agents.md) already creates separate agents. [Workspace backups](docs/server.md#back-up-and-restore) cover the default profile and wizard agents. [Agent connections](docs/agents.md#connect-one-agent) let the host offer different accounts to each agent. The issues below track the work that remains. Follow each issue for its current status and linked pull requests.
+## Solana Operator
+
+1. **Available in alpha** · [Manual SOL watchlist #35](docs/agents.md#solana-operator). Review up to five addresses, compare finalized balances and distinguish missing or stale data from zero. Run `npm run demo:solana` with synthetic data.
+2. **Proposed next** · Add an optional minimum SOL level per account and a daily report with explicit scheduling consent, quiet hours, deduplication and a stop control. Pilot with small teams and measure repeat use, missed checks and useful alerts.
+3. **Proposed later** · Compare token balances by mint and owner, reconcile transfers and fees against transaction signatures, and surface unexplained changes for review. Keep signing and transaction execution out of this module.
+4. **Hosting pilot** · Evaluate an isolated HatchAI runtime for new Solana agents. Verify resource limits, per-agent storage, permissions, recovery and rollback before offering migration. Existing hosted agents stay on their current runtimes.
+
+## Modular core
+
+HatchAI is in alpha. The [agent wizard](docs/agents.md) already creates separate agents. [Workspace backups](docs/server.md#back-up-and-restore) cover the default profile and wizard agents. [Agent connections](docs/agents.md#connect-one-agent) let the host offer different accounts to each agent. The [Personal Assistant pack](docs/agents.md#personal-assistant-pack) supports separate Calendar, Mail and Daily briefing modules. The issues below include delivered work and open proposals. Follow each issue for its current status and linked pull requests.
 
 [Good first issues](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Ready to start](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22ready%20to%20start%22) · [Design discussions](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22design%20first%22) · [All open issues](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen)
 
@@ -31,8 +40,6 @@ The first step for each design is a small example and a test. Contributors can w
 
 These are open design questions. Scope and order can change as we test the core.
 
-- [Personal Assistant pack #34](https://github.com/HatcherLabs/HatchAI/issues/34) with independently selectable mail, calendar and briefing modules.
-- [Solana Analyst pack #35](https://github.com/HatcherLabs/HatchAI/issues/35) for opt-in, read-only public data.
 - [Media Creator pack #36](https://github.com/HatcherLabs/HatchAI/issues/36) for reviewed generation from a saved brief.
 - [Model routing #37](https://github.com/HatcherLabs/HatchAI/issues/37) and [an optional hosted provider adapter #41](https://github.com/HatcherLabs/HatchAI/issues/41) with explicit usage limits.
 - [Community module manifests #38](https://github.com/HatcherLabs/HatchAI/issues/38) and [owner-approved sharing between agents #39](https://github.com/HatcherLabs/HatchAI/issues/39).

@@ -66,7 +66,8 @@ export const modules = [
     id: "solana",
     name: "Solana research",
     requires: [],
-    description: "Review Solana holdings and activity from selected notes.",
+    description:
+      "Check native SOL manually and review activity from selected notes.",
     instruction:
       "Help interpret supplied Solana records. Separate token amounts, fees and timestamps. Do not invent live balances or prices, request signing secrets or claim to sign transactions.",
   },
@@ -95,7 +96,11 @@ export const templates = [
     name: "Personal Assistant",
     modules: ["mail", "calendar", "briefing", "tasks"],
   },
-  { id: "crypto.solana", name: "Solana Analyst", modules: ["solana", "tools"] },
+  {
+    id: "crypto.solana",
+    name: "Solana Operator",
+    modules: ["solana", "tools"],
+  },
   { id: "media", name: "Media Creator", modules: ["media"] },
   {
     id: "developer",

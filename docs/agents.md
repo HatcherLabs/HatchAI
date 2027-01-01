@@ -13,6 +13,21 @@ Open **My agents** in the Windows sidebar or the Android menu. Use the default P
 
 The original Personal Assistant keeps its connected accounts, notifications, permissions and history. New agents start empty. Modules do not copy Gmail, Calendar, server tools or account grants. The wizard supports up to 32 agents per home. CLI-created profiles stay outside this menu.
 
+### Solana Operator
+
+Create a **Solana Operator** in **My agents** or enable **Solana research** on a named agent. The existing `crypto.solana` template ID and saved notes still work. Open **Workspace → Solana treasury → Open SOL watchlist** in the local Windows app or on a linked device. The host must include this module. Android loads it from the Personal Server.
+
+1. Choose **Try offline example** for simulated treasury, rewards and operations accounts. The host uses no Solana RPC or model. The same example runs in a checkout with `npm run demo:solana`.
+2. Choose **Add account**, enter a short label and a public mainnet address, then select **Save account**. Use public keys only. Never enter private keys or seed phrases. Saving up to five accounts makes no RPC request.
+3. Choose **Review refresh**. The host sends all listed addresses together to `api.mainnet.solana.com` only when you choose **Refresh once**. The provider can associate the addresses with each other and the host IP. Any linked device with agent access can request a check. A changed list requires a fresh review.
+4. **Remove** deletes that entry and its readings from the active journal. Removing the module clears the list. Older backups can still contain these records. Restoring a journal never starts a network check.
+
+The host uses [getMultipleAccounts](https://solana.com/developers/docs/rpc/http/getmultipleaccounts) with finalized commitment and an empty data slice. The [shared mainnet endpoint](https://solana.com/developers/docs/references/clusters) can rate-limit reads. Labels and previous readings are excluded from requests. Linked devices see the same saved data. The separate activity skill uses only the notes you select. Wallet readings are never added to model context automatically.
+
+Readings show the native SOL held at each address including any rent reserve. A reading does not establish spendable funds, ownership, token balances or the reason for a change. The timestamp is the host observation time. The slot is the RPC context. Changes compare consecutive successful readings to one lamport. After five minutes or a failed check, prior readings are marked stale. Missing accounts and unavailable providers never imply zero. There is no signing, trading, background polling or wallet connection.
+
+Run `node --test test/solana.test.ts` for offline fixtures. Run `node test/agent-smoke.mjs` with the desktop dependencies and Chromium for the two-device test.
+
 ### Personal Assistant pack
 
 In **My agents → Create agent → Personal Assistant**, select the modules you need. For a minimal agenda, keep **Calendar** only. Uncheck Task execution before Native tools. Create another agent with just **Mail** to keep inbox access separate. Configure each account [on the host](#connect-one-agent), confirm the source in **Connections** and link each device separately. Standalone Windows can manage the modules. Account reads require a connected host.
@@ -93,7 +108,7 @@ On a connected Windows or Android client, open **Workspace** from the menu. Stan
 | Module | What you can do |
 | --- | --- |
 | Media planning | Open Storyboard studio, save a creative brief and select it for the storyboard skill |
-| Solana research | Save a public activity record and compare selected records. Keep private keys and recovery phrases out of notes |
+| Solana research | Review the [SOL watchlist](#solana-operator) or compare public records from notes. Keep private keys and recovery phrases out of notes |
 | Development review | Save a test case and use it to prepare a test plan |
 | Mail | Review messages, prioritize them and prepare replies |
 | Calendar | Review upcoming events and reminders and prepare an agenda |

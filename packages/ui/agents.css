@@ -494,3 +494,59 @@ aside nav {
 #start {
   max-width: 90%;
 }
+#agentWizard .sw-source {
+  display: block;
+  font-size: 14px;
+  color: var(--active);
+  overflow-wrap: anywhere;
+}
+#agentWizard .sw-account {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  border: 1px solid var(--line);
+  padding: 15px 16px 8px;
+  border-radius: 17px;
+  background: var(--panel);
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+#agentWizard .sw-account small {
+  color: var(--sub);
+  font-size: 13px;
+}
+#agentWizard .sw-address {
+  font:
+    13px/1.5 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+#agentWizard .sw-balance {
+  font-size: clamp(20px, 5vw, 25px);
+  letter-spacing: -0.03em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#agentWizard .sw-account .sw-change {
+  color: var(--active);
+  font-variant-numeric: tabular-nums;
+}
+#agentWizard .sw-account .sw-status:not(:empty) {
+  font-weight: 600;
+  color: var(--copy);
+  padding-top: 6px;
+}
+#agentWizard .sw-old .sw-balance,
+#agentWizard .sw-old .sw-change {
+  color: var(--sub);
+}
+#agentWizard .sw-account .aw-link {
+  width: auto;
+  justify-self: start;
+  margin: 0;
+  padding: 0 6px;
+}
+#agentWizard[aria-busy="true"] button {
+  opacity: 0.65;
+  cursor: progress;
+}

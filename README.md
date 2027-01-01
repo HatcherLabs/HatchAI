@@ -4,6 +4,12 @@
 
 [Try the alpha](https://github.com/HatcherLabs/HatchAI/issues/8) · [Roadmap](ROADMAP.md) · [Good first issues](https://github.com/HatcherLabs/HatchAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md)
 
+## Solana Operator for project teams
+
+Check how much native SOL is left in your treasury, rewards and operating accounts. Each manual check shows the change since the last successful reading, the time and the finalized slot. [Try the watchlist](docs/agents.md#solana-operator) on Windows or Android. Refreshing requires explicit approval. The agent cannot sign or move funds.
+
+Run `npm run demo:solana` offline with Node.js 24.12+ to compare two simulated readings without an account, model or RPC connection.
+
 ## What can your agent see?
 
 [Try the browser demo](https://hatcher.host/opensource/hatchai) · [Download the source preview](https://github.com/HatcherLabs/HatchAI/releases/tag/v0.1.0-alpha.1) · [Read the example](examples/skills-demo.ts)
@@ -39,7 +45,7 @@ Maintainers and community contributors work from the same [roadmap](ROADMAP.md).
 
 ## Create a specialized agent
 
-On Windows or Android, open **My agents → Create agent**. Pick Personal Assistant, Solana Analyst, Media Creator, Developer or Custom. Choose a name, a configured model and the modules you need. Each agent starts with its own journal, memory and permissions. The [Personal Assistant pack](docs/agents.md#personal-assistant-pack) lets you choose Mail, Calendar and Daily briefing independently.
+On Windows or Android, open **My agents → Create agent**. Pick Personal Assistant, Solana Operator, Media Creator, Developer or Custom. Choose a name, a configured model and the modules you need. Each agent starts with its own journal, memory and permissions. The [Personal Assistant pack](docs/agents.md#personal-assistant-pack) lets you choose Mail, Calendar and Daily briefing independently.
 
 Open [Workspace](docs/agents.md#customize-the-workspace) to customize widgets, change modules or jump into a specialty. Try saving a creative brief in Storyboard studio and selecting it to draft a shot list.
 

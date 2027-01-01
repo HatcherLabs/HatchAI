@@ -1,0 +1,214 @@
+import type { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
+import {
+  limit,
+  provider,
+  publicAddress,
+  readBalances,
+  type Reading,
+} from "./rpc.ts";
+
+type Account = {
+  label: string;
+  address: string;
+  latest?: {
+    amount: string;
+    at: number;
+    slot: number;
+    change?: string;
+    since?: number;
+  };
+  status: "saved" | "checked" | "missing" | "unavailable";
+};
+type Watch = {
+  revision: string;
+  accounts: Account[];
+  slot?: number;
+  attempt?: number;
+};
+const freshness = 5 * 60 * 1000;
+function sol(value: bigint) {
+  const n = value < 0n ? -value : value;
+  const fraction = (n % 1000000000n)
+    .toString()
+    .padStart(9, "0")
+    .replace(/0+$/, "");
+  return (
+    (value < 0n ? "-" : "") +
+    (n / 1000000000n).toString() +
+    (fraction ? "." + fraction : "")
+  );
+}
+function apply(w: Watch, reading: Reading, at: number) {
+  if (w.slot !== undefined && reading.slot < w.slot) throw Error("Older slot");
+  w.accounts = w.accounts.map((account, i) => {
+    const amount = reading.balances[i];
+    if (amount === null) return { ...account, status: "missing" };
+    const before = account.latest;
+    if (before?.slot === reading.slot && before.amount !== amount)
+      throw Error("Conflicting slot");
+    return {
+      ...account,
+      status: "checked",
+      latest: {
+        amount,
+        slot: reading.slot,
+        at,
+        ...(before
+          ? {
+              change: sol(BigInt(amount) - BigInt(before.amount)),
+              since: before.at,
+            }
+          : {}),
+      },
+    };
+  });
+  w.slot = reading.slot;
+  w.attempt = at;
+}
+function view(w: Watch, now: number, sample = false) {
+  return {
+    revision: w.revision,
+    network: "Solana Mainnet",
+    provider: sample ? "Offline example" : provider,
+    limit,
+    sample,
+    attempt: w.attempt,
+    now,
+    accounts: w.accounts.map(({ address, label, status, latest }) => ({
+      address,
+      label,
+      status,
+      ...(latest
+        ? {
+            sol: sol(BigInt(latest.amount)),
+            slot: latest.slot,
+            checked: latest.at,
+            change: latest.change,
+            since: latest.since,
+            expires: latest.at + freshness,
+            stale:
+              status !== "checked" ||
+              latest.at > now ||
+              now - latest.at >= freshness,
+          }
+        : {}),
+    })),
+  };
+}
+export function example(now = Date.now()) {
+  const w: Watch = {
+    revision: "example",
+    accounts: ["Treasury", "Rewards", "Operations"].map((label, i) => ({
+      address: "Sample account " + (i + 1),
+      label,
+      status: "saved",
+    })),
+  };
+  apply(
+    w,
+    { slot: 100, balances: ["40000000000", "2500000000", "0"] },
+    now - 86400000,
+  );
+  apply(w, { slot: 200, balances: ["44250000000", "500000000", "0"] }, now);
+  return view(w, now, true);
+}
+type Fields = Record<string, unknown>;
+// The journal belongs to one named agent. A saved address never grants network access.
+export async function watch(
+  db: DatabaseSync,
+  p: Fields,
+  signal: AbortSignal,
+  clock = Date.now,
+) {
+  const exact = (...keys: string[]) => {
+    if (Object.keys(p).some((k) => k !== "action" && !keys.includes(k)))
+      throw Error("Unexpected field");
+  };
+  if (p.action === "example") {
+    exact();
+    return example(clock());
+  }
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS solana_watch (id INTEGER PRIMARY KEY CHECK(id=1),revision TEXT NOT NULL, data TEXT NOT NULL)",
+  );
+  db.prepare("INSERT OR IGNORE INTO solana_watch VALUES(1,?,?)").run(
+    randomUUID(),
+    JSON.stringify({ accounts: [] }),
+  );
+  const row = db
+    .prepare("SELECT revision,data FROM solana_watch WHERE id=1")
+    .get()!;
+  const w: Watch = { ...JSON.parse(String(row.data)), revision: row.revision };
+  if (p.action === "view") {
+    exact();
+    return view(w, clock());
+  }
+  if (p.revision !== w.revision) throw Error("Reopen the watchlist");
+  switch (p.action) {
+    case "add": {
+      exact("revision", "address", "label");
+      if (
+        !publicAddress(p.address) ||
+        typeof p.label !== "string" ||
+        !p.label.trim() ||
+        p.label.length > 32 ||
+        /[\p{Cc}\p{Cf}]/u.test(p.label)
+      )
+        throw Error("Invalid account");
+      if (
+        w.accounts.length >= limit ||
+        w.accounts.some((a) => a.address === p.address)
+      )
+        throw Error("Check account list");
+      w.accounts.push({
+        address: p.address,
+        label: p.label.trim(),
+        status: "saved",
+      });
+      break;
+    }
+    case "remove": {
+      exact("revision", "address");
+      const i = w.accounts.findIndex((a) => a.address === p.address);
+      if (i < 0) throw Error("Account missing");
+      w.accounts.splice(i, 1);
+      if (!w.accounts.length) {
+        delete w.attempt;
+        delete w.slot;
+      }
+      break;
+    }
+    case "refresh": {
+      exact("revision", "addresses", "provider");
+      const addresses = w.accounts.map((a) => a.address);
+      if (
+        !addresses.length ||
+        p.provider !== provider ||
+        JSON.stringify(p.addresses) !== JSON.stringify(addresses)
+      )
+        throw Error("Confirm this batch first");
+      try {
+        const reading = await readBalances(addresses, signal);
+        apply(w, reading, clock());
+      } catch {
+        signal.throwIfAborted();
+        w.attempt = clock();
+        for (const a of w.accounts) a.status = "unavailable";
+      }
+      break;
+    }
+    default:
+      throw Error("Unknown watch action");
+  }
+  signal.throwIfAborted();
+  const next = randomUUID();
+  const { revision, ...data } = w;
+  const result = db
+    .prepare(
+      "UPDATE solana_watch SET revision=?, data=? WHERE id=1 AND revision=?",
+    )
+    .run(next, JSON.stringify(data), revision);
+  if (!result.changes) throw Error("Watchlist changed");
+  return view({ ...data, revision: next }, clock());
+}

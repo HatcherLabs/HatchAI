@@ -166,6 +166,33 @@ async function run() {
     console.log(
       "Local wizard archived and reopened a media agent and kept drafts separate.",
     );
+    await action("agents");
+    await pick("Create agent");
+    await pick("Solana Operator");
+    await aw.getByLabel("Agent name").fill("Atlas");
+    await pick("Review agent");
+    await pick("Create agent");
+    await w.locator("#start h1").filter({ hasText: "Atlas" }).waitFor();
+    await action("workspace");
+    await pick("Solana treasury");
+    await pick("Open SOL watchlist");
+    await pick("Try offline example");
+    await aw.getByText("44.25 SOL", { exact: true }).waitFor();
+    await pick("Back to watchlist");
+    await pick("Add account");
+    await aw.getByLabel("Account label").fill("Rewards");
+    await aw.getByLabel("Public address").fill("1".repeat(31) + "2");
+    await pick("Save account");
+    await pick("Review refresh");
+    await aw.getByText("Refresh once", { exact: true }).waitFor();
+    await aw.getByLabel("Close", { exact: true }).click();
+    await aw.waitFor({ state: "detached" });
+    await action("agents");
+    await pick("Personal Assistant");
+    await aw.waitFor({ state: "hidden" });
+    console.log(
+      "Local Solana demo, saved account and disclosure before RPC verified.",
+    );
     const tooLong = "123456789 ".repeat(710).trim();
     await send(tooLong);
     await w

@@ -24,7 +24,7 @@ const shapes = {
 };
 const copy = {
   personal: "Choose mail, calendar and daily planning separately.",
-  "crypto.solana": "Review transfers and fees from notes.",
+  "crypto.solana": "Watch public SOL balances and compare activity.",
   media: "Turn a brief into a storyboard.",
   developer: "Plan tests and triage issue reports.",
   custom: "Start with chat, memory and skills.",

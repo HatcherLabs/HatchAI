@@ -1,3 +1,4 @@
+import { balances } from "./solana.js";
 import { openPanel, moduleChoices } from "./agents.js";
 
 // Only reviewed contributions can render a screen or invoke a client action.
@@ -88,13 +89,13 @@ const contributions = {
   ),
   solana: {
     ...research(
-      "Solana activity",
+      "Solana treasury",
       "solana-activity",
-      "Compare transfers and fees from your notes.",
+      "Check public SOL balances or compare notes.",
       [
         "Save public transaction records with dates and amounts.",
         "Select the records to compare. Leave out keys and seed phrases.",
-        "Check the proposed summary against your records. No live wallet access.",
+        "The skill only sees selected notes. Wallet readings stay separate.",
       ],
       [
         "Add public record",
@@ -104,6 +105,7 @@ const contributions = {
       ],
     ),
     icon: "crypto.solana",
+    summary: () => "Native SOL · Read-only",
   },
   developer: research(
     "Test planner",
@@ -316,6 +318,12 @@ export function workspace({ state, api, actions, editable, refresh, screen }) {
       if (confirmed(state).length) controls.push(create);
       else controls.unshift(create);
     }
+    if (w.id === "solana")
+      controls.unshift(
+        click("Open SOL watchlist", () =>
+          balances(panel, api, state.paused, () => open(w)),
+        ),
+      );
     for (const button of controls.slice(1)) button.className = "aw-link";
     draw(
       w.name,
@@ -456,6 +464,8 @@ export function workspace({ state, api, actions, editable, refresh, screen }) {
         return;
       }
       const impact = {
+        solana:
+          "Saved public addresses and balance readings will be removed. Notes are kept.",
         tools:
           "Pending and approved actions will be revoked. Existing chat tool policies will be cleared.",
         tasks: "Unfinished tasks will be paused.",

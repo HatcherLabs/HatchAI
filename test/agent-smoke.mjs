@@ -47,7 +47,21 @@ const inbox = directory.create(
 );
 const original = globalThis.fetch;
 const reads = [];
-globalThis.fetch = providers(now, reads);
+const google = providers(now, reads);
+let batches = 0;
+globalThis.fetch = async (input, options) => {
+  if (String(input) !== "https://api.mainnet.solana.com/")
+    return google(input, options);
+  batches++;
+  return Response.json({
+    jsonrpc: "2.0",
+    id: 1,
+    result: {
+      context: { slot: batches },
+      value: [{ lamports: batches === 1 ? 1500000000 : 2500000000 }],
+    },
+  });
+};
 let app, desktop, browser;
 try {
   app = await mobile({
@@ -244,6 +258,56 @@ try {
   );
   console.log(
     "Windows enabled only Calendar. Revocation cleared the open event on the linked phone.",
+  );
+  const atlas = directory.create(
+    "operator",
+    {
+      name: "Atlas",
+      template: "crypto.solana",
+      modules: ["solana"],
+      model: directory.list("operator", models, true).models[0].key,
+    },
+    models,
+  );
+  for (const page of [pc, phone]) {
+    await page.click("#close");
+    await nav(page, "My agents");
+    const modal = page.locator("#agentWizard");
+    const choose = (label) => modal.getByText(label, { exact: true }).click();
+    await choose("Enter an agent code");
+    await modal
+      .getByLabel("Agent code")
+      .fill(directory.operatorInvite(atlas.id).code);
+    await choose("Link agent");
+    await choose("Atlas");
+    await page.locator(".welcome h1").filter({ hasText: "Atlas" }).waitFor();
+    await nav(page, "Workspace");
+    await choose("Solana treasury");
+    await choose("Open SOL watchlist");
+    if (page === pc) {
+      await choose("Add account");
+      await modal.getByLabel("Account label").fill("Operations");
+      await modal.getByLabel("Public address").fill("1".repeat(31) + "2");
+      await choose("Save account");
+    } else await modal.getByText("1.5 SOL", { exact: true }).waitFor();
+    await choose("Review refresh");
+    await modal.getByText(/api.mainnet.solana.com/).waitFor();
+    assert.equal(batches, page === pc ? 0 : 1);
+    await choose("Refresh once");
+    await modal
+      .getByText(page === pc ? "1.5 SOL" : "2.5 SOL", { exact: true })
+      .waitFor();
+    if (page === phone) {
+      await modal.getByText(/\+1 SOL since/).waitFor();
+      assert.ok(await modal.evaluate((e) => e.scrollWidth <= e.clientWidth));
+      await modal.getByLabel("Remove Operations").click();
+      await modal.getByRole("button", { name: "Remove account" }).click();
+      await modal.getByText(/No accounts connected/).waitFor();
+    }
+  }
+  assert.equal(batches, 2);
+  console.log(
+    "Solana watchlist shared across devices with one confirmation per synthetic RPC read.",
   );
 } finally {
   globalThis.fetch = original;

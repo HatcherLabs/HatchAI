@@ -1,3 +1,4 @@
+import { watch } from "../solana/index.ts";
 export { AgentRuntimes } from "../agents/runtimes.ts";
 import type { Connector } from "../mcp/index.ts";
 import type { Feeds } from "../skills/index.ts";
@@ -28,6 +29,7 @@ export class DesktopSession {
   private app: HatchEngine;
   private active?: AbortController;
   private runningSkill = false;
+  private checkingBalances = false;
   private pending?: Promise<unknown>;
   private feeds: Feeds;
   constructor(path: string, feeds: Feeds = () => [], expected?: string) {
@@ -113,6 +115,28 @@ export class DesktopSession {
     const a = this.app;
     const id = () => text(p.id);
     switch (command) {
+      case "solanaWatch": {
+        if (
+          !this.has("solana") ||
+          this.active ||
+          (this.paused &&
+            p.action !== "view" &&
+            p.action !== "remove" &&
+            p.action !== "example")
+        )
+          throw Error("Solana watch unavailable");
+        const controller = new AbortController();
+        this.active = controller;
+        this.checkingBalances = true;
+        try {
+          this.pending = watch(a.journal.db, p, controller.signal);
+          return await this.pending;
+        } finally {
+          this.active = undefined;
+          this.checkingBalances = false;
+          this.pending = undefined;
+        }
+      }
       case "snapshot":
         return this.snapshot(p);
       case "history": {
@@ -236,7 +260,8 @@ export class DesktopSession {
       case "pause": {
         if (typeof p.paused !== "boolean") throw Error("Invalid state");
         if (p.paused && this.has("mcp")) a.mcp.interrupt();
-        if (p.paused && this.runningSkill) this.active?.abort();
+        if (p.paused && (this.runningSkill || this.checkingBalances))
+          this.active?.abort();
         return a.journal.pause(p.paused);
       }
       case "policy":
