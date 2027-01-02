@@ -1,4 +1,6 @@
-import { previewTransaction } from "./transaction.js";
+import { previewTransaction, readPacket } from "./transaction.js";
+import { compareNet } from "./jupiter.js";
+import { defiPages, sampleSwap } from "./defi.js";
 
 // Synthetic transfer followed by a maximum delegate allowance.
 export const sampleTransaction =
@@ -6,6 +8,7 @@ export const sampleTransaction =
 
 export function previewPage(panel, watchlist, back, simulation) {
   const { draw, click, node, text, error } = panel;
+  const defi = defiPages(panel);
   const key = (value) => node("div", "sw-address", value);
   const title = (s) => node("strong", "sw-source", s);
   const label = (address) =>
@@ -23,6 +26,11 @@ export function previewPage(panel, watchlist, back, simulation) {
       let result;
       try {
         const transaction = sample ? sampleTransaction : input.value;
+        const { lookups } = readPacket(transaction);
+        if (lookups.length) {
+          input.value = "";
+          return resolve(transaction, lookups);
+        }
         result = { ...previewTransaction(transaction), transaction };
       } catch (e) {
         error.textContent = e.message;
@@ -41,11 +49,77 @@ export function previewPage(panel, watchlist, back, simulation) {
         ),
         input,
         text(
-          "Preview stays on this device. A separate simulation can share the unsigned transaction with your host and Solana RPC. No signing or broadcast.",
+          "Local preview. Address lookups and simulation require separate approval. No signing or broadcast.",
         ),
         click("Try sample transaction", () => run(true), "aw-link"),
+        click(
+          "Try sample swap",
+          () =>
+            show(
+              {
+                ...previewTransaction(
+                  sampleSwap.transaction,
+                  sampleSwap.resolved,
+                ),
+                ...sampleSwap,
+              },
+              true,
+            ),
+          "aw-link",
+        ),
+        click("Review Jupiter quote", () => defi.quote(form), "aw-link"),
       ],
       [click("Read instructions", () => run(false))],
+    );
+  }
+  function resolve(transaction, lookups) {
+    draw(
+      "Review address tables",
+      form,
+      [
+        title(
+          "Solana v0 · " +
+            lookups.length +
+            (lookups.length === 1 ? " lookup table" : " lookup tables"),
+        ),
+        text(
+          "Your host receives the table addresses and requested indexes. Only table addresses go to Solana RPC, which sees the host IP. The transaction stays here until you approve simulation.",
+        ),
+        simulation
+          ? title(simulation.provider)
+          : text("Resume the agent to read address tables."),
+        ...lookups.flatMap((t) => [
+          key(t.table),
+          text(
+            "Writable indexes · " +
+              (t.writable.join(", ") || "None") +
+              " · Read-only indexes · " +
+              (t.readonly.join(", ") || "None"),
+          ),
+        ]),
+      ],
+      simulation
+        ? [
+            click("Resolve once", () =>
+              panel.once(async () => {
+                try {
+                  const resolved = await simulation.resolve(lookups);
+                  show(
+                    {
+                      ...previewTransaction(transaction, resolved),
+                      transaction,
+                      resolved,
+                    },
+                    false,
+                  );
+                } catch {
+                  error.textContent =
+                    "Could not verify every address. Check the tables or reopen the watchlist.";
+                }
+              }),
+            ),
+          ]
+        : [],
     );
   }
   function show(preview, sample) {
@@ -97,13 +171,20 @@ export function previewPage(panel, watchlist, back, simulation) {
         text(
           "Requested actions only. Fees, account state, program side effects and final balances are unknown.",
         ),
-        sample
+        preview.resolved &&
+          title(
+            (sample ? "Sample" : "Resolved") +
+              " addresses · Slot " +
+              preview.resolved.slot,
+          ),
+        sample && !preview.resolved
           ? click(
               "Sample simulation",
               () => report(preview, example, reopen, true),
               "aw-link",
             )
-          : simulation &&
+          : !sample &&
+            simulation &&
             click(
               "Review simulation",
               () => review(preview, reopen),
@@ -122,6 +203,15 @@ export function previewPage(panel, watchlist, back, simulation) {
             title(i + 1 + ". " + r.title + (r.kind ? " · " + r.kind : "")),
           );
           if (r.amount) card.append(node("div", "sw-balance", r.amount));
+          if (r.swap)
+            card.append(
+              defi.card(r.swap),
+              click(
+                sample ? "Compare sample quote" : "Compare Jupiter quote",
+                () => defi.quote(reopen, r.swap, sample),
+                "aw-link",
+              ),
+            );
           if (r.warning) card.append(node("strong", "sw-status", r.warning));
           if (r.note) card.append(node("small", "", r.note));
           if (r.unknown)
@@ -155,13 +245,19 @@ export function previewPage(panel, watchlist, back, simulation) {
       [
         title("Solana Mainnet · " + simulation.provider),
         text(
-          "One request sends the full unsigned transaction to your HatchAI host and this public RPC provider. The provider can associate all accounts and instruction data with the host IP and may keep a copy.",
+          "One request sends the full unsigned transaction to your HatchAI host for simulation with this public RPC provider. The provider can associate all accounts and instruction data with the host IP and may keep a copy.",
         ),
+        preview.resolved &&
+          text(
+            "Before simulation the host fetches the tables again. Changed addresses stop the simulation.",
+          ),
         title("Fee payer"),
         key(preview.keys[0].key),
         text(
           preview.instructions.length +
-            " instructions · " +
+            (preview.instructions.length === 1
+              ? " instruction · "
+              : " instructions · ") +
             preview.keys.length +
             " accounts",
         ),
@@ -176,7 +272,10 @@ export function previewPage(panel, watchlist, back, simulation) {
         click("Simulate once", () =>
           panel.once(async () => {
             try {
-              const result = await simulation.run(preview.transaction);
+              const result = await simulation.run(
+                preview.transaction,
+                preview.resolved,
+              );
               report(preview, result, reopen, false);
             } catch {
               error.textContent =
@@ -225,6 +324,8 @@ export function previewPage(panel, watchlist, back, simulation) {
         card.append(key("Mint · " + row.mint), key("Owner · " + row.owner));
       return card;
     };
+    const trade = instructions.length === 1 && instructions[0].swap;
+    const net = !r.failed && trade && compareNet(trade, keys, r.tokens);
     const failedAt = r.instruction;
     const flags = instructions.flatMap((ix, i) =>
       ix.warning || ix.unknown ? ["#" + (i + 1) + " " + ix.title] : [],
@@ -261,6 +362,14 @@ export function previewPage(panel, watchlist, back, simulation) {
             (r.fee === undefined ? "Unavailable" : r.fee + " SOL"),
         ),
         r.compute !== undefined && text("Compute units · " + r.compute),
+        net &&
+          title(
+            "Simulated swap vs quote · " + net.difference + " " + net.direction,
+          ),
+        net?.over &&
+          text(
+            "The account change exceeds the declared slippage tolerance. Review the swap.",
+          ),
         !r.failed && title("SOL changes"),
         !r.failed &&
           text(

@@ -14,6 +14,7 @@ import {
 import { activityView, scan, type Activity } from "./activity.ts";
 import { sol } from "./amount.ts";
 import { simulate } from "./simulation.ts";
+import { resolveTables } from "./tables.ts";
 import {
   interval,
   monitor,
@@ -177,6 +178,7 @@ export async function watch(
     tokens?: ReturnType<typeof portfolioView>;
     market?: ReturnType<typeof marketView>;
     simulation?: Awaited<ReturnType<typeof simulate>>;
+    resolved?: Awaited<ReturnType<typeof resolveTables>>;
     transfers?: Awaited<ReturnType<typeof reviewTransfers>>;
     activity?: ReturnType<typeof activityView>;
   }
@@ -209,18 +211,25 @@ export async function watch(
     exact();
     return resultView();
   }
-  if (p.action === "simulate") {
-    exact("revision", "provider", "transaction");
+  if (p.action === "simulate" || p.action === "resolveTables") {
+    exact(
+      "revision",
+      "provider",
+      ...(p.action === "simulate" ? ["transaction", "resolved"] : ["lookups"]),
+    );
     if (p.revision !== w.revision || p.provider !== provider)
       throw Error("Review simulation again");
-    const simulation = await simulate(p.transaction, signal);
+    const output =
+      p.action === "resolveTables"
+        ? { resolved: await resolveTables(p.lookups, signal) }
+        : { simulation: await simulate(p.transaction, signal, p.resolved) };
     signal.throwIfAborted();
     if (
       db.prepare("SELECT revision FROM solana_watch WHERE id=1").get()
         ?.revision !== w.revision
     )
       throw Error("Watchlist changed");
-    return { ...resultView(), simulation };
+    return { ...resultView(), ...output };
   }
   if (
     p.action === "activity" ||

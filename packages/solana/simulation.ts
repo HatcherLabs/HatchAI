@@ -1,3 +1,4 @@
+import { recheck, sameAddresses } from "./tables.ts";
 import { amount, result } from "./activity.ts";
 import { sol } from "./amount.ts";
 import { publicAddress, simulateOnce, tokenPrograms } from "./rpc.ts";
@@ -109,13 +110,29 @@ function tokenChanges(keys: Keys, pre: unknown, post: unknown) {
   return changes;
 }
 
-export async function simulate(input: unknown, signal: AbortSignal) {
-  const { raw, keys, instructions } = await simulateOnce(input, signal);
+export async function simulate(
+  input: unknown,
+  signal: AbortSignal,
+  reviewed?: unknown,
+) {
+  const resolved = await recheck(input, reviewed, signal);
+  const { raw, keys, instructions } = await simulateOnce(
+    input,
+    signal,
+    resolved,
+  );
   const packet = result(raw);
   const slot = packet.context?.slot,
     v = packet.value;
   if (!Number.isSafeInteger(slot) || slot < 0 || !v || !Object.hasOwn(v, "err"))
     throw Error("Invalid simulation response");
+  if (
+    resolved &&
+    (slot < resolved.slot ||
+      (v.loadedAddresses != null &&
+        !sameAddresses(resolved, v.loadedAddresses)))
+  )
+    throw Error("Lookup result changed");
   const fee = v.fee == null ? undefined : amount(v.fee);
   const base = {
     slot: slot as number,

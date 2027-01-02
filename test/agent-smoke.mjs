@@ -11,6 +11,8 @@ import { fixture, providers } from "./agent-fixture.ts";
 import { simulatedTokens, mint } from "./token-fixture.ts";
 import { marketRpc, pairs } from "./market-fixture.ts";
 import { sampleTransaction } from "../packages/ui/preview.js";
+import { sampleSwap, sampleQuote } from "../packages/ui/defi.js";
+import { tableKey, tableResponse, swapResponse } from "./defi-fixture.ts";
 import { wallet, entry, packet, transfer } from "./activity-fixture.ts";
 
 const req = createRequire(new URL("../desktop/package.json", import.meta.url));
@@ -57,6 +59,8 @@ let historyReads = 0;
 let tokenReads = 0;
 let marketReads = 0;
 let simulations = 0;
+let tableReads = 0,
+  swapReads = 0;
 globalThis.fetch = async (input, options) => {
   if (String(input).startsWith("https://api.dexscreener.com/")) {
     marketReads++;
@@ -65,6 +69,20 @@ globalThis.fetch = async (input, options) => {
   if (String(input) !== "https://api.mainnet.solana.com/")
     return google(input, options);
   const { method, params } = JSON.parse(options.body);
+  if (method === "getMultipleAccounts" && params[0][0] === tableKey) {
+    assert.deepEqual(params[0], [tableKey]);
+    assert.ok(!options.body.includes(sampleSwap.transaction));
+    tableReads++;
+    return Response.json(tableResponse());
+  }
+  if (
+    method === "simulateTransaction" &&
+    params[0] === sampleSwap.transaction
+  ) {
+    assert.equal(params[1].minContextSlot, 123);
+    swapReads++;
+    return Response.json(swapResponse());
+  }
   if (method === "simulateTransaction") {
     simulations++;
     assert.equal(params[0], sampleTransaction);
@@ -332,7 +350,12 @@ try {
     await choose("Solana treasury");
     await choose("Open SOL watchlist");
     const uploads = [];
+    const swaps = [];
     const inspect = (req) => {
+      if ((req.postData() || "").includes(sampleSwap.transaction))
+        swaps.push(req.method());
+      if ((req.postData() || "").includes("priceImpactPct"))
+        swaps.push("quote");
       if ((req.postData() || "").includes(sampleTransaction.slice(95, 140)))
         uploads.push(req.method());
     };
@@ -367,6 +390,33 @@ try {
     await choose("Back to watchlist");
     await choose("Preview transaction");
     assert.equal(await input.inputValue(), "");
+    await input.fill(sampleSwap.transaction);
+    await choose("Read instructions");
+    const previous = page === pc ? 0 : 1;
+    await modal.getByText(tableKey, { exact: true }).waitFor();
+    assert.equal(tableReads, previous * 2);
+    await choose("Resolve once");
+    await modal.getByText("0.1 wSOL → 16 USDC", { exact: true }).waitFor();
+    await choose("Compare Jupiter quote");
+    await modal.getByLabel("Jupiter quote JSON").fill(sampleQuote);
+    await choose("Compare locally");
+    await modal
+      .getByText("Reported price impact · 0.35%", { exact: true })
+      .waitFor();
+    await choose("Back to swap");
+    await choose("Review simulation");
+    assert.deepEqual(swaps, []);
+    assert.equal(tableReads, previous * 2 + 1);
+    await choose("Simulate once");
+    await modal
+      .getByText("Simulated swap vs quote · 0.25% worse", { exact: true })
+      .waitFor();
+    assert.equal(tableReads, previous * 2 + 2);
+    assert.equal(swapReads, previous + 1);
+    assert.deepEqual(swaps, ["POST"]);
+    await choose("Back to preview");
+    await choose("Back to watchlist");
+    await choose("Preview transaction");
     await modal.getByRole("button", { name: "Back", exact: true }).click();
     page.off("request", inspect);
     assert.deepEqual(uploads, ["POST"]);

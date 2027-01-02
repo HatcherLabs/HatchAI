@@ -268,12 +268,22 @@ export function balances(panel, api, paused, back, notifications) {
                 ? undefined
                 : {
                     provider: data.provider,
-                    async run(transaction) {
+                    async resolve(lookups) {
+                      const { resolved } = await api("solanaWatch", {
+                        action: "resolveTables",
+                        revision: data.revision,
+                        provider: data.provider,
+                        lookups,
+                      });
+                      return resolved;
+                    },
+                    async run(transaction, resolved) {
                       const { simulation } = await api("solanaWatch", {
                         action: "simulate",
                         revision: data.revision,
                         provider: data.provider,
                         transaction,
+                        ...(resolved ? { resolved } : {}),
                       });
                       return simulation;
                     },

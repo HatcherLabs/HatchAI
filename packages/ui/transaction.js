@@ -1,11 +1,12 @@
 // Shared by the offline preview and the host's independent input check.
+import { jupiter, swapInstruction } from "./jupiter.js";
 // Input is a serialized transaction with zero-filled signature slots.
 const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const system = "11111111111111111111111111111111";
 const token = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const extended = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 
-function address(bytes) {
+export function address(bytes) {
   let n = 0n,
     zeros = 0,
     out = "";
@@ -27,7 +28,7 @@ function requireValid(condition) {
     );
 }
 
-export function unsignedPacket(input) {
+export function readPacket(input) {
   requireValid(typeof input === "string" && input.length <= 4096);
   const encoded = input.replace(/[ \t\r\n]/g, "");
   requireValid(
@@ -95,12 +96,56 @@ export function unsignedPacket(input) {
     const accounts = Array.from(take(size()));
     return { program: keys[index].key, accounts, data: take(size()) };
   });
-  if (prefix === 128 && size() !== 0)
-    throw Error(
-      "This transaction uses address lookup tables. The full account list cannot be resolved offline.",
-    );
+  const tables = prefix === 128 ? size() : 0;
+  requireValid(tables <= 8);
+  let loaded = 0;
+  const lookups = Array.from({ length: tables }, () => {
+    const table = address(take(32)),
+      writable = Array.from(take(size())),
+      readonly = Array.from(take(size()));
+    const indexes = [...writable, ...readonly];
+    requireValid(indexes.length && new Set(indexes).size === indexes.length);
+    loaded += indexes.length;
+    return { table, writable, readonly };
+  });
+  requireValid(
+    loaded + count <= 256 &&
+      new Set(lookups.map((t) => t.table)).size === tables,
+  );
   requireValid(offset === bytes.length);
-  for (const row of rows) requireValid(row.accounts.every((i) => i < count));
+  for (const row of rows)
+    requireValid(row.accounts.every((i) => i < count + loaded));
+  return { version, keys, rows, base64: padded, lookups };
+}
+
+/** @param {unknown} input
+ * @param {{slot:number,writable:string[],readonly:string[]}} [resolved] */
+export function unsignedPacket(input, resolved) {
+  const { version, keys, rows, base64: padded, lookups } = readPacket(input);
+  if (lookups.length && !resolved)
+    throw Error("Resolve address lookup tables before preview.");
+  if (resolved) {
+    requireValid(
+      lookups.length &&
+        Number.isSafeInteger(resolved.slot) &&
+        resolved.slot > 0,
+    );
+    // v0 groups all loaded writable keys before any read-only keys.
+    for (const group of ["writable", "readonly"]) {
+      const addresses = resolved[group];
+      requireValid(
+        Array.isArray(addresses) &&
+          addresses.length === lookups.reduce((n, t) => n + t[group].length, 0),
+      );
+      for (const key of addresses) {
+        requireValid(
+          typeof key === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(key),
+        );
+        keys.push({ key, signer: false, writable: group === "writable" });
+      }
+    }
+    requireValid(new Set(keys.map((k) => k.key)).size === keys.length);
+  }
   return { version, keys, rows, base64: padded };
 }
 
@@ -138,6 +183,23 @@ function describe({ program, accounts, data }, keys) {
     return instruction("Transfer SOL", ["From", "To"], {
       amount: amount(view.getBigUint64(4, true), 9) + " SOL",
     });
+  }
+  if (program === jupiter) {
+    const swap = swapInstruction(program, data, refs, token, extended);
+    if (!swap)
+      return { ...unknown(), title: "Unsupported Jupiter instruction" };
+    return {
+      title: "Jupiter swap",
+      program,
+      kind: swap.version,
+      swap,
+      fields: [
+        ["Source token account", swap.source],
+        ["Destination token account", swap.destination],
+      ],
+      warning:
+        "Review the route and remaining accounts. Pool effects and the final recipient are unverified.",
+    };
   }
   if (program !== token && program !== extended) return unknown();
   const kind = program === token ? "SPL Token" : "Token-2022";
@@ -225,8 +287,8 @@ function describe({ program, accounts, data }, keys) {
   return unknown();
 }
 
-export function previewTransaction(input) {
-  const { version, keys, rows } = unsignedPacket(input);
+export function previewTransaction(input, resolved) {
+  const { version, keys, rows } = unsignedPacket(input, resolved);
   const instructions = rows.map((row) => describe(row, keys));
   return {
     version,

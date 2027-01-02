@@ -177,8 +177,33 @@ export async function dexPairs(mints: string[], signal: AbortSignal) {
   );
   return responseText(res, 524288);
 }
-export async function simulateOnce(input: unknown, signal: AbortSignal) {
-  const { base64, keys, rows } = unsignedPacket(input);
+export function tableAccounts(
+  addresses: string[],
+  signal: AbortSignal,
+  minContextSlot?: number,
+) {
+  if (
+    !addresses.length ||
+    addresses.length > 8 ||
+    !addresses.every(publicAddress)
+  )
+    throw Error("Invalid lookup tables");
+  return request(
+    "getMultipleAccounts",
+    [
+      addresses,
+      { encoding: "base64", commitment: "finalized", minContextSlot },
+    ],
+    signal,
+    131072,
+  );
+}
+export async function simulateOnce(
+  input: unknown,
+  signal: AbortSignal,
+  resolved?: Parameters<typeof unsignedPacket>[1],
+) {
+  const { base64, keys, rows } = unsignedPacket(input, resolved);
   const raw = await request(
     "simulateTransaction",
     [
@@ -188,6 +213,7 @@ export async function simulateOnce(input: unknown, signal: AbortSignal) {
         commitment: "finalized",
         sigVerify: false,
         replaceRecentBlockhash: true,
+        minContextSlot: resolved?.slot,
         innerInstructions: false,
       },
     ],
@@ -196,7 +222,12 @@ export async function simulateOnce(input: unknown, signal: AbortSignal) {
   signal.throwIfAborted();
   return { raw, keys, instructions: rows.length };
 }
-async function request(method: string, params: unknown[], signal: AbortSignal) {
+async function request(
+  method: string,
+  params: unknown[],
+  signal: AbortSignal,
+  limit = 32768,
+) {
   signal.throwIfAborted();
   const res = await fetch("https://" + provider + "/", {
     method: "POST",
@@ -217,7 +248,7 @@ async function request(method: string, params: unknown[], signal: AbortSignal) {
       method === "getTokenAccountsByOwner" ||
       method === "simulateTransaction"
       ? 262144
-      : 32768,
+      : limit,
   );
 }
 async function responseText(res: Response, max: number) {

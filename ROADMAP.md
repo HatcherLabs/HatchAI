@@ -10,8 +10,9 @@
 4. **Available in alpha** · [Solana token intelligence](docs/agents.md#solana-token-intelligence) groups SPL Token and Token-2022 holdings by owner and mint, checks direct transfers and flags percentage changes. Next, reconcile longer histories against balance snapshots. Keep signing and transaction execution out of this module.
 5. **Available in alpha** · [Solana market and risk intelligence](docs/agents.md#solana-market-and-risk-intelligence) estimates selected holdings in USD and flags price moves, pool changes, falling liquidity, authority changes and rising concentration. Measure quote coverage and false alerts during pilots.
 6. **Available in alpha** · [On-device transaction preview](docs/agents.md#solana-transaction-preview) reads unsigned legacy and v0 transactions with static accounts.
-7. **Available in alpha** · [Transaction simulation](docs/agents.md#solana-transaction-simulation) estimates fees and balance changes with separate approval for each RPC request. Next, resolve address lookup tables with explicit consent and verify every account index before showing effects.
-8. **Hosting pilot** · Evaluate an isolated HatchAI runtime for new Solana agents. Verify resource limits, per-agent storage, permissions, recovery and rollback before offering migration. Existing hosted agents stay on their current runtimes.
+7. **Available in alpha** · [Transaction simulation](docs/agents.md#solana-transaction-simulation) estimates fees and balance changes with separate approval for each simulation.
+8. **Available in alpha** · [Solana DeFi intelligence](docs/agents.md#solana-defi-intelligence) resolves v0 lookup tables with consent and compares supported Jupiter swap instructions, pasted quotes and simulated outcomes. Next, validate route coverage with public fixtures and support more venues.
+9. **Hosting pilot** · Evaluate an isolated HatchAI runtime for new Solana agents. Verify resource limits, per-agent storage, permissions, recovery and rollback before offering migration. Existing hosted agents stay on their current runtimes.
 
 ## Modular core
 
