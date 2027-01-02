@@ -61,7 +61,17 @@ let marketReads = 0;
 let simulations = 0;
 let tableReads = 0,
   swapReads = 0;
+let liveReads = 0, nextQuoteAt = 0;
 globalThis.fetch = async (input, options) => {
+  if (String(input).startsWith("https://api.jup.ag/")) {
+    liveReads++;
+    nextQuoteAt = performance.now() + 2150;
+    return Response.json({
+      ...JSON.parse(sampleQuote),
+      routePlan: [{}], transaction: null, taker: null, feeBps: 0,
+      priceImpactPct: "-0.000125",
+    });
+  }
   if (String(input).startsWith("https://api.dexscreener.com/")) {
     marketReads++;
     return Response.json(pairs());
@@ -349,6 +359,22 @@ try {
     await nav(page, "Workspace");
     await choose("Solana treasury");
     await choose("Open SOL watchlist");
+    const before = page === pc ? 0 : 1;
+    await choose("Live Jupiter quote");
+    await modal.getByLabel("Amount in wSOL").fill("0.0000000001");
+    await choose("Review request");
+    await modal.getByText(/Enter a positive wSOL/).waitFor();
+    await modal.getByLabel("Amount in wSOL").fill("0.1");
+    await choose("Review request");
+    await modal.getByText(/One request shares/).waitFor();
+    // The two clients share a single host and its public quote rate limit.
+    const delay = nextQuoteAt - performance.now();
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    assert.equal(liveReads, before);
+    await choose("Get quote once");
+    await modal.getByText("Reported price impact · -0.0125%").waitFor();
+    assert.equal(liveReads, before + 1);
+    await choose("Back to watchlist");
     const uploads = [];
     const swaps = [];
     const inspect = (req) => {

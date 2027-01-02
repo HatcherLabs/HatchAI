@@ -251,7 +251,7 @@ async function request(
       : limit,
   );
 }
-async function responseText(res: Response, max: number) {
+export async function responseText(res: Response, max: number) {
   if (!res.ok || !res.body) {
     await res.body?.cancel();
     throw Error("RPC unavailable");

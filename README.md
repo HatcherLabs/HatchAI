@@ -12,6 +12,8 @@ Check how much native SOL is left in your treasury, rewards and operating accoun
 
 [Preview an unsigned transaction](docs/agents.md#solana-transaction-preview) on your device before you open a wallet. Try the sample to spot a spending permission alongside a SOL transfer. [Simulate once](docs/agents.md#solana-transaction-simulation) with separate approval to estimate fees and changes to SOL and token balances. Simulation shares the unsigned transaction with the host and Solana RPC. HatchAI never signs or broadcasts it.
 
+For a current wSOL ↔ USDC estimate on Windows or Android, choose **Open SOL watchlist → Live Jupiter quote**. Review the amount and confirm one request. You can [check a price](docs/agents.md#live-jupiter-quotes) without adding a wallet.
+
 [Review a Jupiter swap](docs/agents.md#solana-defi-intelligence) and compare the instruction with a pasted quote. See the route, slippage tolerance, reported price impact and how the simulated amounts compare. Choose **Preview transaction → Try sample swap → Compare sample quote** for an offline example.
 
 [Track SPL Token and Token-2022 holdings](docs/agents.md#solana-token-intelligence) by owner and mint. Inspect individual token accounts and direct transfers, or choose a percentage change that deserves an alert. Token reads are off by default.

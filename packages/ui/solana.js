@@ -1,3 +1,4 @@
+import { defiPages } from "./defi.js";
 import { treasury } from "./treasury.js";
 import { tokenPages } from "./tokens.js";
 import { marketPages } from "./market.js";
@@ -289,6 +290,11 @@ export function balances(panel, api, paused, back, notifications) {
                     },
                   },
             ),
+          ),
+        !sample &&
+          !paused &&
+          link("Live Jupiter quote", () =>
+            defiPages(panel).live(() => list(data), api, data.revision),
           ),
         ...(!sample && accounts.length
           ? treasury(panel, data, run, load, paused, notifications)

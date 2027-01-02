@@ -2,6 +2,30 @@
 // Only parse known route-plan variants. A guessed tail offset could turn
 // arbitrary data into an apparently valid amount or slippage limit.
 export const jupiter = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+export const quoteProvider = "api.jup.ag";
+export const wrapped = "So11111111111111111111111111111111111111112";
+export const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+
+// The only network inputs are a selected pair and a positive decimal amount.
+export function quoteInput(asset, amount) {
+  ensure(asset === "wSOL" || asset === "USDC");
+  const sol = asset === "wSOL",
+    places = sol ? 9 : 6;
+  ensure(
+    typeof amount === "string" &&
+      /^(0|[1-9]\d{0,13})(\.\d{1,9})?$/.test(amount),
+  );
+  const [whole, fraction = ""] = amount.split(".");
+  ensure(fraction.length <= places);
+  const raw = BigInt(whole + fraction.padEnd(places, "0"));
+  ensure(raw > 0n && raw <= 18446744073709551615n);
+  return {
+    inputMint: sol ? wrapped : usdc,
+    outputMint: sol ? usdc : wrapped,
+    amount: String(raw),
+  };
+}
+
 const eventAuthority = "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf";
 const layouts = new Map([
   ["229,23,203,151,122,227,173,42", {}],
@@ -236,7 +260,9 @@ function impact(value) {
 }
 export function readQuote(input, swap) {
   ensure(typeof input === "string" && input.length <= 65536);
-  const q = JSON.parse(input);
+  return parseQuote(JSON.parse(input), swap);
+}
+function parseQuote(q, swap) {
   validKey(q.inputMint);
   validKey(q.outputMint);
   ensure(
@@ -274,6 +300,35 @@ export function readQuote(input, swap) {
     threshold: String(threshold),
     mismatches,
   };
+}
+
+// Swap v2 quote-only responses can have a signed fractional price impact.
+// Return only the validated display fields, never route metadata or identifiers.
+export function readLiveQuote(q, expected) {
+  ensure(
+    q.inputMint === expected.inputMint &&
+      q.outputMint === expected.outputMint &&
+      q.inAmount === expected.amount &&
+      q.swapMode === "ExactIn" &&
+      q.taker == null &&
+      (q.transaction == null || q.transaction === "") &&
+      q.errorCode == null &&
+      q.errorMessage == null &&
+      q.error == null &&
+      Array.isArray(q.routePlan) &&
+      q.routePlan.length > 0 &&
+      Number.isInteger(q.feeBps) &&
+      q.feeBps === (q.platformFee?.feeBps ?? 0),
+  );
+  const negative =
+    typeof q.priceImpactPct === "string" && q.priceImpactPct.startsWith("-");
+  const quote = parseQuote({
+    ...q,
+    priceImpactPct: negative ? q.priceImpactPct.slice(1) : q.priceImpactPct,
+  });
+  if (negative && quote.impact && quote.impact !== "0%")
+    quote.impact = "-" + quote.impact;
+  return quote;
 }
 
 // Compare account-level simulated net changes only for the two specified

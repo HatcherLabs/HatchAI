@@ -176,6 +176,14 @@ async function run() {
     await action("workspace");
     await pick("Solana treasury");
     await pick("Open SOL watchlist");
+    await pick("Live Jupiter quote");
+    await pick("Switch to USDC → wSOL");
+    await aw.getByLabel("Amount in USDC").fill("5.25");
+    await pick("Review request");
+    await aw.getByText("5.25 USDC → wSOL", { exact: true }).waitFor();
+    await aw.getByText("Jupiter · api.jup.ag").waitFor();
+    await aw.getByRole("button", { name: "Back", exact: true }).click();
+    await aw.getByRole("button", { name: "Back", exact: true }).click();
     await pick("Preview transaction");
     await pick("Try sample swap");
     await aw.getByText("Slippage tolerance · 0.50%", { exact: true }).waitFor();

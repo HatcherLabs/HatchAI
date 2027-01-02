@@ -13,6 +13,7 @@ import {
 } from "./market.ts";
 import { activityView, scan, type Activity } from "./activity.ts";
 import { sol } from "./amount.ts";
+import { liveQuote } from "./quote.ts";
 import { simulate } from "./simulation.ts";
 import { resolveTables } from "./tables.ts";
 import {
@@ -177,6 +178,7 @@ export async function watch(
     monitor?: ReturnType<typeof summary>;
     tokens?: ReturnType<typeof portfolioView>;
     market?: ReturnType<typeof marketView>;
+    quote?: Awaited<ReturnType<typeof liveQuote>>;
     simulation?: Awaited<ReturnType<typeof simulate>>;
     resolved?: Awaited<ReturnType<typeof resolveTables>>;
     transfers?: Awaited<ReturnType<typeof reviewTransfers>>;
@@ -211,18 +213,31 @@ export async function watch(
     exact();
     return resultView();
   }
-  if (p.action === "simulate" || p.action === "resolveTables") {
-    exact(
-      "revision",
-      "provider",
-      ...(p.action === "simulate" ? ["transaction", "resolved"] : ["lookups"]),
-    );
-    if (p.revision !== w.revision || p.provider !== provider)
-      throw Error("Review simulation again");
-    const output =
-      p.action === "resolveTables"
-        ? { resolved: await resolveTables(p.lookups, signal) }
-        : { simulation: await simulate(p.transaction, signal, p.resolved) };
+  if (
+    p.action === "quote" ||
+    p.action === "simulate" ||
+    p.action === "resolveTables"
+  ) {
+    let output;
+    if (p.action === "quote") {
+      exact("revision", "provider", "asset", "amount");
+      if (p.revision !== w.revision) throw Error("Review quote again");
+      output = { quote: await liveQuote(p, signal, clock) };
+    } else {
+      exact(
+        "revision",
+        "provider",
+        ...(p.action === "simulate"
+          ? ["transaction", "resolved"]
+          : ["lookups"]),
+      );
+      if (p.revision !== w.revision || p.provider !== provider)
+        throw Error("Review simulation again");
+      output =
+        p.action === "resolveTables"
+          ? { resolved: await resolveTables(p.lookups, signal) }
+          : { simulation: await simulate(p.transaction, signal, p.resolved) };
+    }
     signal.throwIfAborted();
     if (
       db.prepare("SELECT revision FROM solana_watch WHERE id=1").get()

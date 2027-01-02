@@ -1,6 +1,11 @@
-import { readQuote, percent } from "./jupiter.js";
-const wrapped = "So11111111111111111111111111111111111111112";
-const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+import {
+  readQuote,
+  percent,
+  wrapped,
+  usdc,
+  quoteInput,
+  quoteProvider,
+} from "./jupiter.js";
 
 export const sampleSwap = {
   transaction:
@@ -44,6 +49,16 @@ function quantity(n, mint) {
   );
 }
 
+// Preserve the sign even when the magnitude is below the display precision.
+export function displayImpact(impact) {
+  if (!impact) return "Unavailable";
+  const n = Number(impact.slice(0, -1));
+  if (n === 0) return "0%";
+  if (Math.abs(n) < 0.0001)
+    return n < 0 ? "between −0.0001% and 0%" : "below 0.0001%";
+  return n.toFixed(4) + "%";
+}
+
 export function defiPages(panel) {
   const { draw, click, text, node, error } = panel;
   const title = (s) => node("strong", "sw-source", s);
@@ -55,7 +70,11 @@ export function defiPages(panel) {
       title(
         (out ? "Exact output" : "Exact input") +
           " · " +
-          (t.steps ? "Instruction" : "Pasted quote"),
+          (t.steps
+            ? "Instruction"
+            : t.checked
+              ? "Jupiter snapshot"
+              : "Pasted quote"),
       ),
       node(
         "div",
@@ -179,7 +198,7 @@ export function defiPages(panel) {
       [
         title("On this device only"),
         text(
-          "Paste a Jupiter Metis v1 quote response. Do not paste API keys or wallet secrets. HatchAI does not fetch prices or upload the quote.",
+          "Paste a Jupiter Metis v1 quote response. Do not paste API keys or wallet secrets. This review stays offline.",
         ),
         input,
         !swap &&
@@ -192,5 +211,102 @@ export function defiPages(panel) {
       [click(swap ? "Compare locally" : "Read quote", read)],
     );
   }
-  return { card, quote };
+  function live(back, api, revision, asset = "wSOL", value = "0.1") {
+    const other = asset === "wSOL" ? "USDC" : "wSOL";
+    const amount = node("input", "aw-field");
+    amount.value = value;
+    amount.inputMode = "decimal";
+    amount.autocomplete = "off";
+    amount.maxLength = 24;
+    amount.setAttribute("aria-label", "Amount in " + asset);
+    const review = () => {
+      const value = amount.value.trim().replace(",", ".");
+      let pair;
+      try {
+        pair = quoteInput(asset, value);
+      } catch {
+        error.textContent =
+          "Enter a positive " +
+          asset +
+          " amount with up to " +
+          (asset === "wSOL" ? 9 : 6) +
+          " decimal places.";
+        return;
+      }
+      const edit = () => live(back, api, revision, asset, value);
+      const request = () =>
+        panel.once(async () => {
+          error.textContent = "Requesting a quote…";
+          try {
+            const { quote: q } = await api("solanaWatch", {
+              action: "quote",
+              provider: quoteProvider,
+              asset,
+              amount: value,
+              revision,
+            });
+            draw(
+              "Jupiter quote",
+              back,
+              [
+                title(
+                  q.provider +
+                    " · " +
+                    new Date(q.checked).toLocaleString("en-US"),
+                ),
+                card(q),
+                title("Reported price impact · " + displayImpact(q.impact)),
+                text(
+                  "This snapshot can change immediately. Jupiter sets the tolerance. Network costs are excluded. No order was placed.",
+                ),
+                click("New quote", edit, "aw-link"),
+              ],
+              [click("Back to watchlist", back)],
+            );
+          } catch {
+            error.textContent =
+              "Quote unavailable. Wait a few seconds and try again, or reopen the watchlist.";
+          }
+        });
+      draw(
+        "Review quote request",
+        edit,
+        [
+          title("Jupiter · " + quoteProvider),
+          node(
+            "div",
+            "sw-balance",
+            quantity(pair.amount, pair.inputMint) + " → " + other,
+          ),
+          text(
+            "One request shares the two mints, the input amount and the host’s IP address with Jupiter. No wallet address, API key or transaction is sent.",
+          ),
+          key("Input mint · " + pair.inputMint),
+          key("Output mint · " + pair.outputMint),
+        ],
+        [click("Get quote once", request)],
+      );
+    };
+    draw(
+      "Live Jupiter quote",
+      back,
+      [
+        title("Solana Mainnet · Exact input"),
+        node("div", "sw-balance", asset + " → " + other),
+        click(
+          "Switch to " + other + " → " + asset,
+          () =>
+            live(back, api, revision, other, asset === "wSOL" ? "10" : "0.1"),
+          "aw-link",
+        ),
+        title("Amount in " + asset),
+        amount,
+        text(
+          "Check an indicative rate without connecting a wallet. You can review what Jupiter receives before you request a price.",
+        ),
+      ],
+      [click("Review request", review)],
+    );
+  }
+  return { card, quote, live };
 }

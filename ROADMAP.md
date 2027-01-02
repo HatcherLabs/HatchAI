@@ -11,8 +11,9 @@
 5. **Available in alpha** · [Solana market and risk intelligence](docs/agents.md#solana-market-and-risk-intelligence) estimates selected holdings in USD and flags price moves, pool changes, falling liquidity, authority changes and rising concentration. Measure quote coverage and false alerts during pilots.
 6. **Available in alpha** · [On-device transaction preview](docs/agents.md#solana-transaction-preview) reads unsigned legacy and v0 transactions with static accounts.
 7. **Available in alpha** · [Transaction simulation](docs/agents.md#solana-transaction-simulation) estimates fees and balance changes with separate approval for each simulation.
-8. **Available in alpha** · [Solana DeFi intelligence](docs/agents.md#solana-defi-intelligence) resolves v0 lookup tables with consent and compares supported Jupiter swap instructions, pasted quotes and simulated outcomes. Next, validate route coverage with public fixtures and support more venues.
-9. **Hosting pilot** · Evaluate an isolated HatchAI runtime for new Solana agents. Verify resource limits, per-agent storage, permissions, recovery and rollback before offering migration. Existing hosted agents stay on their current runtimes.
+8. **Available in alpha** · [Solana DeFi intelligence](docs/agents.md#solana-defi-intelligence) resolves v0 lookup tables with consent and compares supported Jupiter swap instructions, pasted quotes and simulated outcomes. Next, extend coverage for unsupported venues using finalized public examples.
+9. **Available in alpha** · [Live Jupiter quotes](docs/agents.md#live-jupiter-quotes) for wSOL and USDC, plus an opt-in mainnet validation script. Next, measure how often public RPCs return complete transaction details.
+10. **Hosting pilot** · Evaluate an isolated HatchAI runtime for new Solana agents. Verify resource limits, per-agent storage, permissions, recovery and rollback before offering migration. Existing hosted agents stay on their current runtimes.
 
 ## Modular core
 

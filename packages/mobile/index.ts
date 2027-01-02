@@ -373,7 +373,7 @@ export async function mobile(config: Config) {
         try {
           const result = await host.request(op, p);
           if (!valid(auth, scope)) return json(null, 401);
-          if (!["view", "example", "simulate","resolveTables"].includes(String(p.action))) polls++;
+          if (!["view", "example", "simulate","resolveTables","quote"].includes(String(p.action))) polls++;
           return json(result);
         } finally {
           res.off("close", cancel);
