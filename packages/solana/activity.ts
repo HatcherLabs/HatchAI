@@ -86,7 +86,7 @@ export function entries(raw: string): Entry[] {
     return { signature: r.signature, slot: r.slot, failed: failed(r.err), at };
   });
 }
-function amount(v: unknown) {
+export function amount(v: unknown) {
   if (
     (typeof v !== "number" && typeof v !== "bigint") ||
     v < 0 ||

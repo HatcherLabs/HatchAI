@@ -50,13 +50,23 @@ The first successful scan is silent. New failures and changes at or above the th
 
 Open **Open SOL watchlist → Preview transaction → Try sample transaction** on Windows or Android. The sample requests a 0.25 SOL transfer and a separate maximum token spending allowance. Compare the recipient and delegate. Expand **All accounts** to see signer and write permissions declared by the message.
 
-To inspect your own transaction, paste a complete Base64 [serialized transaction](https://solana.com/developers/docs/core/transactions/transaction-structure) with empty, zero-filled signature slots and choose **Read instructions**. Never paste recovery words or private keys. The reader works without a saved address. Once the interface loads, decoding runs on the device. HatchAI does not save the input, upload it to your host or a model, request signatures or broadcast transactions. The system clipboard and keyboard are outside this control.
+To inspect your own transaction, paste a complete Base64 [serialized transaction](https://solana.com/developers/docs/core/transactions/transaction-structure) with empty, zero-filled signature slots and choose **Read instructions**. Never paste recovery words or private keys. The reader works without a saved address. Once the interface loads, decoding runs on the device. Preview keeps the transaction on your device unless you separately approve simulation. The system clipboard and keyboard are outside this control.
 
 * The reader accepts legacy and [version 0](https://solana.com/developers/docs/core/transactions/versioned-transactions) messages with static accounts, up to 1,232 bytes and 64 top-level instructions. It rejects signed and partially signed transactions, unsupported versions and address table lookups.
 * It recognizes direct system SOL transfers and common single-authority SPL Token and Token-2022 instructions for transfers, delegate approval and revocation, basic authority changes and account closure. Checked amounts use the decimals declared in the instruction. Unchecked amounts stay in raw units. Token accounts may belong to a different wallet than expected.
 * Unrecognized programs, extra accounts and unsupported instruction layouts leave an incomplete preview. Review every instruction and full address independently. The reader does not simulate execution or establish safety. It cannot verify current account state, network, token extensions, fees, inner calls or final balances.
 
 Run `node --test test/transaction.mjs` to check the decoder offline.
+
+#### Solana transaction simulation
+
+Select **Try sample transaction → Sample simulation** for an offline illustration. The sample payer spends 0.25 SOL plus a 0.000005 SOL fee. The delegate permission deserves review even though the token balance did not change.
+
+1. For a pasted transaction, choose **Review simulation**. Check the fee payer, account list and instructions in the preview first. You can go back without sending anything.
+2. **Simulate once** shares the entire unsigned transaction with your HatchAI host and `api.mainnet.solana.com`. This public provider can associate the accounts and instructions with your host IP and may retain the request. HatchAI issues one [simulateTransaction](https://solana.com/developers/docs/rpc/http/simulatetransaction) request with finalized commitment, a replacement blockhash and signature verification disabled. The host checks the unsigned packet again. It does not sign, broadcast, contact a model, save the transaction or schedule retries.
+3. Check the reported slot, estimated fee, compute units and account changes. SOL changes are net of fees and can include rent. Token amounts use raw units and decimals for each token account. The view excludes display multipliers and accrued interest. A missing side of a token comparison stays unavailable. Some nodes omit fees or balance arrays. A failed simulation shows the instruction number when available and suppresses projected changes.
+
+A successful simulation cannot guarantee execution, signature validity or safety. Account permissions, token extensions and program effects can matter even when balances stay unchanged. Unsupported address lookup tables, signed packets and malformed messages are rejected before contacting the provider. Run `node --test test/simulation.test.ts` with synthetic responses.
 
 #### Solana token intelligence
 

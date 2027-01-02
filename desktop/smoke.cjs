@@ -180,6 +180,9 @@ async function run() {
     await pick("Try sample transaction");
     await aw.getByText("0.25 SOL", { exact: true }).waitFor();
     await aw.getByText(/Maximum allowance/).waitFor();
+    await pick("Sample simulation");
+    await aw.getByText("-0.250005 SOL", { exact: true }).waitFor();
+    await pick("Back to preview");
     await pick("Back to watchlist");
     await pick("Try offline example");
     await aw.getByText("44.25 SOL", { exact: true }).waitFor();

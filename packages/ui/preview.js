@@ -4,7 +4,7 @@ import { previewTransaction } from "./transaction.js";
 export const sampleTransaction =
   "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAMGAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQECAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcCBAIAAQwCAAAAgLLmDgAAAAAFAwIDAAkE//////////8=";
 
-export function previewPage(panel, watchlist, back) {
+export function previewPage(panel, watchlist, back, simulation) {
   const { draw, click, node, text, error } = panel;
   const key = (value) => node("div", "sw-address", value);
   const title = (s) => node("strong", "sw-source", s);
@@ -22,7 +22,8 @@ export function previewPage(panel, watchlist, back) {
     const run = (sample) => {
       let result;
       try {
-        result = previewTransaction(sample ? sampleTransaction : input.value);
+        const transaction = sample ? sampleTransaction : input.value;
+        result = { ...previewTransaction(transaction), transaction };
       } catch (e) {
         error.textContent = e.message;
         return;
@@ -40,14 +41,16 @@ export function previewPage(panel, watchlist, back) {
         ),
         input,
         text(
-          "HatchAI reads the instructions here. Nothing is saved, uploaded, signed or sent to a wallet.",
+          "Preview stays on this device. A separate simulation can share the unsigned transaction with your host and Solana RPC. No signing or broadcast.",
         ),
         click("Try sample transaction", () => run(true), "aw-link"),
       ],
       [click("Read instructions", () => run(false))],
     );
   }
-  function show({ version, instructions, keys, unknown, warnings }, sample) {
+  function show(preview, sample) {
+    const { version, instructions, keys, unknown, warnings } = preview;
+    const reopen = () => show(preview, sample);
     const flagged = instructions.flatMap((row, i) =>
       row.warning || row.unknown ? ["#" + (i + 1) + " " + row.title] : [],
     );
@@ -94,6 +97,18 @@ export function previewPage(panel, watchlist, back) {
         text(
           "Requested actions only. Fees, account state, program side effects and final balances are unknown.",
         ),
+        sample
+          ? click(
+              "Sample simulation",
+              () => report(preview, example, reopen, true),
+              "aw-link",
+            )
+          : simulation &&
+            click(
+              "Review simulation",
+              () => review(preview, reopen),
+              "aw-link",
+            ),
         ...signers.flatMap((k, i) => [
           title(
             (i ? "Required signer" : "Fee payer and signer") +
@@ -133,5 +148,154 @@ export function previewPage(panel, watchlist, back) {
       [click("Back to watchlist", back)],
     );
   }
+  function review(preview, reopen) {
+    draw(
+      "Review simulation",
+      reopen,
+      [
+        title("Solana Mainnet · " + simulation.provider),
+        text(
+          "One request sends the full unsigned transaction to your HatchAI host and this public RPC provider. The provider can associate all accounts and instruction data with the host IP and may keep a copy.",
+        ),
+        title("Fee payer"),
+        key(preview.keys[0].key),
+        text(
+          preview.instructions.length +
+            " instructions · " +
+            preview.keys.length +
+            " accounts",
+        ),
+        text(
+          "The node replaces the blockhash and skips signature checks. HatchAI does not sign, broadcast, save the transaction or contact a model.",
+        ),
+        text(
+          "Results are estimates for one finalized slot. Review permissions separately, even if balances stay unchanged.",
+        ),
+      ],
+      [
+        click("Simulate once", () =>
+          panel.once(async () => {
+            try {
+              const result = await simulation.run(preview.transaction);
+              report(preview, result, reopen, false);
+            } catch {
+              error.textContent =
+                "Simulation unavailable. Check your connection or reopen the watchlist. Nothing was broadcast.";
+            }
+          }),
+        ),
+      ],
+    );
+  }
+  function report(preview, r, reopen, sample) {
+    const { keys, instructions } = preview;
+    const change = (row, isToken) => {
+      const address = keys[row.index].key;
+      const card = node("section", "sw-account");
+      const unit = isToken ? " tokens" : " SOL";
+      const delta = row.delta;
+      card.append(
+        title(
+          (row.index === 0
+            ? "Fee payer"
+            : isToken
+              ? "Token account"
+              : "Account") + (label(address) ? " · " + label(address) : ""),
+        ),
+        key(address),
+        node(
+          "div",
+          "sw-balance",
+          delta === undefined
+            ? "Change unavailable"
+            : (!delta.startsWith("-") && delta !== "0" ? "+" : "") +
+                delta +
+                unit,
+        ),
+        node(
+          "small",
+          "",
+          (row.before ?? "Unavailable") +
+            " → " +
+            (row.after ?? "Unavailable") +
+            unit,
+        ),
+      );
+      if (isToken)
+        card.append(key("Mint · " + row.mint), key("Owner · " + row.owner));
+      return card;
+    };
+    const failedAt = r.instruction;
+    const flags = instructions.flatMap((ix, i) =>
+      ix.warning || ix.unknown ? ["#" + (i + 1) + " " + ix.title] : [],
+    );
+    draw(
+      "Simulation result",
+      reopen,
+      [
+        title(
+          sample
+            ? "Offline example · Simulated data"
+            : simulation.provider + " · Finalized slot " + r.slot,
+        ),
+        node(
+          "div",
+          "sw-balance",
+          r.failed ? "Simulation failed" : "Simulation succeeded",
+        ),
+        failedAt &&
+          text(
+            "Instruction " +
+              failedAt +
+              " failed · " +
+              instructions[failedAt - 1].title,
+          ),
+        r.failed &&
+          text(
+            "No balance changes shown. A real attempt can still incur a fee.",
+          ),
+        flags.length > 0 &&
+          node("p", "sw-status", "Review separately · " + flags.join(" · ")),
+        text(
+          "Estimated fee · " +
+            (r.fee === undefined ? "Unavailable" : r.fee + " SOL"),
+        ),
+        r.compute !== undefined && text("Compute units · " + r.compute),
+        !r.failed && title("SOL changes"),
+        !r.failed &&
+          text(
+            r.native
+              ? "Net changes include the fee. Other movements can include rent."
+              : "Balance comparison unavailable.",
+          ),
+        ...((!r.failed && r.native) || []).map((row) => change(row, false)),
+        !r.failed && title("Token changes"),
+        !r.failed &&
+          text(
+            !r.tokens
+              ? "Token balance comparison unavailable."
+              : !r.tokens.length
+                ? "No token balance changes reported."
+                : "Amounts use mint decimals. Display multipliers and accrued interest may differ.",
+          ),
+        ...((!r.failed && r.tokens) || []).map((row) => change(row, true)),
+        text(
+          "Nothing was broadcast. Simulation cannot verify safety, signatures or future results.",
+        ),
+      ],
+      [click("Back to preview", reopen)],
+    );
+  }
   form();
 }
+
+// Offline illustration for the built-in transfer and delegate example only.
+const example = {
+  failed: false,
+  fee: "0.000005",
+  native: [
+    { index: 0, before: "1", after: "0.749995", delta: "-0.250005" },
+    { index: 1, before: "0", after: "0.25", delta: "0.25" },
+  ],
+  tokens: [],
+};

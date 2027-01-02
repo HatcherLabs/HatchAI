@@ -1,4 +1,5 @@
 // Fixed read-only Solana operations. No caller-supplied transport, URL or method.
+import { unsignedPacket } from "../ui/transaction.js";
 export const provider = "api.mainnet.solana.com";
 export const limit = 5;
 const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -176,6 +177,25 @@ export async function dexPairs(mints: string[], signal: AbortSignal) {
   );
   return responseText(res, 524288);
 }
+export async function simulateOnce(input: unknown, signal: AbortSignal) {
+  const { base64, keys, rows } = unsignedPacket(input);
+  const raw = await request(
+    "simulateTransaction",
+    [
+      base64,
+      {
+        encoding: "base64",
+        commitment: "finalized",
+        sigVerify: false,
+        replaceRecentBlockhash: true,
+        innerInstructions: false,
+      },
+    ],
+    signal,
+  );
+  signal.throwIfAborted();
+  return { raw, keys, instructions: rows.length };
+}
 async function request(method: string, params: unknown[], signal: AbortSignal) {
   signal.throwIfAborted();
   const res = await fetch("https://" + provider + "/", {
@@ -193,7 +213,9 @@ async function request(method: string, params: unknown[], signal: AbortSignal) {
   });
   return responseText(
     res,
-    method === "getTransaction" || method === "getTokenAccountsByOwner"
+    method === "getTransaction" ||
+      method === "getTokenAccountsByOwner" ||
+      method === "simulateTransaction"
       ? 262144
       : 32768,
   );

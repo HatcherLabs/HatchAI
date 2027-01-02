@@ -56,6 +56,7 @@ let batches = 0;
 let historyReads = 0;
 let tokenReads = 0;
 let marketReads = 0;
+let simulations = 0;
 globalThis.fetch = async (input, options) => {
   if (String(input).startsWith("https://api.dexscreener.com/")) {
     marketReads++;
@@ -64,6 +65,26 @@ globalThis.fetch = async (input, options) => {
   if (String(input) !== "https://api.mainnet.solana.com/")
     return google(input, options);
   const { method, params } = JSON.parse(options.body);
+  if (method === "simulateTransaction") {
+    simulations++;
+    assert.equal(params[0], sampleTransaction);
+    return Response.json(
+      packet({
+        context: { slot: 1234 },
+        value: {
+          err:
+            simulations === 1
+              ? null
+              : { InstructionError: [1, "InvalidAccountData"] },
+          fee: 5000,
+          preBalances: [1000000000, 0, 2039280, 0, 1, 1],
+          postBalances: [749995000, 250000000, 2039280, 0, 1, 1],
+          preTokenBalances: [],
+          postTokenBalances: [],
+        },
+      }),
+    );
+  }
   const risk = marketRpc(method, params);
   if (risk) return Response.json(risk);
   const tokenResult = simulatedTokens(method, params, true);
@@ -327,12 +348,29 @@ try {
     await modal.getByText(/Review carefully.*Approve delegate/).waitFor();
     await modal.locator("summary").click();
     await modal.getByText("Signer · Writable", { exact: true }).waitFor();
+    await choose("Review simulation");
+    await modal.getByText(/One request sends/).waitFor();
+    assert.equal(simulations, page === pc ? 0 : 1);
+    assert.deepEqual(uploads, []);
+    await choose("Simulate once");
+    if (page === pc) {
+      await modal.getByText("-0.250005 SOL", { exact: true }).waitFor();
+      await modal.getByText("+0.25 SOL", { exact: true }).waitFor();
+    } else {
+      await modal.getByText(/Instruction 2 failed/).waitFor();
+      assert.equal(
+        await modal.getByText("-0.250005 SOL", { exact: true }).count(),
+        0,
+      );
+    }
+    await choose("Back to preview");
     await choose("Back to watchlist");
     await choose("Preview transaction");
     assert.equal(await input.inputValue(), "");
     await modal.getByRole("button", { name: "Back", exact: true }).click();
     page.off("request", inspect);
-    assert.deepEqual(uploads, []);
+    assert.deepEqual(uploads, ["POST"]);
+    assert.equal(simulations, page === pc ? 1 : 2);
     if (page === pc) {
       await choose("Add account");
       await modal.getByLabel("Account label").fill("Operations");

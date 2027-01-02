@@ -260,7 +260,25 @@ export function balances(panel, api, paused, back, notifications) {
           text("Last attempt · " + time(data.attempt)),
         !sample &&
           link("Preview transaction", () =>
-            previewPage(panel, accounts, () => list(data)),
+            previewPage(
+              panel,
+              accounts,
+              () => list(data),
+              paused
+                ? undefined
+                : {
+                    provider: data.provider,
+                    async run(transaction) {
+                      const { simulation } = await api("solanaWatch", {
+                        action: "simulate",
+                        revision: data.revision,
+                        provider: data.provider,
+                        transaction,
+                      });
+                      return simulation;
+                    },
+                  },
+            ),
           ),
         ...(!sample && accounts.length
           ? treasury(panel, data, run, load, paused, notifications)

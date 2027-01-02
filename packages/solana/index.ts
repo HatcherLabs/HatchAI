@@ -13,6 +13,7 @@ import {
 } from "./market.ts";
 import { activityView, scan, type Activity } from "./activity.ts";
 import { sol } from "./amount.ts";
+import { simulate } from "./simulation.ts";
 import {
   interval,
   monitor,
@@ -175,6 +176,7 @@ export async function watch(
     monitor?: ReturnType<typeof summary>;
     tokens?: ReturnType<typeof portfolioView>;
     market?: ReturnType<typeof marketView>;
+    simulation?: Awaited<ReturnType<typeof simulate>>;
     transfers?: Awaited<ReturnType<typeof reviewTransfers>>;
     activity?: ReturnType<typeof activityView>;
   }
@@ -206,6 +208,19 @@ export async function watch(
   if (p.action === "view") {
     exact();
     return resultView();
+  }
+  if (p.action === "simulate") {
+    exact("revision", "provider", "transaction");
+    if (p.revision !== w.revision || p.provider !== provider)
+      throw Error("Review simulation again");
+    const simulation = await simulate(p.transaction, signal);
+    signal.throwIfAborted();
+    if (
+      db.prepare("SELECT revision FROM solana_watch WHERE id=1").get()
+        ?.revision !== w.revision
+    )
+      throw Error("Watchlist changed");
+    return { ...resultView(), simulation };
   }
   if (
     p.action === "activity" ||

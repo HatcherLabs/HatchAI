@@ -1,4 +1,4 @@
-// Pure client-side reader. No RPC, wallet, signing or storage dependencies.
+// Shared by the offline preview and the host's independent input check.
 // Input is a serialized transaction with zero-filled signature slots.
 const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const system = "11111111111111111111111111111111";
@@ -27,7 +27,7 @@ function requireValid(condition) {
     );
 }
 
-function packet(input) {
+export function unsignedPacket(input) {
   requireValid(typeof input === "string" && input.length <= 4096);
   const encoded = input.replace(/[ \t\r\n]/g, "");
   requireValid(
@@ -101,7 +101,7 @@ function packet(input) {
     );
   requireValid(offset === bytes.length);
   for (const row of rows) requireValid(row.accounts.every((i) => i < count));
-  return { version, keys, rows };
+  return { version, keys, rows, base64: padded };
 }
 
 function amount(value, decimals) {
@@ -226,7 +226,7 @@ function describe({ program, accounts, data }, keys) {
 }
 
 export function previewTransaction(input) {
-  const { version, keys, rows } = packet(input);
+  const { version, keys, rows } = unsignedPacket(input);
   const instructions = rows.map((row) => describe(row, keys));
   return {
     version,
