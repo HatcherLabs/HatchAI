@@ -1,6 +1,7 @@
 import { treasury } from "./treasury.js";
 import { tokenPages } from "./tokens.js";
 import { marketPages } from "./market.js";
+import { previewPage } from "./preview.js";
 // Shared by the local desktop app and the server-rendered Android/Windows client.
 export function balances(panel, api, paused, back, notifications) {
   const { draw, click, once, text, node, error, modal } = panel;
@@ -257,6 +258,10 @@ export function balances(panel, api, paused, back, notifications) {
           data.attempt &&
           accounts.some((a) => ["missing", "unavailable"].includes(a.status)) &&
           text("Last attempt · " + time(data.attempt)),
+        !sample &&
+          link("Preview transaction", () =>
+            previewPage(panel, accounts, () => list(data)),
+          ),
         ...(!sample && accounts.length
           ? treasury(panel, data, run, load, paused, notifications)
           : []),

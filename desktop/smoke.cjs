@@ -176,6 +176,11 @@ async function run() {
     await action("workspace");
     await pick("Solana treasury");
     await pick("Open SOL watchlist");
+    await pick("Preview transaction");
+    await pick("Try sample transaction");
+    await aw.getByText("0.25 SOL", { exact: true }).waitFor();
+    await aw.getByText(/Maximum allowance/).waitFor();
+    await pick("Back to watchlist");
     await pick("Try offline example");
     await aw.getByText("44.25 SOL", { exact: true }).waitFor();
     await pick("Sample market & risk");

@@ -10,6 +10,7 @@ import { Registry } from "../packages/server/access.ts";
 import { fixture, providers } from "./agent-fixture.ts";
 import { simulatedTokens, mint } from "./token-fixture.ts";
 import { marketRpc, pairs } from "./market-fixture.ts";
+import { sampleTransaction } from "../packages/ui/preview.js";
 import { wallet, entry, packet, transfer } from "./activity-fixture.ts";
 
 const req = createRequire(new URL("../desktop/package.json", import.meta.url));
@@ -309,6 +310,29 @@ try {
     await nav(page, "Workspace");
     await choose("Solana treasury");
     await choose("Open SOL watchlist");
+    const uploads = [];
+    const inspect = (req) => {
+      if ((req.postData() || "").includes(sampleTransaction.slice(95, 140)))
+        uploads.push(req.method());
+    };
+    page.on("request", inspect);
+    await choose("Preview transaction");
+    const input = modal.getByLabel("Unsigned transaction");
+    await input.fill("invalid");
+    await choose("Read instructions");
+    await modal.getByText(/Use a complete unsigned/).waitFor();
+    await input.fill(sampleTransaction);
+    await choose("Read instructions");
+    await modal.getByText("0.25 SOL", { exact: true }).waitFor();
+    await modal.getByText(/Review carefully.*Approve delegate/).waitFor();
+    await modal.locator("summary").click();
+    await modal.getByText("Signer · Writable", { exact: true }).waitFor();
+    await choose("Back to watchlist");
+    await choose("Preview transaction");
+    assert.equal(await input.inputValue(), "");
+    await modal.getByRole("button", { name: "Back", exact: true }).click();
+    page.off("request", inspect);
+    assert.deepEqual(uploads, []);
     if (page === pc) {
       await choose("Add account");
       await modal.getByLabel("Account label").fill("Operations");

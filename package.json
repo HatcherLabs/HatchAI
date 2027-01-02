@@ -1,6 +1,6 @@
 {
   "name": "@hatcherlabs/hatch",
-  "version": "0.1.0-alpha.7",
+  "version": "0.1.0-alpha.8",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -12,7 +12,7 @@
     "demo": "node packages/cli/index.ts demo",
     "demo:responsibility": "node examples/responsibility-demo.ts",
     "demo:memory": "node examples/memory-demo.ts",
-    "test": "node --test test/*.test.ts test/excerpts.mjs test/versions.mjs",
+    "test": "node --test test/*.test.ts test/excerpts.mjs test/versions.mjs test/transaction.mjs",
     "soak": "node test/soak.mjs",
     "benchmark:sync": "node test/sync.mjs",
     "benchmark:memory": "node test/memory-benchmark.ts",
